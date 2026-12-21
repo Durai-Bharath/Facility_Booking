@@ -12,6 +12,7 @@ import { Field, TextAreaField, TextField } from '../../components/ui/Field'
 import { EmptyState, QueryView } from '../../components/ui/States'
 import { getAuditoriums, submitAuditoriumRequest } from './api'
 import { requestErrors } from './validation'
+import { VenueRadioGroup } from './components'
 
 const EMPTY_FORM = { date: '', startTime: '', endTime: '', eventName: '', additionalInfo: '' }
 
@@ -83,26 +84,7 @@ function RequestForm({ auditoriums, onSent }) {
   return (
     <form onSubmit={handleSubmit} noValidate className="space-y-6">
       {errors.form && <Notice kind="error">{errors.form}</Notice>}
-      <fieldset>
-        <legend className="mb-3 section-title">1. Choose an auditorium <span aria-hidden="true" className="text-red-700">*</span></legend>
-        {errors.venue && <p className="field-error mb-2" role="alert">{errors.venue}</p>}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {auditoriums.map(a => (
-            <label
-              key={a.name}
-              className={`card flex cursor-pointer gap-3 p-4 transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand-600 ${venue === a.name ? 'border-brand-600 bg-brand-50 ring-1 ring-brand-600' : 'hover:border-slate-300'}`}
-            >
-              <input type="radio" name="venue" value={a.name} checked={venue === a.name} onChange={() => setVenue(a.name)} className="mt-1 h-4 w-4 focus-visible:outline-none" />
-              <span className="min-w-0 text-sm">
-                <span className="block font-semibold text-slate-900">{a.name}</span>
-                {a.location && <span className="block text-slate-600">{a.location}</span>}
-                {a.capacity && <span className="block text-slate-600">{a.capacity} seats</span>}
-                {a.features?.length > 0 && <span className="block text-slate-600">{a.features.join(', ')}</span>}
-              </span>
-            </label>
-          ))}
-        </div>
-      </fieldset>
+      <VenueRadioGroup legend="1. Choose an auditorium" name="venue" venues={auditoriums} value={venue} onChange={setVenue} error={errors.venue} />
 
       <Card title="2. Event details" description={`You can request up to ${formatDate(maxDate)}.`}>
         <div className="space-y-4">

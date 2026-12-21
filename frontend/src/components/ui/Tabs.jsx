@@ -21,7 +21,8 @@ export default function Tabs({ label, tabs, value, onChange, children }) {
 
   return (
     <div>
-      <div role="tablist" aria-label={label} onKeyDown={onKeyDown} className="mb-6 flex gap-1 overflow-x-auto border-b border-slate-200">
+      <div className="mb-6 border-b border-slate-200">
+      <div role="tablist" aria-label={label} onKeyDown={onKeyDown} className="scrollbar-thin flex gap-1 overflow-x-auto">
         {tabs.map(t => {
           const selected = t.key === value
           return (
@@ -35,12 +36,13 @@ export default function Tabs({ label, tabs, value, onChange, children }) {
               aria-controls={`${baseId}-panel`}
               tabIndex={selected ? 0 : -1}
               onClick={() => onChange(t.key)}
-              className={`-mb-px whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors ${selected ? 'border-brand-700 text-brand-800' : 'border-transparent text-slate-600 hover:border-slate-300 hover:text-slate-900'}`}
+              className={`whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors ${selected ? 'border-brand-700 text-brand-800' : 'border-transparent text-slate-600 hover:border-slate-300 hover:text-slate-900'}`}
             >
               {t.label}
             </button>
           )
         })}
+      </div>
       </div>
       <div role="tabpanel" id={`${baseId}-panel`} aria-labelledby={`${baseId}-tab-${value}`} tabIndex={0} className="focus-visible:outline-offset-4">
         {children}

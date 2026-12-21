@@ -52,7 +52,7 @@ export default function BulkRegister({ onDone }) {
   ]
 
   return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-5 rounded-xl bg-white p-6 shadow">
+    <div className="mx-auto flex max-w-3xl flex-col gap-5 card card-body">
       <div className="rounded-lg bg-slate-50 p-4 text-sm text-slate-700">
         <p className="mb-1 font-semibold">CSV format, one user per line:</p>
         <pre className="overflow-x-auto rounded border border-slate-200 bg-white px-2 py-1 font-mono text-xs">{SAMPLE}</pre>
@@ -66,7 +66,7 @@ export default function BulkRegister({ onDone }) {
       <label htmlFor="bulk-csv" className="sr-only">Users as CSV</label>
       <textarea
         id="bulk-csv" rows={6} value={text} onChange={e => reset(e.target.value)} placeholder={SAMPLE}
-        className="resize-y rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-primary/40"
+        className="control resize-y font-mono"
       />
       <Button variant="secondary" className="w-fit" disabled={!text.trim()} onClick={() => setParsed(parseUsersCsv(text))}>Check and preview</Button>
 

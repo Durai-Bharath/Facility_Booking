@@ -4,12 +4,12 @@ import { getErrorMessage } from '../../../lib/errors'
 import { useApi } from '../../../hooks/useApi'
 import { useConfirm, useToast } from '../../../components/ui/feedback'
 import Button from '../../../components/ui/Button'
+import Notice from '../../../components/ui/Notice'
 import DataTable from '../../../components/ui/DataTable'
 import { EmptyState, QueryView } from '../../../components/ui/States'
 import { addSpecialDay, getSpecialDays, removeSpecialDay } from '../api'
 
 const DAY_NAMES = { 1: 'Monday', 2: 'Tuesday', 3: 'Wednesday', 4: 'Thursday', 5: 'Friday' }
-const INPUT = 'rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40'
 
 function nextSaturdays(count) {
   const today = todayStr()
@@ -64,42 +64,42 @@ export default function SpecialDays() {
     { key: 'date', label: 'Date', className: 'font-medium', render: d => formatDate(d.date) },
     { key: 'followsDay', label: 'Timetable', render: d => (d.followsDay ? `${DAY_NAMES[d.followsDay]}'s` : 'None (all facilities free)') },
     { key: 'label', label: 'Note', render: d => d.label || '—' },
-    { key: 'action', label: 'Action', render: d => <Button size="sm" variant="danger" onClick={() => remove(d.date)}>Remove</Button> },
+    { key: 'action', label: <span className="sr-only">Actions</span>, render: d => <Button size="sm" variant="danger-ghost" onClick={() => remove(d.date)} aria-label={`Remove ${d.date}`}>Remove</Button> },
   ]
 
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-6">
-      <form onSubmit={handleSubmit} className="flex flex-col gap-4 rounded-xl bg-white p-6 shadow" aria-labelledby="special-heading">
+      <form onSubmit={handleSubmit} className="flex flex-col gap-4 card card-body" aria-labelledby="special-heading">
         <h2 id="special-heading" className="text-lg font-bold text-slate-900">Add a working Saturday</h2>
-        {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+        {error && <Notice kind="error">{error}</Notice>}
         <div className="flex flex-col gap-2">
-          <span className="text-sm font-semibold text-slate-700" id="sat-quick">Upcoming Saturdays</span>
+          <span className="text-sm font-medium text-slate-800" id="sat-quick">Upcoming Saturdays</span>
           <div role="group" aria-labelledby="sat-quick" className="flex flex-wrap gap-2">
             {saturdays.map(s => (
               <button key={s} type="button" aria-pressed={form.date === s} onClick={() => setForm(f => ({ ...f, date: s }))}
-                className={`rounded-lg border px-2 py-1 text-xs focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${form.date === s ? 'border-primary bg-primary text-white' : 'border-slate-300 bg-white hover:bg-slate-50'}`}>
+                className={`rounded-lg border px-2 py-1 text-xs ${form.date === s ? 'border-brand-700 bg-brand-700 text-white' : 'border-slate-300 bg-white hover:bg-slate-50'}`}>
                 {formatDate(s)}
               </button>
             ))}
           </div>
-          <label htmlFor="sat-date" className="text-sm font-semibold text-slate-700">Or pick a date</label>
-          <input id="sat-date" type="date" min={todayStr()} value={form.date} onChange={e => setForm(f => ({ ...f, date: e.target.value }))} className={`${INPUT} w-48`} />
+          <label htmlFor="sat-date" className="text-sm font-medium text-slate-800">Or pick a date</label>
+          <input id="sat-date" type="date" min={todayStr()} value={form.date} onChange={e => setForm(f => ({ ...f, date: e.target.value }))} className="control w-48" />
         </div>
         <div className="flex flex-col gap-1">
-          <label htmlFor="sat-follows" className="text-sm font-semibold text-slate-700">Which timetable runs that day?</label>
-          <select id="sat-follows" value={form.followsDay} onChange={e => setForm(f => ({ ...f, followsDay: e.target.value }))} className={`${INPUT} w-64`}>
+          <label htmlFor="sat-follows" className="text-sm font-medium text-slate-800">Which timetable runs that day?</label>
+          <select id="sat-follows" value={form.followsDay} onChange={e => setForm(f => ({ ...f, followsDay: e.target.value }))} className="control w-64">
             <option value="">None — all facilities free</option>
             {Object.entries(DAY_NAMES).map(([n, name]) => <option key={n} value={n}>{name}'s timetable</option>)}
           </select>
         </div>
         <div className="flex flex-col gap-1">
-          <label htmlFor="sat-label" className="text-sm font-semibold text-slate-700">Note (optional)</label>
-          <input id="sat-label" maxLength={200} value={form.label} onChange={e => setForm(f => ({ ...f, label: e.target.value }))} placeholder="e.g. Compensatory day for Diwali" className={INPUT} />
+          <label htmlFor="sat-label" className="text-sm font-medium text-slate-800">Note (optional)</label>
+          <input id="sat-label" maxLength={200} value={form.label} onChange={e => setForm(f => ({ ...f, label: e.target.value }))} placeholder="e.g. Compensatory day for Diwali" className="control" />
         </div>
         <Button type="submit" className="w-fit" loading={saving}>Add working Saturday</Button>
       </form>
 
-      <section className="rounded-xl bg-white p-6 shadow" aria-labelledby="special-list">
+      <section className="card card-body" aria-labelledby="special-list">
         <h2 id="special-list" className="mb-4 text-lg font-bold text-slate-900">Scheduled working Saturdays</h2>
         <QueryView query={days} loadingMessage="Loading..." errorTitle="Could not load special days" isEmpty={l => l.length === 0} empty={<EmptyState title="No working Saturdays set" />}>
           {list => <DataTable columns={columns} rows={list} rowKey={d => d.date} caption="Working Saturdays" />}

@@ -6,22 +6,40 @@ import { EmptyState } from '../../components/ui/States'
 export function NoPeriodSelected() {
   return (
     <EmptyState title="No period selected">
-      Choose a free period on <Link to="/booking" className="font-semibold text-primary underline">My Bookings</Link> first,
-      or pick a date and period on <Link to="/facilitywiseBooking" className="font-semibold text-primary underline">Facility Booking</Link>.
+      Choose a free period on <Link to="/booking">Today&apos;s Periods</Link> first,
+      or pick a date and period on <Link to="/facilitywiseBooking">Facility Booking</Link>.
     </EmptyState>
   )
 }
 
-/** A facility with its free/occupied state for one period and a Book action. */
-export function FacilityCard({ name, label, free, busy, onBook }) {
+/**
+ * A list of facilities for one period: free ones can be booked, booked ones say so.
+ * items: [{ key, name, kind, free }]. Free ones come first.
+ */
+export function FacilityPicker({ title, items, busyKey, onBook }) {
+  const sorted = [...items].sort((a, b) => Number(b.free) - Number(a.free) || a.name.localeCompare(b.name))
+  const freeCount = items.filter(i => i.free).length
   return (
-    <li className={`flex w-44 flex-col items-center gap-2 rounded-xl border-2 p-5 shadow-sm ${free ? 'border-green-200 bg-green-50' : 'border-red-200 bg-red-50'}`}>
-      <h2 className="text-center text-sm font-bold text-primary">{name}</h2>
-      <p className="text-xs font-medium text-slate-600">{label}</p>
-      <p className={`text-sm font-semibold ${free ? 'text-green-700' : 'text-red-700'}`}>{free ? 'Free' : 'Occupied'}</p>
-      <Button size="sm" disabled={!free} loading={busy} onClick={onBook} aria-label={`Book ${label} ${name}`}>
-        {free ? 'Book' : 'Occupied'}
-      </Button>
-    </li>
+    <section aria-labelledby={`picker-${title}`} className="card">
+      <div className="flex items-baseline justify-between gap-3 border-b border-slate-100 px-4 py-3 sm:px-6">
+        <h2 id={`picker-${title}`} className="section-title">{title}</h2>
+        <p className="text-sm text-slate-600">{freeCount} of {items.length} free</p>
+      </div>
+      <ul className="grid grid-cols-1 divide-y divide-slate-100 sm:grid-cols-2 sm:divide-y-0">
+        {sorted.map(item => (
+          <li key={item.key} className="flex items-center justify-between gap-3 px-4 py-3 sm:border-b sm:border-slate-100 sm:px-6">
+            <span className="min-w-0">
+              <span className="block truncate font-medium text-slate-900">{item.name}</span>
+              <span className={`text-xs ${item.free ? 'text-green-800' : 'text-slate-500'}`}>{item.free ? 'Free' : 'Already booked'}</span>
+            </span>
+            {item.free && (
+              <Button size="sm" loading={busyKey === item.key} disabled={busyKey != null} onClick={() => onBook(item)} aria-label={`Book ${item.kind} ${item.name}`}>
+                Book
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }

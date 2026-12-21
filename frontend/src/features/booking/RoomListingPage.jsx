@@ -4,13 +4,17 @@ import { getErrorMessage } from '../../lib/errors'
 import { useApi } from '../../hooks/useApi'
 import { useToast } from '../../components/ui/feedback'
 import Button from '../../components/ui/Button'
+import Dialog from '../../components/ui/Dialog'
+import Notice from '../../components/ui/Notice'
 import PageHeader from '../../components/layout/PageHeader'
+import { SelectField } from '../../components/ui/Field'
 import { EmptyState, QueryView } from '../../components/ui/States'
 import { bookRoomOrLab, getLabAvailability, getMyCourses, getRoomAvailability } from './api'
-import { usePeriodParam } from './usePeriodParam'
-import { FacilityCard, NoPeriodSelected } from './components'
+import { periodDescription, usePeriodParam } from './usePeriodParam'
+import { FacilityPicker, NoPeriodSelected } from './components'
 
 const courseKey = c => `${c.facultyId}|${c.courseCode}`
+const BACK = { to: '/booking', label: "Today's Periods" }
 
 /** Book a room or lab for one of this week's periods, for one of the user's courses. */
 export default function RoomListingPage() {
@@ -30,29 +34,23 @@ export default function RoomListingPage() {
   if (!period) {
     return (
       <div className="mx-auto max-w-3xl">
-        <PageHeader title="Book a Room or Lab" />
+        <PageHeader back={BACK} />
         <NoPeriodSelected />
       </div>
     )
   }
 
+  const asItems = (list, kind) => list.map(f => ({ key: `${kind}-${f.name}`, name: f.name, kind, free: f.free }))
+
   return (
-    <div className="mx-auto max-w-5xl">
-      <PageHeader
-        title="Book a Room or Lab"
-        description={`${period.dayName}, period ${period.periodNo} (${period.startTime}–${period.endTime})`}
-      />
+    <div className="mx-auto max-w-4xl space-y-6">
+      <PageHeader back={BACK} description={periodDescription(period)} />
       <QueryView query={query} loadingMessage="Loading facilities..." errorTitle="Could not load rooms and labs">
         {({ rooms, labs, courses }) => (
           <>
-            {rooms.length + labs.length === 0
-              ? <EmptyState title="No rooms or labs can be booked">Ask the administrator to add bookable rooms or labs.</EmptyState>
-              : (
-                <ul className="flex flex-wrap justify-center gap-4">
-                  {rooms.map(r => <FacilityCard key={`room-${r.name}`} name={r.name} label="Room" free={r.free} onBook={() => setTarget({ kind: 'room', name: r.name })} />)}
-                  {labs.map(l => <FacilityCard key={`lab-${l.name}`} name={l.name} label="Lab" free={l.free} onBook={() => setTarget({ kind: 'lab', name: l.name })} />)}
-                </ul>
-              )}
+            {rooms.length + labs.length === 0 && <EmptyState title="No rooms or labs can be booked">Ask the administrator to add bookable rooms or labs.</EmptyState>}
+            {rooms.length > 0 && <FacilityPicker title="Rooms" items={asItems(rooms, 'room')} onBook={i => setTarget({ kind: 'room', name: i.name })} />}
+            {labs.length > 0 && <FacilityPicker title="Labs" items={asItems(labs, 'lab')} onBook={i => setTarget({ kind: 'lab', name: i.name })} />}
             {target && (
               <CourseDialog
                 target={target}
@@ -93,30 +91,22 @@ function CourseDialog({ target, courses, periodId, onCancel, onFailed }) {
   }
 
   return (
-    <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/40 px-4" onKeyDown={e => e.key === 'Escape' && onCancel()}>
-      <form onSubmit={handleSubmit} role="dialog" aria-modal="true" aria-labelledby="course-dialog-title" className="flex w-full max-w-sm flex-col gap-4 rounded-xl bg-white p-6 shadow-xl">
-        <h2 id="course-dialog-title" className="text-center text-lg font-bold text-primary">Book {label} {target.name}</h2>
-        {courses.length === 0 ? (
-          <p className="text-sm text-slate-600">You have no enrolled courses, so you cannot book. Ask the administrator to enroll you.</p>
-        ) : (
-          <div className="flex flex-col gap-1">
-            <label htmlFor="course-select" className="text-sm font-semibold text-slate-700">Course <span aria-hidden="true" className="text-red-600">*</span></label>
-            <select
-              id="course-select" required autoFocus value={selected} onChange={e => setSelected(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40"
-            >
-              <option value="">Select a course</option>
-              {courses.map(c => (
-                <option key={courseKey(c)} value={courseKey(c)}>{c.courseCode} – {c.courseName} ({c.staffName})</option>
-              ))}
-            </select>
-          </div>
-        )}
-        <div className="flex gap-3">
-          <Button type="submit" className="flex-1" disabled={!selected} loading={saving}>Confirm</Button>
-          <Button variant="secondary" className="flex-1" onClick={onCancel} disabled={saving}>Cancel</Button>
+    <Dialog title={`Book ${label} ${target.name}`} description="The booking is shown to everyone taking the course you choose." onClose={onCancel}>
+      <form onSubmit={handleSubmit} className="space-y-4">
+        {courses.length === 0
+          ? <Notice kind="warning">You have no enrolled courses, so you cannot book. Ask the administrator to enroll you.</Notice>
+          : (
+            <SelectField
+              label="Course" required value={selected} onChange={e => setSelected(e.target.value)}
+              placeholder="Select a course"
+              options={courses.map(c => ({ value: courseKey(c), label: `${c.courseCode} – ${c.courseName} (${c.staffName})` }))}
+            />
+          )}
+        <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+          <Button variant="secondary" onClick={onCancel} disabled={saving}>Cancel</Button>
+          <Button type="submit" disabled={!selected} loading={saving}>Confirm booking</Button>
         </div>
       </form>
-    </div>
+    </Dialog>
   )
 }

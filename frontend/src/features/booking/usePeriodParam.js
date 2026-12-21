@@ -13,3 +13,7 @@ export function usePeriodParam() {
   const times = PERIOD_TIMES[parsed.periodNo - 1]
   return { periodId, ...parsed, dayName: WEEKDAY_NAMES[parsed.day], startTime: times.start, endTime: times.end }
 }
+
+/** The period a booking page is for, as a description line. */
+export const periodDescription = period =>
+  `${period.dayName}, period ${period.periodNo} (${period.startTime}–${period.endTime})`

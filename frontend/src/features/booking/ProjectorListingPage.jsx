@@ -6,8 +6,10 @@ import { useToast } from '../../components/ui/feedback'
 import PageHeader from '../../components/layout/PageHeader'
 import { EmptyState, QueryView } from '../../components/ui/States'
 import { bookProjector, getBookedProjectors, getProjectors } from './api'
-import { usePeriodParam } from './usePeriodParam'
-import { FacilityCard, NoPeriodSelected } from './components'
+import { periodDescription, usePeriodParam } from './usePeriodParam'
+import { FacilityPicker, NoPeriodSelected } from './components'
+
+const BACK = { to: '/booking', label: "Today's Periods" }
 
 const normalise = name => name.trim().toLowerCase()
 
@@ -29,7 +31,7 @@ export default function ProjectorListingPage() {
   if (!period) {
     return (
       <div className="mx-auto max-w-3xl">
-        <PageHeader title="Book a Projector" />
+        <PageHeader back={BACK} />
         <NoPeriodSelected />
       </div>
     )
@@ -50,10 +52,7 @@ export default function ProjectorListingPage() {
 
   return (
     <div className="mx-auto max-w-4xl">
-      <PageHeader
-        title="Book a Projector"
-        description={`${period.dayName}, period ${period.periodNo} (${period.startTime}–${period.endTime})`}
-      />
+      <PageHeader back={BACK} description={periodDescription(period)} />
       <QueryView
         query={query}
         loadingMessage="Loading projectors..."
@@ -62,14 +61,12 @@ export default function ProjectorListingPage() {
         empty={<EmptyState title="No projectors can be booked">Ask the administrator to add bookable projectors.</EmptyState>}
       >
         {projectors => (
-          <ul className="flex flex-wrap justify-center gap-4">
-            {projectors.map(p => (
-              <FacilityCard
-                key={p.name} name={p.name} label="Projector" free={p.free}
-                busy={booking === p.name} onBook={() => handleBook(p.name)}
-              />
-            ))}
-          </ul>
+          <FacilityPicker
+            title="Projectors"
+            items={projectors.map(p => ({ key: p.name, name: p.name, kind: 'projector', free: p.free }))}
+            busyKey={booking}
+            onBook={item => handleBook(item.name)}
+          />
         )}
       </QueryView>
     </div>

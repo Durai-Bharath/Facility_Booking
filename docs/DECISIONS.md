@@ -85,6 +85,15 @@ Details I'll apply unless you say otherwise:
 - Admin can't reset their own password through the reset action; they use the normal change form.
 - Hall requests stay as they are; only auditoriums move to managed facilities.
 
+## Raised during Phase 5 (my choices; say if you want them changed)
+
+- **Menu labels** now equal the page titles: My Bookings → Today's Periods, Halls → Hall Booking, Auditorium → Auditorium Request, Messages → My Requests, History → History & Reports, Dashboard → Facility Usage, Enrollment → Course Enrollment, Timetable → Timetable & Calendar, Register → Users; new Account page for every role. Full table in IMPLEMENTATION_LOG.md.
+- **Hall time selection:** instead of picking periods, the requester picks a start and end from lists that contain only free times, with a bar showing the day's bookings. The server rules (no overlap with accepted requests, booking window) are unchanged.
+- **Facility Booking calendar** opens on the next open date once today's last period has started, since nothing can be booked today by then.
+- **Row actions** (Delete, Remove, Free, Withdraw) are quiet red text buttons; the confirm dialog that follows uses the strong red button.
+- **Marking a holiday** uses the normal primary button; it isn't destructive.
+- The two auditoriums created by the migration use the details from the old request page: Vivekananda (Block A, 500 seats, AC, projector, sound system) and Tag (Block B, 300 seats, projector, sound system). Edit them on the Facilities page if these are wrong.
+
 ## Still open
 
 Nothing blocking. Q9 (timetable clash check) was not selected.

@@ -261,3 +261,75 @@ Menu labels are unchanged (Phase 5 may rename them).
 - `logo.png` is 500 kB for a 36 px header icon: resize in Phase 5 with the design assets.
 - Real home page (Q11), managed auditoriums (Q13), password change (Q14): need your answers.
 - Auditorium venues stay hard-coded in the page (Q13).
+
+## Phase 5: Design system, UI/UX redesign, Q11/Q13/Q14 (2026-12-21)
+
+Branch `reengineering/phase-5-ux`. Business rules from Phases 2–3 are unchanged; the new features follow [DECISIONS.md](DECISIONS.md) Q11, Q13 and Q14.
+
+### Design system
+
+**What:** one set of tokens (single brand accent, slate neutrals, four status colours, two shadows, fixed z-index layers), global focus ring and reduced-motion rule, and shared components: `Field`/`TextField`/`SelectField`/`TextAreaField`, `Card`, `Notice`, `Tabs`, `Dialog`, `DayGrid`, plus restyled `Button` (new `danger-ghost` for row actions), `DataTable`, `StatusBadge`, `FilterChips`, states and toasts. Documented in [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md).
+**Why:** the audit found mixed colour schemes, gradients, emoji, inconsistent forms, missing labels and focus styles (M10–M12, L1–L2).
+**Verified:** component tests (fields link label/hint/error, tabs keyboard model, dialog focus trap); screenshots of all pages at 1366 px and 390 px with an automated overflow/console/network check.
+
+### Pages
+
+| Area | Change |
+|---|---|
+| Layout | White sidebar with the active page highlighted (`aria-current`), Account and Sign out at the bottom; drawer below 1024 px; browser tab title per page |
+| Login | Plain brand panel (no emoji or decorative shapes); labelled fields; errors announced; "Forgot your password? Ask your administrator…" |
+| Home (Q11) | Per-role summaries from real data: today's periods (Faculty, Rep, Student), own open requests (Faculty, Secretary, Rep), pending-request counts (Admin). Each loads and fails on its own. Shortcuts with one-line descriptions. |
+| Facility Booking / Facility Usage | Date card + filters above a full-width facility × period grid (all 8 periods visible at 1366 px). Empty and past cells are a faint dash; the calendar opens on the next open date once today's last period has started. |
+| Today's Periods / My Timetable | One list of 8 periods with clear actions; started periods say so. |
+| Rooms / Projectors | Card lists with free items first; booking a room asks for the course in a dialog. Back link to Today's Periods. |
+| Hall Booking | Step by step: hall (with location, seats, features) → date → a bar of the day's bookings and start/end lists of free times only. |
+| Auditorium Request | Venues come from the server (Q13), shown with their details. |
+| My Requests | One list with status filter, receipt and withdraw. |
+| Admin pages | Requests, History (tabs), Facilities (details for halls and auditoriums, edit dialog), Users (set password), Enrollment, Timetable & Calendar (tabs) moved onto the shared components. |
+| Account (new, all roles) | User details and change-password form (Q14). |
+
+### Menu labels
+
+Menu entries, page titles and home shortcuts now share one name per page (`app/routes.js`); before, the menu had its own shorter labels.
+
+| Before (menu) | Now |
+|---|---|
+| My Bookings (Faculty, Rep) | Today's Periods |
+| Halls | Hall Booking |
+| Auditorium | Auditorium Request |
+| Messages | My Requests |
+| History | History & Reports |
+| Dashboard | Facility Usage |
+| Enrollment | Course Enrollment |
+| Timetable | Timetable & Calendar |
+| Register | Users |
+| Home, Facility Booking, My Timetable (Student), Requests, Facilities | unchanged |
+| — | Account (new, all roles) |
+
+### Backend additions
+
+| Endpoint / change | Rule |
+|---|---|
+| `POST /api/account/password` | Any signed-in user. `{currentPassword, newPassword}` (1–72 chars). Wrong current password → 400 `WRONG_PASSWORD`. Returns a fresh `token`. |
+| `POST /api/users/:userId/password` | Admin only. `{newPassword}`. Own account → 400 `OWN_ACCOUNT` (use the change form); unknown user → 404. |
+| `users.passwordChangedAt` | Set on change/reset. Tokens issued before it get 401 "Your password was changed. Please sign in again." |
+| `GET /api/facilities/auditoriums` | Signed-in users: bookable auditoriums with location, capacity, features. |
+| Facility type `auditorium`; fields `location`, `capacity`, `features` | Create/update accept them; `PUT /api/facilities/:id` updates only the fields sent. |
+| Auditorium requests | Venue must be a bookable auditorium facility, else 400. |
+| `GET /api/admin/usage-status` | Also lists accepted auditorium requests for the date. |
+| `scripts/migrate-phase5.js` | Creates Vivekananda and Tag Auditorium as facilities. Dry run by default. See [MIGRATION.md](MIGRATION.md). |
+
+### Assets and bundle
+
+Logo resized from 500 kB to 13.5 kB; favicon added; unused `vite.svg` removed. Production build: entry chunk 294 kB (97.8 kB gzip), CSS 31 kB; the date picker (173 kB) loads only on pages that use it.
+
+### Deliberately not done
+
+- Today's Periods still shows weekdays only; on a special Saturday it links to Facility Booking (Phase 4 choice).
+- No dark mode, no new illustration or animation work (YAGNI).
+- Playwright E2E is Phase 6.
+- The PDF user manuals in `manuals/` still show the old screens and menu names; they are rewritten with the documentation in Phase 8.
+
+### Deployment
+
+Run `migrate-phase5.js` (after `migrate-phase3.js`) on each existing database, after a backup. Without it the auditorium request page lists no venues.

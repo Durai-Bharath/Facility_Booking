@@ -40,7 +40,8 @@ describe('signing in', () => {
     await user.type(screen.getByLabelText('Password'), 'secret')
     await user.click(screen.getByRole('button', { name: 'Sign in' }))
 
-    expect(await screen.findByRole('heading', { name: 'Hall Booking' })).toBeInTheDocument()
+    // The page is lazy-loaded (with the calendar), so allow for the first import.
+    expect(await screen.findByRole('heading', { level: 1, name: 'Hall Booking' }, { timeout: 5000 })).toBeInTheDocument()
     expect(window.location.pathname).toBe('/halls')
     expect(api.post).toHaveBeenCalledWith('/login', { userId: 'fac1', password: 'secret' }, { skipAuthRedirect: true })
     expect(localStorage.getItem('token')).toBe('new-token')
@@ -90,7 +91,7 @@ describe('signed-in session', () => {
   it('returns to the login page with a notice when the session expires', async () => {
     signInAs({ userId: 'fac1', role: 'faculty' })
     open('/messages')
-    await screen.findByRole('heading', { name: 'Messages' })
+    await screen.findByRole('heading', { level: 1, name: 'My Requests' }, { timeout: 5000 })
     localStorage.clear() // what the API client does on a 401
     act(() => hooks.unauthorized())
     expect(await screen.findByRole('alert')).toHaveTextContent(SESSION_EXPIRED_NOTICE)

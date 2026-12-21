@@ -126,7 +126,7 @@ function PeriodRow({ period, date, readOnly, onChanged }) {
             <Button size="sm" variant="secondary" onClick={() => navigate(`/projectorlisting?period=${period.periodId}`)}>Add projector</Button>
           )}
           {occupied && ownBookings.length > 0 && (
-            <Button size="sm" variant="danger" loading={freeing} onClick={handleFree}>Free my booking</Button>
+            <Button size="sm" variant="danger-ghost" loading={freeing} onClick={handleFree}>Free my booking</Button>
           )}
         </div>
       )}

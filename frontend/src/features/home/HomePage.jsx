@@ -57,7 +57,7 @@ function TodaySummary({ role }) {
   const query = useApi(loadToday, [date])
   const title = role === STUDENT ? 'Your classes today' : 'Your periods today'
   return (
-    <Card title={title} actions={<Link to="/booking" className="text-sm font-semibold">Open</Link>}>
+    <Card title={title} actions={<Link to="/booking" className="text-sm font-semibold" aria-label={`Open ${role === STUDENT ? 'My Timetable' : "Today's Periods"}`}>Open</Link>}>
       <QueryView query={query} loadingMessage="Loading today..." errorTitle="Could not load today">
         {({ periods, holiday, specialDay, isWeekend }) => {
           if (holiday) return <Plain>Holiday{holiday.label ? `: ${holiday.label}` : ''}. No classes today.</Plain>
@@ -110,7 +110,7 @@ async function loadMyRequests(role) {
 function MyRequestsSummary({ role }) {
   const query = useApi(() => loadMyRequests(role), [role])
   return (
-    <Card title="Your requests" actions={<Link to="/messages" className="text-sm font-semibold">Open</Link>}>
+    <Card title="Your requests" actions={<Link to="/messages" className="text-sm font-semibold" aria-label="Open My Requests">Open</Link>}>
       <QueryView query={query} loadingMessage="Loading your requests..." errorTitle="Could not load your requests">
         {({ pending, upcoming }) => {
           if (pending.length === 0 && upcoming.length === 0) {
@@ -150,7 +150,7 @@ async function loadPendingCounts() {
 function PendingRequestsSummary() {
   const query = useApi(loadPendingCounts, [])
   return (
-    <Card title="Waiting for your decision" actions={<Link to="/requests" className="text-sm font-semibold">Review</Link>}>
+    <Card title="Waiting for your decision" actions={<Link to="/requests" className="text-sm font-semibold" aria-label="Review requests">Review</Link>}>
       <QueryView query={query} loadingMessage="Loading requests..." errorTitle="Could not load requests">
         {({ halls, auditoriums }) => (
           <dl className="grid grid-cols-2 gap-4">

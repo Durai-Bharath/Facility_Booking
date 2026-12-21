@@ -2,11 +2,12 @@
 // "KP" rooms are the shared lecture rooms; every other room belongs to a department.
 export const FACILITY_FILTERS = [
   { value: '', label: 'All' },
-  { value: 'kp', label: 'KP Room' },
-  { value: 'dept', label: 'Department Room' },
-  { value: 'lab', label: 'Lab' },
-  { value: 'projector', label: 'Projector' },
-  { value: 'hall', label: 'Hall' },
+  { value: 'kp', label: 'KP rooms' },
+  { value: 'dept', label: 'Department rooms' },
+  { value: 'lab', label: 'Labs' },
+  { value: 'projector', label: 'Projectors' },
+  { value: 'hall', label: 'Halls' },
+  { value: 'auditorium', label: 'Auditoriums' },
 ]
 
 export function matchesFilter(facility, filter) {
@@ -17,13 +18,13 @@ export function matchesFilter(facility, filter) {
 }
 
 export function facilityLabel(facility) {
-  if (facility.type === 'room') return facility.name.startsWith('KP') ? 'KP Room' : 'Dept Room'
-  return { lab: 'Lab', projector: 'Projector', hall: 'Hall' }[facility.type] || facility.type
+  if (facility.type === 'room') return facility.name.startsWith('KP') ? 'KP room' : 'Department room'
+  return { lab: 'Lab', projector: 'Projector', hall: 'Hall', auditorium: 'Auditorium' }[facility.type] || facility.type
 }
 
-export const TYPE_STYLES = {
-  room: 'bg-blue-50 border-blue-300 text-blue-800',
-  lab: 'bg-purple-50 border-purple-300 text-purple-800',
-  projector: 'bg-yellow-50 border-yellow-300 text-yellow-800',
-  hall: 'bg-cyan-50 border-cyan-300 text-cyan-800',
+/** Filter chips for the given facilities, with counts; only types that occur (plus All) are offered. */
+export function filterChips(facilities, filters = FACILITY_FILTERS) {
+  return filters
+    .map(f => ({ ...f, count: facilities.filter(x => matchesFilter(x, f.value)).length }))
+    .filter(f => f.value === '' || f.count > 0)
 }

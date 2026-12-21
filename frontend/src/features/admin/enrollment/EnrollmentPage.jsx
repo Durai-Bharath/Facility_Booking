@@ -18,7 +18,7 @@ export default function EnrollmentPage() {
 
   return (
     <div className="mx-auto flex max-w-4xl flex-col gap-8">
-      <PageHeader title="Course Enrollment" description="A booking for a course is shown to that faculty member's students and reps for the course." />
+      <PageHeader description="A booking for a course is shown to that faculty member's students and reps for the course." />
       <QueryView query={query} loadingMessage="Loading enrollments..." errorTitle="Could not load enrollments">
         {({ facultyUsers, enrollments }) => (
           <>
@@ -59,17 +59,17 @@ function EnrollmentList({ enrollments, onChanged }) {
   return (
     <ul className="flex flex-col gap-4">
       {enrollments.map(doc => (
-        <li key={doc.facultyId} className="rounded-xl border-l-4 border-primary bg-white p-5 shadow">
+        <li key={doc.facultyId} className="card border-l-4 border-l-brand-700 p-5">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-base font-bold text-slate-900">
               {doc.staffName} <span className="ml-1 text-xs font-normal text-slate-500">({doc.facultyId}) · {doc.courses.length} course(s)</span>
             </h3>
-            <Button size="sm" variant="danger" loading={busy === doc.facultyId} disabled={busy !== null} onClick={() => remove(doc.facultyId)}>Delete</Button>
+            <Button size="sm" variant="danger-ghost" loading={busy === doc.facultyId} disabled={busy !== null} onClick={() => remove(doc.facultyId)}>Delete</Button>
           </div>
           <ul className="flex flex-col gap-3">
             {doc.courses.map(c => (
               <li key={c.courseCode} className="rounded-lg border border-slate-100 bg-slate-50 p-3 text-sm">
-                <p className="mb-2"><strong className="text-primary">{c.courseCode}</strong> {c.courseName} <span className="text-xs text-slate-600">· {c.lab ? 'Lab' : 'Room'}</span></p>
+                <p className="mb-2"><strong className="text-brand-800">{c.courseCode}</strong> {c.courseName} <span className="text-xs text-slate-600">· {c.lab ? 'Lab' : 'Room'}</span></p>
                 <p className="text-xs text-slate-700"><strong>Student reps ({c.studentReps.length}):</strong> {c.studentReps.join(', ') || '—'}</p>
                 <p className="text-xs text-slate-700"><strong>Students ({c.students.length}):</strong> {c.students.join(', ') || '—'}</p>
               </li>

@@ -174,3 +174,39 @@ The production build was served with `vite preview` through the `/api` proxy: `/
 ### Not covered yet
 
 - No browser-driven E2E run (Playwright, Phase 6). Pages were exercised through component tests with a mocked API and the API through the replay script, but not clicked through in a real browser against the real server.
+
+## Run 5: Phase 5 gate (2026-12-21)
+
+### Frontend: `cd frontend && npm test`
+
+**27 files, 105 tests, all passed.** `npm run lint`: **0 problems**. `npm run build`: succeeds.
+
+New tests:
+
+| File | Tests | Covers |
+|---|---|---|
+| `features/home/HomePage.test.jsx` | 4 | Q11 summaries per role from (mocked) API data; student never asks for requests; admin counts; one failing summary doesn't hide the others |
+| `features/account/AccountPage.test.jsx`, `validation.test.js` | 3 + 2 | Q14 change password; wrong current password shown on the field; mismatched new passwords not sent |
+| `features/admin/facilities/FacilitiesPage.test.jsx`, `facilityTypes.test.js` | 2 + 3 | Q13 details only for halls/auditoriums and sent with the facility; invalid capacity caught before sending |
+| `features/requests/hallSlots.test.js`, `validation.test.js` | 5 + 2 | Free start/end times around bookings; request form checks |
+| `features/booking/today.test.js`, `facilityFilters.test.js` | 3 + 2 | Calendar default date with a pinned clock; filter chips and counts |
+| `components/ui/Tabs.test.jsx`, `Field.test.jsx` | 1 + 2 | Tabs keyboard model; fields' accessible name, description, required and invalid state |
+
+`app/auth.test.jsx`, `routes.test.js`, `TodayPage.test.jsx` and `RoomListingPage.test.jsx` were updated for the new labels and layout.
+
+### Backend: `cd backend && npm test`
+
+**11 files, 456 tests, all passed.** `npm run lint`: clean. New: `accounts.test.js` (6: change, wrong password, old token rejected, admin reset, own-account refusal, permissions), `migration-phase5.test.js` (3: dry run writes nothing, apply, idempotent), Q13 tests in `requests.test.js` (4), and the new endpoints in the role matrix.
+
+### Live check (real server, throwaway Docker MongoDB, headless Chrome; all stopped afterwards)
+
+- Seeded through the API: 13 facilities, 6 users, enrollment, a timetable, generated weeks, a holiday, a special Saturday, bookings and requests.
+- Production build (backend URL left empty, checked not to be in the bundle) served by `vite preview` through the `/api` proxy.
+- **44 screenshots** (22 pages × 1366 px and 390 px) for admin, faculty, secretary, student rep, student and signed out: **no horizontal page overflow, no console errors, no failed API calls.** Fixed after review: grid cut off at 1366 px, unthemed date picker, scrollbar under tabs, wrapping table buttons.
+- API replay: password change (400 on a wrong current password, new token works, old token 401 with the message), admin reset (signs the user out; new password logs in), auditorium request to a hall name refused, auditorium list returns 2.
+- `migrate-phase5.js` dry run on the throwaway database: reports both auditoriums present, writes nothing.
+
+### Not covered yet
+
+- Clicking through flows in a real browser (Playwright, Phase 6). The screenshots check rendering and layout only.
+- Screen-reader testing with an actual screen reader.

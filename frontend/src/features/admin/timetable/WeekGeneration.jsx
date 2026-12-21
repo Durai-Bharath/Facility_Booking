@@ -3,6 +3,7 @@ import { addDays, formatDate, todayStr } from '../../../lib/campusTime'
 import { getErrorMessage } from '../../../lib/errors'
 import { useApi } from '../../../hooks/useApi'
 import Button from '../../../components/ui/Button'
+import Notice from '../../../components/ui/Notice'
 import { getWeektableCoverage, generateWeektables } from '../api'
 
 const MAX_DAYS_AHEAD = 400 // the server's limit
@@ -34,17 +35,17 @@ export default function WeekGeneration() {
 
   const latest = coverage.data?.latestWeekStart
   return (
-    <div className="mx-auto flex max-w-xl flex-col gap-5 rounded-xl bg-white p-6 shadow">
+    <div className="mx-auto flex max-w-xl flex-col gap-5 card card-body">
       <h2 className="text-lg font-bold text-slate-900">Generate week timetables</h2>
       <p className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700">
         <strong>Generated so far: </strong>
         {coverage.loading ? 'checking…' : coverage.error ? 'could not check' : latest ? `up to the week of ${formatDate(latest)}` : 'none yet'}
       </p>
       <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-        {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+        {error && <Notice kind="error">{error}</Notice>}
         <div className="flex flex-col gap-1">
-          <label htmlFor="gen-till" className="text-sm font-semibold text-slate-700">Generate up to</label>
-          <input id="gen-till" type="date" required value={tillDate} min={today} max={addDays(today, MAX_DAYS_AHEAD)} onChange={e => setTillDate(e.target.value)} className="w-52 rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40" />
+          <label htmlFor="gen-till" className="text-sm font-medium text-slate-800">Generate up to</label>
+          <input id="gen-till" type="date" required value={tillDate} min={today} max={addDays(today, MAX_DAYS_AHEAD)} onChange={e => setTillDate(e.target.value)} className="control w-52" />
           <p className="text-xs text-slate-600">Creates the weeks from this week through the week of this date for every user. Weeks that already exist are left as they are.</p>
         </div>
         <Button type="submit" className="w-fit" loading={running}>Generate</Button>

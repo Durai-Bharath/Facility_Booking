@@ -4,11 +4,11 @@ import { getErrorMessage } from '../../../lib/errors'
 import { useApi } from '../../../hooks/useApi'
 import { useConfirm, useToast } from '../../../components/ui/feedback'
 import Button from '../../../components/ui/Button'
+import Notice from '../../../components/ui/Notice'
 import FilterChips from '../../../components/ui/FilterChips'
 import { EmptyState, QueryView } from '../../../components/ui/States'
 import { addHolidays, getHolidays, removeHoliday } from '../api'
 
-const INPUT = 'rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40'
 const MAX_RANGE_DAYS = 366
 
 function datesBetween(from, to) {
@@ -73,36 +73,36 @@ export default function Holidays() {
 
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-6">
-      <form onSubmit={handleSubmit} className="flex flex-col gap-4 rounded-xl bg-white p-6 shadow" aria-labelledby="holiday-heading">
+      <form onSubmit={handleSubmit} className="flex flex-col gap-4 card card-body" aria-labelledby="holiday-heading">
         <h2 id="holiday-heading" className="text-lg font-bold text-slate-900">Mark a holiday</h2>
-        {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+        {error && <Notice kind="error">{error}</Notice>}
         <FilterChips label="Holiday length" value={mode} onChange={setMode} options={[{ value: 'single', label: 'Single day' }, { value: 'range', label: 'Date range' }]} />
         {mode === 'single' ? (
           <div className="flex flex-col gap-1">
-            <label htmlFor="hol-date" className="text-sm font-semibold text-slate-700">Date</label>
-            <input id="hol-date" type="date" value={form.date} onChange={e => setForm(f => ({ ...f, date: e.target.value }))} className={`${INPUT} w-48`} />
+            <label htmlFor="hol-date" className="text-sm font-medium text-slate-800">Date</label>
+            <input id="hol-date" type="date" value={form.date} onChange={e => setForm(f => ({ ...f, date: e.target.value }))} className="control w-48" />
           </div>
         ) : (
           <div className="flex flex-wrap gap-4">
             <div className="flex flex-col gap-1">
-              <label htmlFor="hol-from" className="text-sm font-semibold text-slate-700">From</label>
-              <input id="hol-from" type="date" value={form.from} onChange={e => setForm(f => ({ ...f, from: e.target.value }))} className={`${INPUT} w-44`} />
+              <label htmlFor="hol-from" className="text-sm font-medium text-slate-800">From</label>
+              <input id="hol-from" type="date" value={form.from} onChange={e => setForm(f => ({ ...f, from: e.target.value }))} className="control w-44" />
             </div>
             <div className="flex flex-col gap-1">
-              <label htmlFor="hol-to" className="text-sm font-semibold text-slate-700">To</label>
-              <input id="hol-to" type="date" min={form.from || undefined} value={form.to} onChange={e => setForm(f => ({ ...f, to: e.target.value }))} className={`${INPUT} w-44`} />
+              <label htmlFor="hol-to" className="text-sm font-medium text-slate-800">To</label>
+              <input id="hol-to" type="date" min={form.from || undefined} value={form.to} onChange={e => setForm(f => ({ ...f, to: e.target.value }))} className="control w-44" />
             </div>
           </div>
         )}
         <div className="flex flex-col gap-1">
-          <label htmlFor="hol-label" className="text-sm font-semibold text-slate-700">Label (optional)</label>
-          <input id="hol-label" maxLength={200} value={form.label} onChange={e => setForm(f => ({ ...f, label: e.target.value }))} placeholder="e.g. Diwali, Summer vacation" className={INPUT} />
+          <label htmlFor="hol-label" className="text-sm font-medium text-slate-800">Label (optional)</label>
+          <input id="hol-label" maxLength={200} value={form.label} onChange={e => setForm(f => ({ ...f, label: e.target.value }))} placeholder="e.g. Diwali, Summer vacation" className="control" />
         </div>
         <p className="text-xs text-slate-600">Bookings already made for these dates are not cancelled.</p>
-        <Button type="submit" variant="danger" className="w-fit" loading={saving}>Mark as holiday</Button>
+        <Button type="submit" className="w-fit" loading={saving}>Mark as holiday</Button>
       </form>
 
-      <section className="rounded-xl bg-white p-6 shadow" aria-labelledby="holiday-list">
+      <section className="card card-body" aria-labelledby="holiday-list">
         <QueryView query={holidays} loadingMessage="Loading holidays..." errorTitle="Could not load holidays">
           {list => (
             <>

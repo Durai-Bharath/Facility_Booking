@@ -1,16 +1,20 @@
 import { useState } from 'react'
 import { useAuth } from '../../app/auth'
-import { PERIOD_TIMES } from '../../constants/periods'
-import { formatDate, hasStarted, inBookingWindow, todayStr } from '../../lib/campusTime'
+import { formatDate, hasStarted, inBookingWindow } from '../../lib/campusTime'
 import { getErrorMessage } from '../../lib/errors'
 import { useApi } from '../../hooks/useApi'
 import { useToast } from '../../components/ui/feedback'
 import Button from '../../components/ui/Button'
 import CampusDatePicker from '../../components/ui/CampusDatePicker'
+import Card from '../../components/ui/Card'
+import DayGrid, { EmptyCell } from '../../components/ui/DayGrid'
+import FilterChips from '../../components/ui/FilterChips'
 import PageHeader from '../../components/layout/PageHeader'
+import { TextField } from '../../components/ui/Field'
 import { EmptyState, QueryView } from '../../components/ui/States'
 import { bookFacilityOnDate, getAllFacilities, getBookableDates, getUsage } from './api'
-import { FACILITY_FILTERS, TYPE_STYLES, facilityLabel, matchesFilter } from './facilityFilters'
+import { facilityLabel, filterChips, matchesFilter } from './facilityFilters'
+import { defaultBookingDate } from './today'
 
 const BOOKABLE_TYPES = ['room', 'lab', 'projector']
 
@@ -21,13 +25,13 @@ export default function FacilityBookingPage() {
     const [dates, facilities] = await Promise.all([getBookableDates(), getAllFacilities()])
     return {
       dates: dates.filter(d => inBookingWindow(user.role, d)),
-      facilities: facilities.filter(f => BOOKABLE_TYPES.includes(f.type)),
+      facilities: facilities.filter(f => BOOKABLE_TYPES.includes(f.type)).sort((a, b) => a.name.localeCompare(b.name)),
     }
   }, [user.role])
 
   return (
-    <div className="mx-auto max-w-6xl">
-      <PageHeader title="Facility Booking" description="Pick a date, then book a free period of a room, lab or projector." />
+    <div className="mx-auto max-w-7xl">
+      <PageHeader description="Pick a date, then book a free period of a room, lab or projector." />
       <QueryView
         query={setup}
         loadingMessage="Loading dates and facilities..."
@@ -42,87 +46,72 @@ export default function FacilityBookingPage() {
 }
 
 function BookingGrid({ dates, facilities }) {
-  const today = todayStr()
-  const [date, setDate] = useState(dates.includes(today) ? today : dates[0])
-  const [filter, setFilter] = useState('')
-  const usage = useApi(() => getUsage(date), [date])
-  const shown = facilities.filter(f => matchesFilter(f, filter))
-  const filters = FACILITY_FILTERS.filter(f => f.value !== 'hall')
-
-  return (
-    <>
-      <div className="mb-6 flex flex-wrap items-start gap-8">
-        <div>
-          <p className="mb-1 text-sm font-semibold text-slate-700" id="booking-date-label">Date: {formatDate(date)}</p>
-          <div aria-labelledby="booking-date-label"><CampusDatePicker value={date} dates={dates} onChange={setDate} /></div>
-        </div>
-        <div className="flex flex-col gap-1">
-          <label htmlFor="facility-filter" className="text-sm font-semibold text-slate-700">Facility type</label>
-          <select
-            id="facility-filter" value={filter} onChange={e => setFilter(e.target.value)}
-            className="w-48 rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40"
-          >
-            {filters.map(f => <option key={f.value} value={f.value}>{f.label}</option>)}
-          </select>
-        </div>
-      </div>
-
-      <QueryView query={usage} loadingMessage="Loading bookings..." errorTitle="Could not load bookings for this date">
-        {usageByName => (shown.length === 0
-          ? <EmptyState title="No facilities match this filter" />
-          : (
-            <ul className="flex flex-col gap-4" aria-busy={usage.refreshing || undefined}>
-              {shown.map(f => (
-                <FacilityRow key={f.name} facility={f} date={date} usage={usageByName[f.name]?.usage || []} onBooked={usage.reload} />
-              ))}
-            </ul>
-          ))}
-      </QueryView>
-    </>
-  )
-}
-
-function FacilityRow({ facility, date, usage, onBooked }) {
   const toast = useToast()
-  const [busySlot, setBusySlot] = useState(null)
+  const [date, setDate] = useState(() => defaultBookingDate(dates))
+  const [filter, setFilter] = useState('')
+  const [search, setSearch] = useState('')
+  const [busy, setBusy] = useState(null) // `${name}|${periodNo}` being booked
+  const usage = useApi(() => getUsage(date), [date])
 
-  const book = async index => {
-    setBusySlot(index)
+  const term = search.trim().toLowerCase()
+  const shown = facilities.filter(f => matchesFilter(f, filter) && (!term || f.name.toLowerCase().includes(term)))
+
+  const book = async (facility, period) => {
+    setBusy(`${facility.name}|${period.periodNo}`)
     try {
-      await bookFacilityOnDate({ date, slot: index, facility: facility.name, type: facility.type })
-      toast.success(`${facility.name} booked for ${formatDate(date)}, period ${index + 1}.`)
+      await bookFacilityOnDate({ date, slot: period.periodNo - 1, facility: facility.name, type: facility.type })
+      toast.success(`${facility.name} booked for ${formatDate(date)}, period ${period.periodNo}.`)
     } catch (err) {
       toast.error(getErrorMessage(err, 'Booking failed.'))
     } finally {
-      setBusySlot(null)
-      onBooked()
+      setBusy(null)
+      usage.reload()
     }
   }
 
   return (
-    <li className={`rounded-xl border-2 p-4 ${TYPE_STYLES[facility.type]}`}>
-      <h2 className="mb-3 text-center font-bold">{facilityLabel(facility)} — {facility.name}</h2>
-      <ol className="flex flex-wrap gap-2">
-        {PERIOD_TIMES.map((p, index) => {
-          const taken = usage.find(u => u.periodNo === p.periodNo)
-          const open = !taken && !hasStarted(date, p.start)
-          return (
-            <li key={p.periodNo} className={`min-w-[100px] rounded-lg border px-2 py-2 text-center text-xs ${taken ? 'border-red-300 bg-red-100' : 'border-slate-200 bg-white'}`}>
-              <div className="font-semibold text-slate-900">P{p.periodNo}</div>
-              <div className="text-slate-600">{p.start}–{p.end}</div>
-              <div className={taken ? 'font-medium text-red-700' : 'text-green-700'}>{taken ? taken.bookedBy : 'Free'}</div>
-              {open && (
-                <Button
-                  size="sm" className="mt-1 !px-2 !py-0.5" loading={busySlot === index} disabled={busySlot !== null}
-                  onClick={() => book(index)} aria-label={`Book ${facility.name} period ${p.periodNo}`}
-                >
-                  Book
-                </Button>
-              )}
-            </li>
-          )
-        })}
-      </ol>
-    </li>
+    <div className="space-y-6">
+      <div className="flex flex-col gap-6 md:flex-row md:items-start">
+        <Card title="Date" className="shrink-0 self-start" bodyClassName="p-4">
+          <CampusDatePicker value={date} dates={dates} onChange={setDate} />
+          <p className="mt-3 text-sm font-medium text-slate-900" aria-live="polite">{formatDate(date)}</p>
+          <p className="text-xs text-slate-600">Only dates open for booking can be chosen.</p>
+        </Card>
+        <div className="min-w-0 flex-1 space-y-4">
+          <FilterChips label="Facility type" options={filterChips(facilities)} value={filter} onChange={setFilter} />
+          <TextField label="Search facilities" labelHidden type="search" placeholder="Search by name" value={search} onChange={e => setSearch(e.target.value)} className="max-w-xs" />
+          <p className="text-sm text-slate-600">Choose <strong>Book</strong> in a free period. A name in a cell is who has booked it, or whose class it is.</p>
+        </div>
+      </div>
+      <div className="min-w-0">
+        <QueryView query={usage} loadingMessage="Loading bookings..." errorTitle="Could not load bookings for this date">
+          {usageByName => (shown.length === 0
+            ? <EmptyState title="No facilities match">Try another type or search.</EmptyState>
+            : (
+              <div aria-busy={usage.refreshing || undefined}>
+                <DayGrid
+                  caption={`Facilities and periods on ${formatDate(date)}`}
+                  facilities={shown}
+                  rowLabel={facilityLabel}
+                  renderCell={(f, p) => {
+                    const taken = (usageByName[f.name]?.usage || []).find(u => u.periodNo === p.periodNo)
+                    if (taken) return <span className="block truncate text-xs text-slate-600" title={`Booked by ${taken.bookedBy}`}>{taken.bookedBy}</span>
+                    if (hasStarted(date, p.start)) return <EmptyCell label="Past" />
+                    return (
+                      <Button
+                        size="sm" variant="ghost" className="w-full"
+                        loading={busy === `${f.name}|${p.periodNo}`} disabled={busy !== null}
+                        onClick={() => book(f, p)} aria-label={`Book ${f.name} period ${p.periodNo}`}
+                      >
+                        Book
+                      </Button>
+                    )
+                  }}
+                />
+              </div>
+            ))}
+        </QueryView>
+      </div>
+    </div>
   )
 }

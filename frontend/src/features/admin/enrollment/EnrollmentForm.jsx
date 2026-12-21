@@ -2,10 +2,10 @@ import { useState } from 'react'
 import { getErrorMessage } from '../../../lib/errors'
 import { useToast } from '../../../components/ui/feedback'
 import Button from '../../../components/ui/Button'
+import Notice from '../../../components/ui/Notice'
 import { saveEnrollment } from '../api'
 import MemberInput from './MemberInput'
 
-const INPUT = 'rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40'
 const NEW_COURSE = { courseCode: '', courseName: '', lab: false, studentReps: [], students: [] }
 
 const copyCourses = enrollment => (enrollment?.courses || []).map(c => ({
@@ -57,22 +57,22 @@ export default function EnrollmentForm({ facultyUsers, enrollments, onSaved }) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-5 rounded-xl bg-white p-6 shadow" aria-labelledby="enroll-form">
+    <form onSubmit={handleSubmit} className="flex flex-col gap-5 card card-body" aria-labelledby="enroll-form">
       <h2 id="enroll-form" className="text-lg font-bold text-slate-900">Set up a faculty member's courses</h2>
-      {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+      {error && <Notice kind="error">{error}</Notice>}
 
       <div className="flex flex-wrap gap-4">
         <div className="flex flex-col gap-1">
-          <label htmlFor="enroll-faculty" className="text-sm font-semibold text-slate-700">Faculty (login ID)</label>
-          <select id="enroll-faculty" value={facultyId} onChange={e => chooseFaculty(e.target.value)} className={`${INPUT} w-52`}>
+          <label htmlFor="enroll-faculty" className="text-sm font-medium text-slate-800">Faculty (login ID)</label>
+          <select id="enroll-faculty" value={facultyId} onChange={e => chooseFaculty(e.target.value)} className="control w-52">
             <option value="">Select a faculty member</option>
             {facultyUsers.map(u => <option key={u.userId} value={u.userId}>{u.userId}</option>)}
           </select>
         </div>
         {facultyId && (
           <div className="flex flex-col gap-1">
-            <label htmlFor="enroll-staff" className="text-sm font-semibold text-slate-700">Staff name (shown to users) <span aria-hidden="true" className="text-red-600">*</span></label>
-            <input id="enroll-staff" required value={staffName} onChange={e => setStaffName(e.target.value)} placeholder="e.g. Dr. Smith" className={`${INPUT} w-52`} />
+            <label htmlFor="enroll-staff" className="text-sm font-medium text-slate-800">Staff name (shown to users) <span aria-hidden="true" className="text-red-700">*</span></label>
+            <input id="enroll-staff" required value={staffName} onChange={e => setStaffName(e.target.value)} placeholder="e.g. Dr. Smith" className="control w-52" />
           </div>
         )}
       </div>
@@ -86,18 +86,18 @@ export default function EnrollmentForm({ facultyUsers, enrollments, onSaved }) {
                 <fieldset className="flex flex-wrap items-end gap-3">
                   <legend className="sr-only">Course {index + 1}</legend>
                   <div className="flex flex-col gap-1">
-                    <label htmlFor={`code-${index}`} className="text-xs font-semibold text-slate-700">Course code</label>
-                    <input id={`code-${index}`} value={course.courseCode} onChange={e => updateCourse(index, { courseCode: e.target.value })} placeholder="CS101" className={`${INPUT} w-28 !py-1.5`} />
+                    <label htmlFor={`code-${index}`} className="text-xs font-medium text-slate-800">Course code</label>
+                    <input id={`code-${index}`} value={course.courseCode} onChange={e => updateCourse(index, { courseCode: e.target.value })} placeholder="CS101" className="control w-28 !py-1.5" />
                   </div>
                   <div className="flex min-w-[160px] flex-1 flex-col gap-1">
-                    <label htmlFor={`name-${index}`} className="text-xs font-semibold text-slate-700">Course name</label>
-                    <input id={`name-${index}`} value={course.courseName} onChange={e => updateCourse(index, { courseName: e.target.value })} placeholder="Data Structures" className={`${INPUT} !py-1.5`} />
+                    <label htmlFor={`name-${index}`} className="text-xs font-medium text-slate-800">Course name</label>
+                    <input id={`name-${index}`} value={course.courseName} onChange={e => updateCourse(index, { courseName: e.target.value })} placeholder="Data Structures" className="control !py-1.5" />
                   </div>
                   <label className="flex items-center gap-2 pb-2 text-sm font-semibold text-slate-700">
-                    <input type="checkbox" checked={course.lab} onChange={e => updateCourse(index, { lab: e.target.checked })} className="h-4 w-4 accent-primary" />
+                    <input type="checkbox" checked={course.lab} onChange={e => updateCourse(index, { lab: e.target.checked })} className="h-4 w-4" />
                     Lab
                   </label>
-                  <Button size="sm" variant="danger" onClick={() => setCourses(list => list.filter((_, i) => i !== index))}>Remove course</Button>
+                  <Button size="sm" variant="danger-ghost" onClick={() => setCourses(list => list.filter((_, i) => i !== index))}>Remove course</Button>
                 </fieldset>
                 <MemberInput label="Student reps" members={course.studentReps} onChange={studentReps => updateCourse(index, { studentReps })} />
                 <MemberInput label="Students" members={course.students} onChange={students => updateCourse(index, { students })} />

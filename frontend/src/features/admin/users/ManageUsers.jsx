@@ -86,9 +86,9 @@ export default function ManageUsers({ query }) {
           {
             key: 'actions', label: <span className="sr-only">Actions</span>,
             render: u => (u.userId === me.userId ? null : (
-              <div className="flex flex-wrap justify-end gap-2">
-                <Button size="sm" variant="secondary" disabled={busy} onClick={() => setResetting(u.userId)} aria-label={`Set new password for ${u.userId}`}>Set password</Button>
-                <Button size="sm" variant="danger" disabled={busy} onClick={() => removeOne(u.userId)} aria-label={`Delete ${u.userId}`}>Delete</Button>
+              <div className="flex justify-end gap-1 whitespace-nowrap">
+                <Button size="sm" variant="ghost" disabled={busy} onClick={() => setResetting(u.userId)} aria-label={`Set new password for ${u.userId}`}>Set password</Button>
+                <Button size="sm" variant="danger-ghost" disabled={busy} onClick={() => removeOne(u.userId)} aria-label={`Delete ${u.userId}`}>Delete</Button>
               </div>
             )),
           },

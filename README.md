@@ -6,9 +6,10 @@ A full-stack web application for booking and managing university facilities: cla
 
 ## Features
 
-- **Facility booking:** rooms, labs and projectors by period, plus seminar hall and auditorium requests with supporting PDFs. A slot can be booked only once (enforced by the database), only for future periods, and within 60 days (7 for Student Reps). All dates use India time (IST).
+- **Facility booking:** rooms, labs and projectors by period, plus seminar hall and auditorium requests (halls and auditoriums are facilities the admin manages, with location, seats and features) with supporting PDFs. A slot can be booked only once (enforced by the database), only for future periods, and within 60 days (7 for Student Reps). All dates use India time (IST).
 - **Academic management:** faculty timetables, course enrollment, weekly timetables generated per user, holidays and special working Saturdays
-- **User management:** JWT login, admin registration (single and bulk CSV), user deletion
+- **User management:** JWT login, admin registration (single and bulk CSV), user deletion, password change (any user) and admin password reset; changing a password signs out the user's other sessions
+- **Home page:** a summary per role (today's periods, your open requests, requests waiting for a decision) with shortcuts
 - **Approval workflow:** hall and auditorium request approval, with an emailed PDF receipt for approved halls; booking history
 
 ## Tech stack
@@ -52,7 +53,7 @@ frontend/
                        error messages, CSV/PDF helpers
     constants/         roles and period times
     test/              test setup and renderPage() helper
-docs/                  audit report, decisions, implementation log, test report, migration guide
+docs/                  audit report, decisions, design system, implementation log, test report, migration guide
 manuals/               per-role user manuals (PDF)
 ```
 
@@ -144,7 +145,7 @@ Backend tests run with `NODE_ENV=test`. In that mode `backend/.env` is **not** r
 
 ## Deployment
 
-**Upgrading an existing database to this version:** take a backup, then run the Phase 3 migration once. See [docs/MIGRATION.md](docs/MIGRATION.md).
+**Upgrading an existing database to this version:** take a backup, then run the Phase 3 and Phase 5 migrations once, in that order. See [docs/MIGRATION.md](docs/MIGRATION.md).
 
 - **Backend (e.g. Render):** set `NODE_ENV=production`, `MONGODB_URI` (or the legacy `MONGODB_PROD_URI`), `JWT_SECRET` (32+ characters) and `CORS_ORIGINS` (your frontend URL). Optional: mail and initial-admin variables. Start command: `npm start` (or `node server.js`). Health check path: `/health`.
 - **Frontend (e.g. Vercel):** build command `npm run build`, output `dist`, and set `VITE_BACKEND_URL` to the backend URL ending in `/api`.
@@ -163,7 +164,7 @@ The server enforces these permissions (and the UI follows them). The full role-b
 
 ## Maintenance scripts
 
-`backend/scripts/migrate-phase3.js` upgrades data from before Phase 3 (see [docs/MIGRATION.md](docs/MIGRATION.md)). Dry run by default.
+`backend/scripts/migrate-phase3.js` upgrades data from before Phase 3, and `backend/scripts/migrate-phase5.js` creates the auditorium facilities (see [docs/MIGRATION.md](docs/MIGRATION.md)). Both are dry runs by default.
 
 `backend/scripts/drop-enrollments.js` drops the `enrollments` collection. It is a dry run unless `--confirm` is passed, and refuses production unless `--allow-production` is also passed. Take a backup (`mongodump`) first.
 
@@ -180,6 +181,8 @@ The server enforces these permissions (and the UI follows them). The full role-b
 | A menu entry is missing for a role | Menus come from `frontend/src/app/routes.js`; the server's rules are in `backend/src/constants/roles.js` and must match `docs/DECISIONS.md` |
 | A booked room doesn't show in someone's timetable | Views rebuild automatically; an admin saving the timetable or enrollment again forces a rebuild. Check `reservations` for the slot. |
 | "This period has already started" | Bookings are for future periods only, in IST |
+| "Your password was changed. Please sign in again." | The password was changed or reset after this session signed in; sign in with the new password |
+| The auditorium request page lists no venues | Run `migrate-phase5.js`, or add an auditorium on the Facilities page and allow bookings |
 
 ## Contributing
 

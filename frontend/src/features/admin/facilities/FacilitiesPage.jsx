@@ -145,18 +145,18 @@ function FacilityList({ facilities, onChanged }) {
     { key: 'name', label: 'Name', className: 'font-medium' },
     { key: 'type', label: 'Type', render: f => typeLabel(f.type) },
     { key: 'details', label: 'Details', render: f => describeDetails(f) || <span className="text-slate-400">—</span> },
-    { key: 'bookable', label: 'Status', render: f => (f.bookable ? 'Open for booking' : <span className="font-medium text-amber-800">Bookings stopped</span>) },
+    { key: 'bookable', label: 'Bookings', render: f => (f.bookable ? 'Open' : <span className="font-medium text-amber-800">Stopped</span>) },
     {
       key: 'actions', label: <span className="sr-only">Actions</span>,
       render: f => (
-        <div className="flex flex-wrap justify-end gap-2">
+        <div className="flex justify-end gap-1 whitespace-nowrap">
           {HAS_DETAILS.includes(f.type) && (
-            <Button size="sm" variant="secondary" disabled={busyId !== null} onClick={() => setEditing(f)} aria-label={`Edit details of ${f.name}`}>Edit</Button>
+            <Button size="sm" variant="ghost" disabled={busyId !== null} onClick={() => setEditing(f)} aria-label={`Edit details of ${f.name}`}>Edit</Button>
           )}
-          <Button size="sm" variant="secondary" loading={busyId === f._id} disabled={busyId !== null} onClick={() => toggle(f)}>
+          <Button size="sm" variant="ghost" loading={busyId === f._id} disabled={busyId !== null} onClick={() => toggle(f)}>
             {f.bookable ? 'Stop bookings' : 'Allow bookings'}
           </Button>
-          <Button size="sm" variant="danger" disabled={busyId !== null} onClick={() => remove(f)} aria-label={`Delete ${f.name}`}>Delete</Button>
+          <Button size="sm" variant="danger-ghost" disabled={busyId !== null} onClick={() => remove(f)} aria-label={`Delete ${f.name}`}>Delete</Button>
         </div>
       ),
     },

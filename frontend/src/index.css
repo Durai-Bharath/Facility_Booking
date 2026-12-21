@@ -38,3 +38,12 @@
 @layer utilities {
   .scrollbar-thin { scrollbar-width: thin; }
 }
+
+/* react-datepicker, matched to the design tokens. Outside @layer on purpose: Tailwind drops layered
+   rules whose class names do not appear in the source files, and these come from the library's CSS. */
+.react-datepicker { @apply !border-slate-200 !font-sans; }
+.react-datepicker__header { @apply !border-slate-200 !bg-slate-50; }
+.react-datepicker__day--selected,
+.react-datepicker__day--keyboard-selected { @apply !bg-brand-700 !text-white; }
+.react-datepicker__day:not(.react-datepicker__day--disabled):not(.react-datepicker__day--selected):hover { @apply !bg-brand-100; }
+.react-datepicker__day--disabled { @apply !text-slate-300; }

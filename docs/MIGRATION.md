@@ -44,3 +44,17 @@ The script is idempotent: running it again changes nothing. This is checked by `
 ## Rollback
 
 Restore the backup (`mongorestore --drop`) and deploy the previous backend version. The new `reservations` and `locks` collections are ignored by older versions.
+
+# Data migration: Phase 5 (auditoriums become facilities)
+
+Run after the Phase 3 migration, once per database used with an earlier version. Without it the auditorium request page lists no venues and the server refuses auditorium requests.
+
+`backend/scripts/migrate-phase5.js` creates **Vivekananda Auditorium** (Block A, 500 seats) and **Tag Auditorium** (Block B, 300 seats) as facilities of type `auditorium`, if they don't exist. It changes nothing else.
+
+**Report only:** `alreadyPresent` (skipped), `nameTakenByOtherType` (a facility of another type already uses the name: rename one, then re-run), `requestsWithUnknownVenue` (auditorium requests naming a venue that isn't a facility: add it on the Facilities page).
+
+1. Back up: `mongodump --uri "<connection string>" --out backup-before-phase5`
+2. Dry run from `backend/`: `node scripts/migrate-phase5.js`
+3. Apply: `node scripts/migrate-phase5.js --confirm` (production also needs `--allow-production`)
+
+Idempotent (checked by `tests/integration/migration-phase5.test.js`). Rollback: delete the two facilities, or restore the backup.

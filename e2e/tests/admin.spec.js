@@ -148,6 +148,23 @@ test.describe('Facilities (Q13)', () => {
     await expect(fac.getByRole('row', { name: /^P2\b/ })).toBeVisible()
     await fac.context().close()
   })
+
+  test('a facility still in use cannot be deleted; an unused one can', async ({ page }) => {
+    await signIn(page, 'e2eadmin', '/facilities')
+    // KP101 hosts fac1's timetabled CS101 classes every weekday.
+    await page.getByRole('button', { name: 'Delete KP101' }).click()
+    await confirmDialog(page, 'Delete')
+    await expect(toast(page, /KP101 can't be deleted: it still has \d+ timetabled class/)).toBeVisible()
+    await expect(page.getByRole('row').filter({ hasText: 'KP101' })).toHaveCount(1)
+
+    await page.getByLabel('Name', { exact: true }).fill('Old Store Room')
+    await page.getByLabel('Type', { exact: true }).selectOption('room')
+    await page.getByRole('button', { name: 'Add facility' }).click()
+    await page.getByRole('button', { name: 'Delete Old Store Room' }).click()
+    await confirmDialog(page, 'Delete')
+    await expect(toast(page, 'Old Store Room deleted.')).toBeVisible()
+    await expect(page.getByRole('row').filter({ hasText: 'Old Store Room' })).toHaveCount(0)
+  })
 })
 
 test.describe('Enrollment, timetable and calendar', () => {

@@ -4,6 +4,7 @@ const Facility = require('../models/Facility');
 const { auth, adminOnly } = require('../middleware/auth');
 const { validate } = require('../middleware/validate');
 const schemas = require('../validators/schemas');
+const { deleteFacility } = require('../services/facilities');
 
 router.get('/allFacilities', auth, async (req, res) => {
   const facilities = await Facility.find({ bookable: true });
@@ -47,8 +48,7 @@ router.put('/facilities/:id', auth, adminOnly, validate(schemas.facilities.updat
 });
 
 router.delete('/facilities/:id', auth, adminOnly, validate(schemas.facilities.remove), async (req, res) => {
-  const deleted = await Facility.findByIdAndDelete(req.params.id);
-  if (!deleted) return res.status(404).json({ error: 'Facility not found', code: 'NOT_FOUND' });
+  await deleteFacility(req.params.id);
   res.json({ message: 'Facility deleted successfully' });
 });
 

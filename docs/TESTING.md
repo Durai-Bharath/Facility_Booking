@@ -4,9 +4,9 @@ Four levels, each with one tool, and none of them can touch a real database. The
 
 | Level | Run | Count (Phase 8) |
 |---|---|---|
-| Backend unit + API integration | `cd backend && npm test` | 490 |
+| Backend unit + API integration | `cd backend && npm test` | 497 |
 | Frontend unit + component | `cd frontend && npm test` | 111 |
-| End-to-end (browser) | `cd e2e && npm test` | 40 |
+| End-to-end (browser) | `cd e2e && npm test` | 41 |
 | Lint | `npm run lint` in `backend/` and `frontend/` | 0 problems |
 | Production build | `cd frontend && npm run build` | – |
 
@@ -27,6 +27,7 @@ Four levels, each with one tool, and none of them can touch a real database. The
   - `booking.test.js`: one booking per slot (including simultaneous bookings), windows, IST, course groups, special Saturdays, admin overrides, user deletion.
   - `requests.test.js`: the hall and auditorium workflow, including simultaneous approvals.
   - `accounts.test.js`: password change and reset, 401 reasons, the token algorithm.
+  - `facilityDelete.test.js`: a facility still in use (bookings, timetabled classes, open requests) can't be deleted (K6).
   - `requestPdf.test.js`, `paging.test.js`, `weekViews.test.js`, `migration*.test.js`, `app.test.js` (headers, CORS, rate limit, errors).
 
 Helpers in `tests/helpers/testApp.js` start the database, build the app, create users per role and freeze time.

@@ -152,4 +152,4 @@ Indexes: `{userId, date:-1}` (a user's own history), `{usageDate}`, `{date:-1, _
 | A faculty member's enrollment | Their timetable and future classes are removed too, and their students' views are rebuilt. |
 | A special Saturday | Its classes are removed. Bookings made for it are kept, and the count is returned. |
 | A holiday added over existing bookings | The bookings are kept. |
-| A facility | Bookings and requests that name it stay. Prefer "Stop bookings" ([KNOWN_ISSUES.md](KNOWN_ISSUES.md)). |
+| A facility | Refused (409 `FACILITY_IN_USE`) while it has bookings or timetabled classes from today on, or pending or accepted requests (K6). Past bookings, requests and history keep its name. |

@@ -484,3 +484,13 @@ The five PDFs in `manuals/` were text-only, described old screens and rules, and
 - Student Rep window error text: now "Student reps can book only for today and the next 6 days".
 - `POST /api/admin/free-slot-period` and `/free-slot-hall`: the success message no longer mentions email when none is sent.
 - Tokens signed with HS384 or HS512 are refused.
+
+### After Phase 8: K5 and K6 decided (2026-12-21)
+
+| Change | Why | Verified by |
+|---|---|---|
+| K5: auditorium requests on holidays stay allowed | Your decision; no code change | Recorded in DECISIONS.md and KNOWN_ISSUES.md |
+| K6: `DELETE /api/facilities/:id` refuses (409 `FACILITY_IN_USE`) a facility with bookings or timetabled classes from today on, or pending or accepted requests, and says what blocks it. New `services/facilities.js` | Your decision. Before, deleting left bookings and requests naming a facility that no longer existed | `facilityDelete.test.js` (7 tests); E2E "a facility still in use cannot be deleted; an unused one can" |
+| The Facilities page Delete confirmation explains the rule; the admin manual is updated and rebuilt | The confirmation said bookings were not cancelled, which no longer applies | E2E; manual regenerated |
+
+API change a caller could notice: `DELETE /api/facilities/:id` can now answer 409.

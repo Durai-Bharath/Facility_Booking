@@ -54,7 +54,7 @@ Add a facility with its **Name** and **Type** (room, lab, projector, hall, audit
 ![Facilities](images/admin-facilities.jpg)
 
 - **Stop bookings** hides a facility from the booking and request pages; existing bookings stay. **Allow bookings** reverses it.
-- **Delete** removes the facility, but bookings already made for it are **not** cancelled. Prefer **Stop bookings** for a facility that is still in use.
+- **Delete** removes a facility that is no longer used. It is refused while the facility has bookings or timetabled classes from today on, or pending or accepted requests, and the message says what blocks it. Use **Stop bookings** instead, or free the bookings and change the timetables first. Past bookings and history keep the name.
 
 ## Course Enrollment
 
@@ -86,5 +86,5 @@ Four tabs:
 ## Good practice
 
 - Generate weeks after big timetable or calendar changes, and before a new term.
-- Use **Stop bookings** rather than **Delete** for facilities with bookings.
+- To retire a facility, choose **Stop bookings** first; delete it once nothing uses it any more.
 - Download History CSVs regularly if you need records outside the system.

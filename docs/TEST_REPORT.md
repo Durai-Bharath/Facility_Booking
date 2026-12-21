@@ -300,3 +300,10 @@ The first run had 1 failure, for the same reworded message (1 failed, 4 serial t
 ### User manuals: `cd e2e && E2E_BROWSER_CHANNEL=chrome npm run manuals`
 
 **9 passed.** The run seeds a throwaway database, takes 28 screenshots as each role, and prints 5 PDFs: admin 12 pages, faculty 11, student rep 10, secretary 9, student 5. I checked sample pages as images.
+
+## Run 9: K6 facility delete guard (2026-12-21)
+
+- Backend: **16 files, 497 tests, all passed** (+7 in the new `facilityDelete.test.js`). Lint clean.
+- Frontend: **111 tests, all passed.** Lint 0 problems. Build succeeds.
+- End-to-end: **41 passed, two runs in a row** (+1 admin journey: deleting KP101, which the timetable uses, is refused with the reason; a new unused room is deleted). Ports were free afterwards.
+- Manuals rebuilt: 9 passed.

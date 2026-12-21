@@ -30,7 +30,7 @@ Who may call what is in [DECISIONS.md](DECISIONS.md) and [AUTH.md](AUTH.md). In 
 | 401 | `INVALID_CREDENTIALS` | Wrong user id or password at login |
 | 403 | `FORBIDDEN` | The role may not do this, or the user tried to free someone else's booking |
 | 404 | `NOT_FOUND` | No such record, or one the caller may not see (the two look the same) |
-| 409 | `CONFLICT`, `DUPLICATE` | Slot already taken, request already decided, user id already exists |
+| 409 | `CONFLICT`, `DUPLICATE`, `FACILITY_IN_USE` | Slot already taken, request already decided, user id already exists, facility still in use |
 | 413 | `PAYLOAD_TOO_LARGE` | Upload over 2 MB, or a JSON body over 1 MB |
 | 429 | `TOO_MANY_REQUESTS` | Too many failed logins (10 per user id and address per 15 minutes by default) |
 | 500 | `INTERNAL_ERROR` | Anything unexpected (logged on the server) |
@@ -186,7 +186,10 @@ A. Body: any of `{ bookable, location, capacity, features }`. The name and type 
 
 ### `DELETE /api/facilities/:id`
 
-A. Deletes the facility. Bookings and requests that name it are **not** released. Use "Stop bookings" for a facility that's still in use (see [KNOWN_ISSUES.md](KNOWN_ISSUES.md)).
+A. Deletes the facility, unless it is still in use from today on (K6). In use means: a booking or a timetabled class that isn't cancelled (rooms, labs, projectors), or a pending or accepted request (halls, auditoriums). Past use doesn't count, and its records keep the name.
+
+- **409 `FACILITY_IN_USE`**: `{ error: "KP101 can't be deleted: it still has 3 timetabled classes. Use \"Stop bookings\" instead, or free them first.", code, details: { bookings, classes, requests } }`.
+- **404**: no facility with that id.
 
 ## Hall requests
 

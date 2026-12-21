@@ -98,6 +98,15 @@ Details I'll apply unless you say otherwise:
 
 - **Student Rep window** "within 7 days" is today plus the next 6 days (as implemented since before Phase 3, on both server and page). From a Monday, the last weekday a rep can book is Friday. Say if you meant today plus 7.
 
+## Decided after Phase 8 (2026-12-21)
+
+| # | Question | Decision |
+|---|---|---|
+| K5 | Auditorium requests on holidays? (Hall requests are refused on holidays.) | **Allowed**, as before. Events such as Annual Day may be held on a holiday. |
+| K6 | Deleting a facility that is still in use? | **Refused.** The server counts, from today on: bookings, timetabled classes that aren't cancelled, and pending or accepted requests. If any exist it answers 409 and says what blocks it. The admin stops bookings instead, or frees them first. Past use doesn't block, and history keeps the name. |
+
+Implementation detail I chose: timetabled classes count as use, so a room that a timetable still assigns can't be deleted until the timetables change.
+
 ## Still open
 
-Nothing blocking. Q9 (timetable clash check) was not selected.
+Nothing. Q9 (timetable clash check) was not selected.

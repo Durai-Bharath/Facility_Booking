@@ -134,7 +134,7 @@ function FacilityList({ facilities, onChanged }) {
   const remove = async f => {
     const ok = await confirm({
       title: `Delete ${f.name}?`,
-      message: 'It is removed from the booking pages. Bookings already made for it are not cancelled.',
+      message: 'It is removed from the booking pages. A facility with future bookings, timetabled classes or open requests can\'t be deleted: stop its bookings instead.',
       confirmLabel: 'Delete',
       danger: true,
     })

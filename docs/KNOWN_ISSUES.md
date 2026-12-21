@@ -13,10 +13,7 @@ What is still open after the re-engineering, ordered by how much it matters. Eac
 
 ## Needs a business decision
 
-| # | Issue | Options |
-|---|---|---|
-| K5 | Hall requests are refused on holidays, but **auditorium requests are accepted on holidays**. The original code did the same, and events on holidays may be intended. | Keep as is, or refuse holidays for auditoriums too (one check in `routes/audiRoutes.js`). |
-| K6 | **Deleting a facility leaves its bookings and requests in place**; they still name it. The Facilities page offers "Stop bookings" for facilities in use. | Keep, block deleting a facility that has future bookings, or release them on delete. |
+None. K5 and K6 were decided on 2026-12-21 ([DECISIONS.md](DECISIONS.md)): auditorium requests stay allowed on holidays, and a facility still in use can't be deleted.
 
 ## Agreed behaviour that may surprise users
 
@@ -27,6 +24,8 @@ These follow decisions in [DECISIONS.md](DECISIONS.md) and are working as intend
 - Today's Periods covers Monday to Friday. On a special working Saturday it points to Facility Booking, which handles those days.
 - Users can free their own booking even after its period has started.
 - Everyone who can book sees who holds a taken slot (user id only).
+- Auditorium requests are accepted on holidays; hall requests and bookings are not (K5).
+- A facility can't be deleted while it has bookings, timetabled classes or open requests from today on (K6). To retire one, stop its bookings, or free its bookings and change the timetables first.
 
 ## Technical limitations
 

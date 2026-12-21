@@ -47,7 +47,12 @@ beforeEach(async () => {
     passwords[userId] = (await createUser({ userId, role })).password;
     await login(userId);
   }
-  await Facility.create({ name: 'H1', type: 'hall' });
+  await Facility.create([
+    { name: 'H1', type: 'hall' },
+    { name: 'Main', type: 'auditorium', location: 'Block A', capacity: 500, features: ['AC'] },
+    { name: 'Annex', type: 'auditorium' },
+    { name: 'Old Hall', type: 'auditorium', bookable: false },
+  ]);
 });
 
 function requestHall(userId, fields) {
@@ -166,5 +171,42 @@ describe('withdrawing (Q6)', () => {
     await request(app).post(`/api/audi-requests/${audi._id}/withdraw`).set(as('sec1')).expect(200);
     const mine = await request(app).get('/api/audi-requests?status=withdrawn').set(as('sec1'));
     expect(mine.body).toHaveLength(1);
+  });
+});
+
+describe('managed auditoriums (Q13)', () => {
+  it('lists bookable auditoriums with their details for requesters', async () => {
+    const res = await request(app).get('/api/facilities/auditoriums').set(as('fac1')).expect(200);
+    expect(res.body).toEqual([
+      { name: 'Annex', location: '', capacity: null, features: [] },
+      { name: 'Main', location: 'Block A', capacity: 500, features: ['AC'] },
+    ]);
+  });
+
+  it('accepts requests only for a bookable auditorium', async () => {
+    for (const venue of ['Nowhere', 'Old Hall', 'H1']) {
+      const res = await requestAudi('fac1', { venue }).expect(400);
+      expect(res.body.error).toMatch(/not an auditorium that can be requested/);
+    }
+    await requestAudi('fac1', { venue: 'Main' }).expect(200);
+  });
+
+  it('shows accepted auditorium bookings in the usage view', async () => {
+    await requestAudi('sec1').expect(200);
+    const audi = await AuditoriumRequest.findOne();
+    await setStatus('audi', audi._id, 'accepted').expect(200);
+    const usage = await request(app).get('/api/admin/usage-status?date=2027-01-05').set(as('admin1')).expect(200);
+    expect(usage.body.Main).toMatchObject({ type: 'auditorium', usage: [{ startTime: '10:00', endTime: '12:00', bookedBy: 'sec1', eventName: 'Fest' }] });
+  });
+
+  it('lets the admin create and edit an auditorium with its details', async () => {
+    const created = await request(app).post('/api/facilities').set(as('admin1'))
+      .send({ name: 'Open Air', type: 'auditorium', location: 'Lawn', capacity: 1000, features: ['Stage'] }).expect(201);
+    expect(created.body).toMatchObject({ type: 'auditorium', location: 'Lawn', capacity: 1000, features: ['Stage'], bookable: true });
+    const updated = await request(app).put(`/api/facilities/${created.body._id}`).set(as('admin1'))
+      .send({ capacity: 800, features: ['Stage', 'Lights'] }).expect(200);
+    expect(updated.body).toMatchObject({ capacity: 800, features: ['Stage', 'Lights'], location: 'Lawn', bookable: true });
+    const empty = await request(app).put(`/api/facilities/${created.body._id}`).set(as('admin1')).send({}).expect(400);
+    expect(empty.body.code).toBe('VALIDATION_ERROR');
   });
 });

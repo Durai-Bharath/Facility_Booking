@@ -23,6 +23,15 @@ router.get('/facilities/projectors', auth, async (req, res) => {
   }
 });
 
+// Auditoriums that can be requested, with the details shown on the request page (Q13).
+router.get('/facilities/auditoriums', auth, async (req, res) => {
+  const auditoriums = await Facility.find({ type: 'auditorium', bookable: true })
+    .select('name location capacity features -_id')
+    .sort({ name: 1 })
+    .lean();
+  res.json(auditoriums);
+});
+
 // Every facility, including non-bookable ones (admin facilities page)
 router.get('/Facilities', auth, adminOnly, async (req, res) => {
   try {
@@ -34,19 +43,17 @@ router.get('/Facilities', auth, adminOnly, async (req, res) => {
 });
 
 router.post('/facilities', auth, adminOnly, validate(schemas.facilities.create), async (req, res) => {
-  const { name, type, bookable } = req.body;
-  const facility = new Facility({ name, type, bookable: bookable !== false });
+  const { name, type, bookable, location, capacity, features } = req.body;
+  const facility = new Facility({ name, type, bookable: bookable !== false, location: location || '', capacity: capacity ?? null, features: features || [] });
   await facility.save();
   res.status(201).json(facility);
 });
 
 router.put('/facilities/:id', auth, adminOnly, validate(schemas.facilities.update), async (req, res) => {
-  const { bookable } = req.body;
-  const updated = await Facility.findByIdAndUpdate(
-    req.params.id,
-    { bookable },
-    { new: true }
+  const changes = Object.fromEntries(
+    ['bookable', 'location', 'capacity', 'features'].filter((k) => req.body[k] !== undefined).map((k) => [k, req.body[k]]),
   );
+  const updated = await Facility.findByIdAndUpdate(req.params.id, changes, { new: true });
   if (!updated) return res.status(404).json({ error: 'Facility not found' });
   res.json(updated);
 });

@@ -27,16 +27,21 @@ const MAX_WEEKTABLE_DAYS_AHEAD = 400;
 
 // ── Auth & users ─────────────────────────────────────────────────────────────
 
+// bcrypt only uses the first 72 bytes of a password; same rule for registration, change and reset.
+const newPassword = z.string().min(1, 'is required').max(72, 'must be at most 72 characters');
+
 const auth = {
   login: { body: z.object({ userId: text(128), password: z.string().min(1, 'is required').max(128) }) },
   register: {
     body: z.object({
       userId: newUserId,
-      // bcrypt only uses the first 72 bytes of a password
-      password: z.string().min(1, 'is required').max(72, 'must be at most 72 characters'),
+      password: newPassword,
       role,
       email: z.email('must be a valid email address').max(254),
     }),
+  },
+  changePassword: {
+    body: z.object({ currentPassword: z.string().min(1, 'is required').max(128), newPassword }),
   },
   // Each entry is validated individually so one bad row is reported without rejecting the rest.
   registerBulk: {
@@ -52,6 +57,7 @@ const auth = {
 const users = {
   byId: { params: z.object({ userId }) },
   bulkDelete: { body: z.object({ userIds: userIdList().min(1, 'must contain at least one user id') }) },
+  resetPassword: { params: z.object({ userId }), body: z.object({ newPassword }) },
 };
 
 // ── Timetable & week periods ─────────────────────────────────────────────────
@@ -109,9 +115,21 @@ const booking = {
 
 // ── Facilities ───────────────────────────────────────────────────────────────
 
+// Descriptive details, shown to requesters (auditoriums, Q13).
+const facilityDetails = {
+  location: optionalText(200),
+  capacity: integer(1, 100000).nullable().optional(),
+  features: z.array(text(60)).max(20, 'may list at most 20 features').optional(),
+};
+
 const facilities = {
-  create: { body: z.object({ name: text(), type: facilityType, bookable: z.boolean().optional() }) },
-  update: { params: z.object({ id: objectId }), body: z.object({ bookable: z.boolean() }) },
+  create: { body: z.object({ name: text(), type: facilityType, bookable: z.boolean().optional(), ...facilityDetails }) },
+  update: {
+    params: z.object({ id: objectId }),
+    body: z
+      .object({ bookable: z.boolean().optional(), ...facilityDetails })
+      .refine((v) => Object.values(v).some((x) => x !== undefined), { message: 'nothing to update' }),
+  },
   remove: { params: z.object({ id: objectId }) },
 };
 

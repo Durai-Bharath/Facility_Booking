@@ -6,6 +6,7 @@ const { validate } = require('../middleware/validate');
 const schemas = require('../validators/schemas');
 const logger = require('../lib/logger');
 const { deleteUser } = require('../services/accounts');
+const { changedNow, hashPassword } = require('../lib/passwords');
 
 // A user's profile (including email): admins, or the user themselves.
 router.get('/users/:userId', auth, validate(schemas.users.byId), async (req, res) => {
@@ -23,6 +24,20 @@ router.get('/users', auth, adminOnly, async (req, res) => {
 });
 
 // DELETE single user + all their data (admin only, cannot delete self)
+// Admin sets a new password for another user (Q14). Their existing sessions stop working.
+router.post('/users/:userId/password', auth, adminOnly, validate(schemas.users.resetPassword), async (req, res) => {
+  const { userId } = req.params;
+  if (userId === req.user.userId) {
+    return res.status(400).json({ error: 'Use "Change password" for your own account', code: 'OWN_ACCOUNT' });
+  }
+  const user = await User.findOne({ userId });
+  if (!user) return res.status(404).json({ error: 'User not found' });
+  user.password = await hashPassword(req.body.newPassword);
+  user.passwordChangedAt = changedNow();
+  await user.save();
+  return res.json({ message: `New password set for ${userId}. They are signed out everywhere.` });
+});
+
 router.delete('/users/:userId', auth, adminOnly, validate(schemas.users.byId), async (req, res) => {
   const { userId } = req.params;
   if (userId === req.user.userId) return res.status(400).json({ error: 'Cannot delete your own account' });

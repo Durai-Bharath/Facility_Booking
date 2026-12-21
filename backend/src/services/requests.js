@@ -6,6 +6,7 @@
  * Accepting re-checks overlaps under a lock, so two overlapping requests can never both be accepted.
  */
 const AppError = require('../lib/AppError');
+const Facility = require('../models/Facility');
 const time = require('../lib/campusTime');
 const { withLock } = require('../lib/lock');
 const { assertBookable } = require('./booking');
@@ -25,6 +26,9 @@ const overlapping = (req) => ({
 /** A new request must be in the future, within the role's window, and not overlap an accepted one. */
 async function assertCanRequest(Model, kind, user, fields) {
   assertBookable(user.role, fields.date, fields.startTime);
+  if (kind === 'auditorium' && !(await Facility.exists({ name: fields.venue, type: 'auditorium', bookable: true }))) {
+    throw AppError.badRequest(`${fields.venue} is not an auditorium that can be requested`);
+  }
   const { field, label } = KINDS[kind];
   const clash = await Model.exists({ [field]: fields[field], status: 'accepted', ...overlapping(fields) });
   if (clash) throw AppError.conflict(`${label} already booked for this time slot`);

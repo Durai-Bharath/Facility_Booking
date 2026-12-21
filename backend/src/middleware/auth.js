@@ -1,6 +1,7 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 const { PERMISSIONS, ROLES } = require('../constants/roles');
+const { issuedBeforePasswordChange } = require('../lib/passwords');
 
 // Response bodies keep the original `error` strings (the frontend reads them); `code` is added.
 
@@ -11,7 +12,8 @@ function unauthorized(res, error) {
 /**
  * Verifies the Bearer token and loads the user it names.
  * The user's current role is read from the database, so deleting a user or changing their role
- * takes effect immediately rather than when the token expires.
+ * takes effect immediately rather than when the token expires. A token issued before the user's
+ * last password change or reset is rejected, which signs out their other sessions.
  * Sets req.user = { id, userId, role }.
  */
 async function auth(req, res, next) {
@@ -26,8 +28,11 @@ async function auth(req, res, next) {
   }
   if (typeof payload?.userId !== 'string') return unauthorized(res, 'Invalid or expired token');
 
-  const user = await User.findOne({ userId: payload.userId }).select('_id userId role').lean();
+  const user = await User.findOne({ userId: payload.userId }).select('_id userId role passwordChangedAt').lean();
   if (!user) return unauthorized(res, 'Your account no longer exists');
+  if (issuedBeforePasswordChange(payload.iat, user.passwordChangedAt)) {
+    return unauthorized(res, 'Your password was changed. Please sign in again.');
+  }
 
   req.user = { id: user._id, userId: user.userId, role: user.role };
   return next();

@@ -4,6 +4,7 @@ const User = require('../models/User');
 const BookingHistory = require('../models/BookingHistory');
 const Weektable = require('../models/Weektable');
 const HallRequest = require('../models/HallRequest');
+const AuditoriumRequest = require('../models/AuditoriumRequest');
 const Reservation = require('../models/Reservation');
 const SpecialWorkingDay = require('../models/SpecialWorkingDay');
 const HolidayDay = require('../models/HolidayDay');
@@ -76,6 +77,10 @@ router.get(
     const halls = await HallRequest.find({ date, status: 'accepted' }).select('-pdf').lean();
     for (const b of halls) {
       add(b.hallName, 'hall', { startTime: b.startTime, endTime: b.endTime, bookedBy: b.userId, eventName: b.eventName });
+    }
+    const auditoriums = await AuditoriumRequest.find({ date, status: 'accepted' }).select('-pdf').lean();
+    for (const b of auditoriums) {
+      add(b.venue, 'auditorium', { startTime: b.startTime, endTime: b.endTime, bookedBy: b.userId, eventName: b.eventName });
     }
 
     const rows = await booking.activeReservations({ date });

@@ -52,6 +52,7 @@ beforeEach(async () => {
     { name: 'LAB1', type: 'lab' },
     { name: 'P1', type: 'projector' },
     { name: 'H1', type: 'hall' },
+    { name: 'Main', type: 'auditorium' },
     { name: 'CLOSED', type: 'room', bookable: false },
   ]);
 });

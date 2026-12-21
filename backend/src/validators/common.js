@@ -53,7 +53,7 @@ const newUserId = userId.regex(/^[A-Za-z0-9._@-]+$/, 'may only contain letters, 
 
 const role = z.enum(ALL_ROLES, { error: `must be one of: ${ALL_ROLES.join(', ')}` });
 
-const facilityType = z.enum(['room', 'lab', 'projector', 'hall'], { error: 'must be room, lab, projector or hall' });
+const facilityType = z.enum(['room', 'lab', 'projector', 'hall', 'auditorium'], { error: 'must be room, lab, projector, hall or auditorium' });
 const bookableFacilityType = z.enum(['room', 'lab', 'projector'], { error: 'must be room, lab or projector' });
 
 /** Refinement: endTime must be after startTime (both HH:MM). */

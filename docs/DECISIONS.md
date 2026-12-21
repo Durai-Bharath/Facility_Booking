@@ -71,6 +71,20 @@ In every request the acting user is taken from the login token. A `userId` sent 
 - **Confirmation dialogs** added before freeing your own booking, accepting/rejecting requests and deleting holidays, enrollments, facilities and users.
 - **Menu labels unchanged** ("My Bookings" opens today's periods); renaming is left to the Phase 5 redesign.
 
+## Decided for Phase 5 (2026-12-21)
+
+| # | Question | Answer | What Phase 5 does |
+|---|---|---|---|
+| Q11 | Home page | **Per-role summary + shortcuts** | Real data from existing endpoints only: today's periods (Faculty, Student Rep, Student), your pending requests (Faculty, Secretary, Student Rep), pending-request count (Admin), plus the role's shortcuts. No invented figures. |
+| Q13 | Auditoriums | **Managed by Admin** | New facility type `auditorium` with location, capacity and features, edited on the Facilities page. The request page lists bookable auditoriums from the server, and the server accepts only those venues. A migration (dry run first) creates Vivekananda Auditorium and Tag Auditorium with today's details, so existing requests keep matching. |
+| Q14 | Passwords | **Both** | Every user can change their own password (current password required, same rules as registration). Admin can set a new password for any user. |
+
+Details I'll apply unless you say otherwise:
+- After any password change or reset, that user's other signed-in sessions stop working (the server already reloads the user on every request, so this is cheap). The user who changed their own password stays signed in.
+- An admin reset doesn't force a change at next login, and no email is sent (mail may be disabled).
+- Admin can't reset their own password through the reset action; they use the normal change form.
+- Hall requests stay as they are; only auditoriums move to managed facilities.
+
 ## Still open
 
-Q11 (home page), Q13 (auditoriums as managed facilities), Q14 (password change). Needed before Phase 5.
+Nothing blocking. Q9 (timetable clash check) was not selected.

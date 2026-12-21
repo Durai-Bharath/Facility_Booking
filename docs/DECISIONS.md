@@ -37,7 +37,7 @@ In every request the acting user is taken from the login token. A `userId` sent 
 
 ## Notes on implementation
 
-- **Q3 ownership:** a booking currently lives inside each user's weektable without recording who made it. Phase 2 makes sure users can only act on their *own* timetable and blocks freeing timetabled classes. Strict "only the person who booked it" ownership needs the booker stored with the booking, which arrives with the reservation model in Phase 3.
+- **Q3 ownership (implemented in Phase 2):** weektables don't record who made a booking, so ownership is read from booking history. A user may free a room, lab or projector only when the latest history entry for that facility, period and week is a booking *they* made. Timetabled classes have no such entry, so they can't be freed from the booking pages. Bookings that spread to a course group stay owned by the person who made them. Phase 3's reservation model will store the booker directly.
 - **Hall date window for Faculty and Secretary** (UI 60 days, server unlimited) is still open: Q4.
 
 ## Still open

@@ -51,3 +51,47 @@ Environment: Linux, Node v24.21.0, npm 11.19.0.
 - No browser-driven end-to-end tests (Playwright, Phase 6). The UI was not clicked through in this run.
 - No tests yet for booking, approval, timetable or enrollment business rules. They come with the Phase 2–3 changes and are written against current behaviour first.
 - Known defects confirmed during the audit (Appendix A of the audit report) are **still present** and are not tested as "passing".
+
+## Run 2: Phase 2 gate (2026-12-21)
+
+### Backend: `cd backend && npm test`
+
+**5 files, 374 tests, all passed.** `npm run lint`: 0 problems.
+
+| File | Tests | Covers |
+|---|---|---|
+| `tests/unit/config.test.js` | 11 | unchanged |
+| `tests/unit/errorHandler.test.js` | 7 | unchanged |
+| `tests/integration/app.test.js` | 20 | unchanged, except the invalid-id case, which is now rejected by validation (`VALIDATION_ERROR`) before reaching the database |
+| `tests/integration/authorization.test.js` | 306 | 51 endpoints: 401 without a token; and each of the 5 roles gets 403 exactly where DECISIONS.md denies access |
+| `tests/integration/security.test.js` | 30 | identity from the token (today's page, date-based page, hall and auditorium requests); bookable-facility checks; no overwriting class rooms; Free ownership (own booking, timetabled class, projector on a class, another member's propagated booking, nothing to free); own-data visibility (requests, search, slots without PDFs, profiles, history, week periods, courses); deleted user and role change take effect immediately; validation (operator injection, missing body, periodId, blank names, dates/slots/types, hall time order, unknown hall, regex literals, timetable slot uniqueness, bulk-register per-row errors, weektable cap, duplicate registration 409) |
+
+### Frontend: `cd frontend && npm test`
+
+**4 files, 19 tests, all passed.** `npm run lint`: 0 errors, 6 warnings (unchanged, Phase 4). `npm run build`: succeeds.
+
+New: `src/utils/errors.test.js` (4 tests: API `error`, legacy `message`, unexpected bodies, network failure). `src/App.test.jsx` +5 route-role cases (Faculty can open today's periods and the auditorium page; a Student Rep is sent away from the auditorium page; a Student from Messages; a Secretary from the today-page room listing).
+
+### Live replay of the audit attacks (real entry point, throwaway Docker MongoDB)
+
+| Audit finding | Before (audit Appendix A) | Now |
+|---|---|---|
+| A1#4 student books a room as `fac1` | booked | 403 |
+| A1#5 student frees `fac1`'s period | freed | 403 |
+| A1#6 student reads another user's email | returned | 403 |
+| A1#7 student reads all booking history | returned | 403 |
+| A1#9 `facilityName=(` | 500 | 200 `[]` |
+| A1#10 invalid id | 400 with a Mongoose cast message | 400 `id is not a valid id` |
+| A2 student files a hall request as `sec1` with 15:00–09:00 | accepted | 403 |
+| A2 faculty files a request with 15:00–09:00 | accepted | 400 `endTime must be after the start time` |
+| A2 one user lists everyone's requests (with PDFs) | returned | own only |
+| Secretary approves | 403 | 403 (Admin only, as decided in Q1) |
+| Login with `{"userId":{"$ne":null}}` | – | 400 `userId must be a string` |
+| Booking with no body | 500 | 400 `periodId is required` |
+| Server log | – | no errors, no passwords |
+
+Still reproducible (scheduled for Phase 3): two users booking the same room and period (A1#1–3) and double hall acceptance (A2).
+
+### Not covered yet
+
+- No browser-driven E2E run (Phase 6). I didn't click through the Faculty today's-periods page in a browser; it's covered by route tests and the backend tests.

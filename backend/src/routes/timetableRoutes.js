@@ -5,13 +5,14 @@ const Weektable = require('../models/Weektable');
 const Timetable = require('../models/Timetable');
 const Period = require('../models/Period');
 const Enrollment = require('../models/Enrollment');
-const { auth, adminOnly } = require('../middleware/auth');
+const { auth, adminOnly, scopedUserId } = require('../middleware/auth');
+const { validate } = require('../middleware/validate');
+const schemas = require('../validators/schemas');
 const { getCurrentWeekStart, regenerateWeektablesForUser } = require('../utils');
 
-// Current week's periods for a user
-router.get('/weekperiod-details', auth, async (req, res) => {
-  const { userId } = req.query;
-  if (!userId) return res.status(400).json({ error: 'userId required' });
+// Current week's periods. Non-admins always get their own; admins may pass ?userId=.
+router.get('/weekperiod-details', auth, validate(schemas.timetable.weekPeriods), async (req, res) => {
+  const userId = scopedUserId(req, req.query.userId);
   const user = await User.findOne({ userId });
   if (!user) return res.status(404).json({ error: 'User not found' });
 
@@ -21,19 +22,9 @@ router.get('/weekperiod-details', auth, async (req, res) => {
 });
 
 // Replace a faculty timetable (exactly 40 periods: 5 days × 8 periods)
-router.post('/timetable', auth, adminOnly, async (req, res) => {
-  const { userId, periods } = req.body ?? {};
-  if (!userId || !Array.isArray(periods) || periods.length !== 40) {
-    return res.status(400).json({ error: 'userId and exactly 40 periods required' });
-  }
-  for (const p of periods) {
-    if (
-      typeof p?.periodNo !== 'number' || p.periodNo < 1 || p.periodNo > 8 ||
-      typeof p.day !== 'number' || p.day < 1 || p.day > 5
-    ) {
-      return res.status(400).json({ error: 'Each period must have periodNo 1–8 and day 1–5' });
-    }
-  }
+router.post('/timetable', auth, adminOnly, validate(schemas.timetable.replace), async (req, res) => {
+  const { userId, periods } = req.body;
+  if (!(await User.exists({ userId }))) return res.status(404).json({ error: 'User not found', code: 'NOT_FOUND' });
   // NOTE: not atomic and leaves the old Period docs orphaned (audit H8) — Phase 3.
   await Timetable.deleteOne({ userId });
   const periodDocs = await Period.insertMany(periods);
@@ -56,9 +47,8 @@ router.post('/timetable', auth, adminOnly, async (req, res) => {
   return res.json({ success: true, timetable });
 });
 
-router.get('/timetable', auth, adminOnly, async (req, res) => {
+router.get('/timetable', auth, adminOnly, validate(schemas.timetable.get), async (req, res) => {
   const { userId } = req.query;
-  if (!userId) return res.status(400).json({ error: 'userId required' });
   const timetable = await Timetable.findOne({ userId }).populate('periods');
   if (!timetable) return res.json({ periods: [] });
 

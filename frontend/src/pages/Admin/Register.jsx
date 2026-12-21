@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import Banner from '../../components/Banner';
 import Sidebar from '../../components/Sidebar';
 import api from '../../utils/api';
+import { getErrorMessage } from '../../utils/errors';
 
 const ROLES = ['student', 'student_rep', 'faculty', 'secretary', 'admin'];
 const ROLE_LABELS = { student: 'Student', student_rep: 'Student Rep', faculty: 'Faculty', secretary: 'Secretary', admin: 'Admin' };
@@ -44,7 +45,7 @@ function SingleRegister({ onDone }) {
       onDone();
     } catch (err) {
       setIsError(true);
-      setMessage(err.response?.data?.message || 'Registration failed');
+      setMessage(getErrorMessage(err, 'Registration failed'));
     }
     setLoading(false);
   };

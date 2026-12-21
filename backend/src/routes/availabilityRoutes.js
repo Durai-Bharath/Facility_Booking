@@ -3,11 +3,14 @@ const router = express.Router();
 const Facility = require('../models/Facility');
 const Weektable = require('../models/Weektable');
 const { getCurrentWeekStart } = require('../utils');
-const { auth } = require('../middleware/auth');
+const { auth, requirePermission } = require('../middleware/auth');
+const { validate } = require('../middleware/validate');
+const schemas = require('../validators/schemas');
 
-router.get('/rooms', auth, async (req, res) => {
+const guard = [auth, requirePermission('viewAvailability'), validate(schemas.booking.availability)];
+
+router.get('/rooms', guard, async (req, res) => {
   const { periodId } = req.query;
-  if (!periodId) return res.status(400).json({ error: 'periodId required' });
   const weekStart = getCurrentWeekStart();
   const weektables = await Weektable.find({ weekStart });
   const usedRooms = new Set();
@@ -24,9 +27,8 @@ router.get('/rooms', auth, async (req, res) => {
   })));
 });
 
-router.get('/labs', auth, async (req, res) => {
+router.get('/labs', guard, async (req, res) => {
   const { periodId } = req.query;
-  if (!periodId) return res.status(400).json({ error: 'periodId required' });
   const weekStart = getCurrentWeekStart();
   const weektables = await Weektable.find({ weekStart });
   const usedLabs = new Set();
@@ -43,9 +45,8 @@ router.get('/labs', auth, async (req, res) => {
   })));
 });
 
-router.get('/projectors', auth, async (req, res) => {
+router.get('/projectors', guard, async (req, res) => {
   const { periodId } = req.query;
-  if (!periodId) return res.status(400).json({ error: 'periodId required' });
   const weekStart = getCurrentWeekStart();
   const weektables = await Weektable.find({ weekStart });
   const usedProjectors = new Set();

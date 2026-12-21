@@ -39,4 +39,15 @@ describe('route protection', () => {
     renderAt('/no-such-page', { userId: 'fac1', role: 'faculty' })
     expect(window.location.pathname).toBe('/home')
   })
+
+  it.each([
+    ['faculty', '/booking', '/booking'],
+    ['faculty', '/auditorium', '/auditorium'],
+    ['student_rep', '/auditorium', '/home'],
+    ['student', '/messages', '/home'],
+    ['secretary', '/rooms', '/home'],
+  ])('%s opening %s ends on %s (docs/DECISIONS.md)', (role, path, expected) => {
+    renderAt(path, { userId: `${role}1`, role })
+    expect(window.location.pathname).toBe(expected)
+  })
 })

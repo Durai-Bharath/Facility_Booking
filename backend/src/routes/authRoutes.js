@@ -4,18 +4,15 @@ const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 const { auth, adminOnly } = require('../middleware/auth');
 const { ensureWeektablesForAllUsers } = require('../utils');
-
-const VALID_ROLES = ['student', 'student_rep', 'faculty', 'secretary', 'admin'];
+const { validate } = require('../middleware/validate');
+const schemas = require('../validators/schemas');
 
 /** Login and (admin) registration. `loginLimiter` throttles failed login attempts. */
 function createAuthRouter({ loginLimiter }) {
   const router = express.Router();
 
-  router.post('/login', loginLimiter, async (req, res) => {
-    const { userId, password } = req.body ?? {};
-    if (!userId || !password) {
-      return res.status(400).json({ error: 'userId and password required' });
-    }
+  router.post('/login', loginLimiter, validate(schemas.auth.login), async (req, res) => {
+    const { userId, password } = req.body;
     const user = await User.findOne({ userId });
     if (!user) return res.status(401).json({ error: 'Invalid userId or password' });
 
@@ -27,16 +24,10 @@ function createAuthRouter({ loginLimiter }) {
     return res.json({ success: true, token, userId: user.userId, role: user.role });
   });
 
-  router.post('/register', auth, adminOnly, async (req, res) => {
-    const { userId, password, role, email } = req.body ?? {};
-    if (!userId || !password || !role || !email) {
-      return res.status(400).json({ message: 'All fields required' });
-    }
-    if (!VALID_ROLES.includes(role)) {
-      return res.status(400).json({ message: 'Invalid role' });
-    }
-    const existing = await User.findOne({ userId });
-    if (existing) return res.status(400).json({ message: 'userId already registered' });
+  router.post('/register', auth, adminOnly, validate(schemas.auth.register), async (req, res) => {
+    const { userId, password, role, email } = req.body;
+    const existing = await User.exists({ userId });
+    if (existing) return res.status(409).json({ error: 'userId already registered', code: 'DUPLICATE' });
 
     const hashed = await bcrypt.hash(password, 10);
     await User.create({ userId, password: hashed, role, email });
@@ -44,30 +35,30 @@ function createAuthRouter({ loginLimiter }) {
     return res.status(201).json({ message: 'User registered successfully' });
   });
 
-  router.post('/register/bulk', auth, adminOnly, async (req, res) => {
-    const { users } = req.body ?? {};
-    if (!Array.isArray(users) || users.length === 0) {
-      return res.status(400).json({ error: 'users array required' });
-    }
+  router.post('/register/bulk', auth, adminOnly, validate(schemas.auth.registerBulk), async (req, res) => {
+    const newUser = schemas.auth.register.body;
     const results = { created: [], failed: [] };
-    for (const u of users) {
-      const { userId, password, role, email } = u ?? {};
-      if (!userId || !password || !role || !email) {
-        results.failed.push({ userId: userId || '?', reason: 'Missing fields' });
+    const seen = new Set();
+    for (const raw of req.body.users) {
+      const label = typeof raw.userId === 'string' && raw.userId.trim() ? raw.userId.trim() : '?';
+      const parsed = newUser.safeParse(raw);
+      if (!parsed.success) {
+        const issue = parsed.error.issues[0];
+        results.failed.push({ userId: label, reason: `${issue.path.join('.') || 'row'} ${issue.message}` });
         continue;
       }
-      if (!VALID_ROLES.includes(role)) {
-        results.failed.push({ userId, reason: `Invalid role: ${role}` });
+      const { userId, password, role, email } = parsed.data;
+      if (seen.has(userId)) {
+        results.failed.push({ userId, reason: 'Duplicate in this upload' });
         continue;
       }
+      seen.add(userId);
       try {
-        const exists = await User.findOne({ userId });
-        if (exists) {
+        if (await User.exists({ userId })) {
           results.failed.push({ userId, reason: 'Already exists' });
           continue;
         }
-        const hashed = await bcrypt.hash(password, 10);
-        await User.create({ userId, password: hashed, role, email });
+        await User.create({ userId, password: await bcrypt.hash(password, 10), role, email });
         results.created.push(userId);
       } catch {
         results.failed.push({ userId, reason: 'Could not create user' });
@@ -80,4 +71,4 @@ function createAuthRouter({ loginLimiter }) {
   return router;
 }
 
-module.exports = { createAuthRouter, VALID_ROLES };
+module.exports = { createAuthRouter };

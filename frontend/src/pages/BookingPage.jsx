@@ -4,6 +4,7 @@ import LoadingSpinner from '../components/LoadingSpinner';
 import Sidebar from '../components/Sidebar';
 import Banner from '../components/Banner';
 import api from '../utils/api';
+import { getErrorMessage } from '../utils/errors';
 
 function getTodayDayNumber() {
   const d = new Date().getDay();
@@ -77,10 +78,11 @@ export default function BookingPage({ user }) {
   const handleFree = async (period) => {
     setLoading(true);
     try {
-      await api.post(`/free-period/${period.periodId}`, { userId: storedUser?.userId });
+      await api.post(`/free-period/${period.periodId}`);
       await fetchPeriods();
-    } catch {
+    } catch (err) {
       setLoading(false);
+      alert(getErrorMessage(err, 'Could not free this period'));
     }
   };
 

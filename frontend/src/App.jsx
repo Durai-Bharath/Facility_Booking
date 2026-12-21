@@ -44,12 +44,12 @@ function App() {
       <Routes>
         <Route path="/" element={<LoginPage onLogin={handleLogin} />} />
         <Route path="/home" element={<ProtectedRoute user={user}><HomePage user={user} onLogout={handleLogout} /></ProtectedRoute>} />
-        <Route path="/booking" element={<ProtectedRoute user={user} roles={['student', 'student_rep']}><BookingPage user={user} /></ProtectedRoute>} />
-        <Route path="/rooms" element={<ProtectedRoute user={user} roles={['faculty', 'student_rep', 'secretary', 'admin']}><RoomListingPage user={user} /></ProtectedRoute>} />
-        <Route path="/projectorlisting" element={<ProtectedRoute user={user} roles={['faculty', 'student_rep', 'secretary', 'admin']}><ProjectorListingPage /></ProtectedRoute>} />
+        <Route path="/booking" element={<ProtectedRoute user={user} roles={['faculty', 'student', 'student_rep']}><BookingPage user={user} /></ProtectedRoute>} />
+        <Route path="/rooms" element={<ProtectedRoute user={user} roles={['faculty', 'student_rep']}><RoomListingPage user={user} /></ProtectedRoute>} />
+        <Route path="/projectorlisting" element={<ProtectedRoute user={user} roles={['faculty', 'student_rep']}><ProjectorListingPage /></ProtectedRoute>} />
         <Route path="/halls" element={<ProtectedRoute user={user} roles={['faculty', 'student_rep', 'secretary']}><HallListingPage user={user} /></ProtectedRoute>} />
-        <Route path="/auditorium" element={<ProtectedRoute user={user} roles={['secretary']}><AuditoriumRequest user={user} /></ProtectedRoute>} />
-        <Route path="/messages" element={<ProtectedRoute user={user} roles={['faculty', 'student_rep', 'secretary', 'student']}><Messages user={user} /></ProtectedRoute>} />
+        <Route path="/auditorium" element={<ProtectedRoute user={user} roles={['secretary', 'faculty']}><AuditoriumRequest user={user} /></ProtectedRoute>} />
+        <Route path="/messages" element={<ProtectedRoute user={user} roles={['faculty', 'student_rep', 'secretary']}><Messages user={user} /></ProtectedRoute>} />
         <Route path="/facilitywiseBooking" element={<ProtectedRoute user={user} roles={['faculty', 'student_rep', 'secretary']}><FacilitywiseBooking user={user} /></ProtectedRoute>} />
         <Route path="/requests" element={<ProtectedRoute user={user} roles={['admin']}><Requestspage user={user} /></ProtectedRoute>} />
         <Route path="/history" element={<ProtectedRoute user={user} roles={['admin']}><Historypage user={user} /></ProtectedRoute>} />

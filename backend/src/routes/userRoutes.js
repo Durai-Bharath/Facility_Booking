@@ -8,7 +8,9 @@ const BookingHistory = require('../models/BookingHistory');
 const HallRequest = require('../models/HallRequest');
 const AuditoriumRequest = require('../models/AuditoriumRequest');
 const Enrollment = require('../models/Enrollment');
-const { auth, adminOnly } = require('../middleware/auth');
+const { auth, adminOnly, isAdmin } = require('../middleware/auth');
+const { validate } = require('../middleware/validate');
+const schemas = require('../validators/schemas');
 const logger = require('../lib/logger');
 
 // Removes a user and everything that belongs to them.
@@ -34,7 +36,11 @@ async function deleteUserCascade(userId) {
   await User.deleteOne({ userId });
 }
 
-router.get('/users/:userId', auth, async (req, res) => {
+// A user's profile (including email): admins, or the user themselves.
+router.get('/users/:userId', auth, validate(schemas.users.byId), async (req, res) => {
+  if (!isAdmin(req) && req.params.userId !== req.user.userId) {
+    return res.status(403).json({ error: 'You can only view your own profile', code: 'FORBIDDEN' });
+  }
   const user = await User.findOne({ userId: req.params.userId });
   if (!user) return res.status(404).json({ error: 'User not found' });
   return res.json({ userId: user.userId, role: user.role, email: user.email });
@@ -46,7 +52,7 @@ router.get('/users', auth, adminOnly, async (req, res) => {
 });
 
 // DELETE single user + all their data (admin only, cannot delete self)
-router.delete('/users/:userId', auth, adminOnly, async (req, res) => {
+router.delete('/users/:userId', auth, adminOnly, validate(schemas.users.byId), async (req, res) => {
   const { userId } = req.params;
   if (userId === req.user.userId) return res.status(400).json({ error: 'Cannot delete your own account' });
   const user = await User.findOne({ userId });
@@ -56,11 +62,8 @@ router.delete('/users/:userId', auth, adminOnly, async (req, res) => {
 });
 
 // POST bulk delete users (admin only)
-router.post('/users/bulk-delete', auth, adminOnly, async (req, res) => {
-  const { userIds } = req.body ?? {};
-  if (!Array.isArray(userIds) || userIds.length === 0) {
-    return res.status(400).json({ error: 'userIds array required' });
-  }
+router.post('/users/bulk-delete', auth, adminOnly, validate(schemas.users.bulkDelete), async (req, res) => {
+  const { userIds } = req.body;
   const filtered = userIds.filter((id) => id !== req.user.userId);
   const results = { deleted: [], failed: [] };
   for (const userId of filtered) {

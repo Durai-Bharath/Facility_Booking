@@ -7,7 +7,9 @@ const HallRequest = require('../models/HallRequest');
 const SpecialWorkingDay = require('../models/SpecialWorkingDay');
 const HolidayDay = require('../models/HolidayDay');
 const { getWeekStart, PERIOD_TIMES, ensureWeektablesUntil, localDateStr, parseLocalDate } = require('../utils');
-const { auth, adminOnly } = require('../middleware/auth');
+const { auth, adminOnly, requirePermission } = require('../middleware/auth');
+const { validate } = require('../middleware/validate');
+const schemas = require('../validators/schemas');
 const { sendMail } = require('../lib/mailer');
 
 // ─── Available dates ─────────────────────────────────────────────────────────
@@ -49,11 +51,8 @@ router.get('/holidays', auth, async (req, res) => {
 });
 
 // Add single or bulk holidays: { dates: ['YYYY-MM-DD',...], label }
-router.post('/holidays', auth, adminOnly, async (req, res) => {
+router.post('/holidays', auth, adminOnly, validate(schemas.admin.addHolidays), async (req, res) => {
   const { dates, label } = req.body;
-  if (!Array.isArray(dates) || dates.length === 0) {
-    return res.status(400).json({ error: 'dates array required' });
-  }
   const results = { added: [], skipped: [] };
   for (const date of dates) {
     try {
@@ -64,7 +63,7 @@ router.post('/holidays', auth, adminOnly, async (req, res) => {
   res.json(results);
 });
 
-router.delete('/holidays/:date', auth, adminOnly, async (req, res) => {
+router.delete('/holidays/:date', auth, adminOnly, validate(schemas.admin.dateParam), async (req, res) => {
   try {
     await HolidayDay.deleteOne({ date: req.params.date });
     res.json({ message: 'Holiday removed' });
@@ -73,9 +72,9 @@ router.delete('/holidays/:date', auth, adminOnly, async (req, res) => {
 
 // ─── Usage status ─────────────────────────────────────────────────────────────
 
-router.get('/usage-status', auth, async (req, res) => {
+// Who is using which facility on a date (shared availability for everyone who can book)
+router.get('/usage-status', auth, requirePermission('viewAvailability'), validate(schemas.admin.usageStatus), async (req, res) => {
   const { date } = req.query;
-  if (!date) return res.status(400).json({ error: 'Missing date' });
   try {
     const usageMap = {};
 
@@ -139,14 +138,10 @@ router.get('/special-days', auth, async (req, res) => {
   catch { res.status(500).json({ error: 'Server error' }); }
 });
 
-router.post('/special-days', auth, adminOnly, async (req, res) => {
+router.post('/special-days', auth, adminOnly, validate(schemas.admin.addSpecialDay), async (req, res) => {
   const { date, followsDay, label } = req.body;
-  if (!date) return res.status(400).json({ error: 'date required' });
   if (parseLocalDate(date).getDay() !== 6) {
     return res.status(400).json({ error: 'Only Saturdays can be special working days' });
-  }
-  if (followsDay != null && (followsDay < 1 || followsDay > 5)) {
-    return res.status(400).json({ error: 'followsDay must be 1–5 or null' });
   }
   const doc = await SpecialWorkingDay.findOneAndUpdate(
     { date },
@@ -156,7 +151,7 @@ router.post('/special-days', auth, adminOnly, async (req, res) => {
   res.json(doc);
 });
 
-router.delete('/special-days/:date', auth, adminOnly, async (req, res) => {
+router.delete('/special-days/:date', auth, adminOnly, validate(schemas.admin.dateParam), async (req, res) => {
   try {
     await SpecialWorkingDay.deleteOne({ date: req.params.date });
     res.json({ message: 'Special day removed' });
@@ -172,21 +167,17 @@ router.get('/weektable-coverage', auth, adminOnly, async (req, res) => {
   } catch { res.status(500).json({ error: 'Server error' }); }
 });
 
-router.post('/generate-weektables', auth, adminOnly, async (req, res) => {
+router.post('/generate-weektables', auth, adminOnly, validate(schemas.admin.generateWeektables), async (req, res) => {
   const { tillDate } = req.body;
-  if (!tillDate) return res.status(400).json({ error: 'tillDate required' });
   const result = await ensureWeektablesUntil(parseLocalDate(tillDate));
   res.json({ success: true, ...result });
 });
 
 // ─── Admin frees a period slot and notifies user ──────────────────────────────
 
-router.post('/free-slot-period', auth, adminOnly, async (req, res) => {
+router.post('/free-slot-period', auth, adminOnly, validate(schemas.admin.freeSlotPeriod), async (req, res) => {
   const { facilityName, type, date, periodNo, userId } = req.body;
-  if (!facilityName || !type || !date || !periodNo || !userId) {
-    return res.status(400).json({ error: 'Missing required fields' });
-  }
-  const dateObj = new Date(date); dateObj.setHours(0, 0, 0, 0);
+  const dateObj = new Date(`${date}T00:00:00`);
   const day = parseLocalDate(date).getDay();
   const periodId = `${periodNo}-${day}`;
   const weekStart = getWeekStart(date);
@@ -212,11 +203,8 @@ router.post('/free-slot-period', auth, adminOnly, async (req, res) => {
 
 // ─── Admin frees a hall slot and notifies user ────────────────────────────────
 
-router.post('/free-slot-hall', auth, adminOnly, async (req, res) => {
+router.post('/free-slot-hall', auth, adminOnly, validate(schemas.admin.freeSlotHall), async (req, res) => {
   const { hallName, date, startTime, endTime, userId } = req.body;
-  if (!hallName || !date || !startTime || !endTime || !userId) {
-    return res.status(400).json({ error: 'Missing required fields' });
-  }
   try {
     const hallReq = await HallRequest.findOneAndUpdate(
       { userId, hallName, date, startTime: { $lte: startTime }, endTime: { $gte: endTime }, status: 'accepted' },

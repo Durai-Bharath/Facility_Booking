@@ -1,64 +1,63 @@
 const express = require('express');
 const router = express.Router();
 const AuditoriumRequest = require('../models/AuditoriumRequest');
-const { auth, adminOnly } = require('../middleware/auth');
+const { auth, adminOnly, requirePermission, isAdmin } = require('../middleware/auth');
 const { singlePdf } = require('../middleware/upload');
+const { validate } = require('../middleware/validate');
+const { serializeRequest } = require('../lib/serializeRequest');
+const schemas = require('../validators/schemas');
 
-router.post('/audi-request', auth, singlePdf('pdf'), async (req, res) => {
-  try {
-    const { userId, date, startTime, endTime, eventName, venue, additionalInfo } = req.body;
-    if (!userId || !date || !startTime || !endTime || !eventName || !venue) {
-      return res.status(400).json({ message: 'All fields are required' });
-    }
-    if (endTime <= startTime) {
-      return res.status(400).json({ message: 'End time must be after start time' });
-    }
-    if (!req.file) {
-      return res.status(400).json({ message: 'Supporting PDF is required' });
-    }
+// Submit an auditorium request (Faculty, Secretary). The requester is the signed-in user.
+router.post(
+  '/audi-request',
+  auth,
+  requirePermission('requestAuditorium'),
+  singlePdf('pdf'),
+  validate(schemas.requests.createAuditorium),
+  async (req, res) => {
+    if (!req.file) return res.status(400).json({ error: 'Supporting PDF is required' });
+    const { date, startTime, endTime, eventName, venue, additionalInfo } = req.body;
     await AuditoriumRequest.create({
-      userId, date, startTime, endTime, eventName, venue, additionalInfo,
-      pdf: { data: req.file.buffer, contentType: req.file.mimetype }
+      userId: req.user.userId,
+      date,
+      startTime,
+      endTime,
+      eventName,
+      venue,
+      additionalInfo,
+      pdf: { data: req.file.buffer, contentType: req.file.mimetype },
     });
-    res.json({ message: 'Booking submitted successfully' });
-  } catch (err) {
-    if (err.message?.includes('PDF')) return res.status(400).json({ message: err.message });
-    res.status(500).json({ message: 'Server error. Please try again.' });
-  }
-});
+    return res.json({ message: 'Booking submitted successfully' });
+  },
+);
 
-router.get('/audi-requests', auth, async (req, res) => {
-  const { status, userId } = req.query;
-  const filter = {};
-  if (status) filter.status = status;
-  if (userId) filter.userId = userId;
-  try {
+// List auditorium requests. Admins see all (optionally ?userId=); everyone else only their own.
+router.get(
+  '/audi-requests',
+  auth,
+  requirePermission('viewRequestsAndHistory'),
+  validate(schemas.requests.listAuditorium),
+  async (req, res) => {
+    const { status } = req.query;
+    const filter = {};
+    if (status) filter.status = status;
+    const userId = isAdmin(req) ? req.query.userId : req.user.userId;
+    if (userId) filter.userId = userId;
     const requests = await AuditoriumRequest.find(filter).sort({ bookedAt: -1 });
-    const result = requests.map(r => {
-      const obj = r.toObject();
-      if (obj.pdf?.data) {
-        const buf = obj.pdf.data.buffer ? obj.pdf.data.buffer : obj.pdf.data;
-        obj.pdf.data = Buffer.from(buf).toString('base64');
-      }
-      return obj;
-    });
-    res.json(result);
-  } catch {
-    res.status(500).json({ error: 'Could not fetch audi requests' });
-  }
-});
+    return res.json(requests.map((r) => serializeRequest(r, { includePdf: true })));
+  },
+);
 
-router.post('/audi-requests/:id/status', auth, adminOnly, async (req, res) => {
-  const { status } = req.body;
-  if (!['accepted', 'rejected'].includes(status)) {
-    return res.status(400).json({ error: 'Invalid status' });
-  }
-  try {
-    await AuditoriumRequest.findByIdAndUpdate(req.params.id, { status });
-    res.json({ success: true });
-  } catch {
-    res.status(500).json({ error: 'Could not update status' });
-  }
-});
+router.post(
+  '/audi-requests/:id/status',
+  auth,
+  adminOnly,
+  validate(schemas.requests.setAuditoriumStatus),
+  async (req, res) => {
+    const updated = await AuditoriumRequest.findByIdAndUpdate(req.params.id, { status: req.body.status });
+    if (!updated) return res.status(404).json({ error: 'Request not found' });
+    return res.json({ success: true });
+  },
+);
 
 module.exports = router;

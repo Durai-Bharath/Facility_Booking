@@ -53,3 +53,23 @@ export async function createUser({ userId, password = 'Passw0rd!', role, email }
 }
 
 export { require as cjsRequire };
+
+const { ensureWeektablesForAllUsers } = require('../../src/utils');
+
+/** Create one user per role and log each in. Returns { tokens, users } keyed by role. */
+export async function createRoleUsers(app, request) {
+  const roles = ['admin', 'secretary', 'faculty', 'student_rep', 'student'];
+  const users = {};
+  const tokens = {};
+  for (const role of roles) {
+    users[role] = await createUser({ userId: `${role.replace('_', '')}1`, role });
+  }
+  await ensureWeektablesForAllUsers();
+  for (const role of roles) {
+    const res = await request(app).post('/api/login').send({ userId: users[role].userId, password: users[role].password });
+    tokens[role] = res.body.token;
+  }
+  return { users, tokens };
+}
+
+export { ensureWeektablesForAllUsers };

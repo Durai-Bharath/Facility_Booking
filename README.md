@@ -2,7 +2,7 @@
 
 A full-stack web application for booking and managing university facilities: classrooms, laboratories, projectors, seminar halls and auditoriums. It also covers faculty timetables, course enrollment and a request/approval workflow for halls and auditoriums.
 
-> **Status:** under re-engineering. See [docs/AUDIT_REPORT.md](docs/AUDIT_REPORT.md) for the audit and roadmap, and [docs/IMPLEMENTATION_LOG.md](docs/IMPLEMENTATION_LOG.md) for what has changed so far. Known open issues (including security issues scheduled for Phase 2) are listed in the audit report.
+> **Status:** under re-engineering. See [docs/AUDIT_REPORT.md](docs/AUDIT_REPORT.md) for the audit and roadmap, and [docs/IMPLEMENTATION_LOG.md](docs/IMPLEMENTATION_LOG.md) for what has changed so far, including known open issues.
 
 ## Features
 
@@ -16,7 +16,7 @@ A full-stack web application for booking and managing university facilities: cla
 | Layer | Technology |
 |---|---|
 | Frontend | React 19, Vite 6, Tailwind CSS 3, React Router 7, Axios |
-| Backend | Node.js (≥ 20), Express 5, Mongoose 8, JWT, helmet, express-rate-limit, zod (config validation), Multer, PDFKit, Nodemailer |
+| Backend | Node.js (≥ 20), Express 5, Mongoose 8, JWT, helmet, express-rate-limit, zod (config and request validation), Multer, PDFKit, Nodemailer |
 | Database | MongoDB (Atlas in production) |
 | Tests | Vitest, Supertest, mongodb-memory-server, React Testing Library |
 
@@ -31,9 +31,11 @@ backend/
     config/            environment loading and validation
     db/                connection and initial-admin seeding
     lib/               AppError, logger, mailer, PDF receipt
-    middleware/        auth, error handler, rate limiting, PDF upload
+    constants/         roles and the permission map
+    middleware/        auth + authorization, validation, error handler, rate limiting, PDF upload
     models/            Mongoose schemas
     routes/            API route handlers
+    validators/        request schemas (zod) for every endpoint
     utils.js           date and weektable helpers
   scripts/             maintenance scripts (dry-run by default)
   tests/               unit/ and integration/ tests
@@ -132,13 +134,13 @@ Backend tests run with `NODE_ENV=test`. In that mode `backend/.env` is **not** r
 
 | Role | Intended use |
 |---|---|
-| Admin | Users, facilities, timetables, enrollment, calendar; approves hall and auditorium requests (the original README said Secretary; open question Q1 in the audit) |
+| Admin | Users, facilities, timetables, enrollment, calendar; approves hall and auditorium requests; frees any slot. Does not book. |
 | Secretary | Facility booking, hall and auditorium requests |
-| Faculty | Facility booking, hall requests |
-| Student Representative | Facility booking within 7 days, hall requests |
+| Faculty | Facility booking (incl. today's periods), hall and auditorium requests |
+| Student Representative | Facility booking (incl. today's periods) within 7 days, hall requests |
 | Student | View own timetable |
 
-These are the permissions shown in the UI. The server currently enforces only "logged in" and "admin" (audit issue C4, fixed in Phase 2). See section 2.4 of the audit report for the exact matrix.
+The server enforces these permissions (and the UI follows them). The full role-by-role matrix is in [docs/DECISIONS.md](docs/DECISIONS.md). Requests always act as the signed-in user, and non-admins only see their own requests, history and profile.
 
 ## Maintenance scripts
 

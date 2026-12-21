@@ -220,7 +220,7 @@ export default function Sidebar() {
 
           {
 
-            isStudentRep
+            (isFaculty || isStudentRep)
 
             &&
 
@@ -264,7 +264,7 @@ export default function Sidebar() {
 
           {
 
-            isSecretary
+            (isFaculty || isSecretary)
 
             &&
 

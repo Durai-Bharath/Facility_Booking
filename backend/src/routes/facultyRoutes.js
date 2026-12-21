@@ -1,24 +1,25 @@
 const express = require('express');
 const router = express.Router();
-const User = require('../models/User');
 const Weektable = require('../models/Weektable');
 const BookingHistory = require('../models/BookingHistory');
 const Facility = require('../models/Facility');
 const SpecialWorkingDay = require('../models/SpecialWorkingDay');
 const HolidayDay = require('../models/HolidayDay');
 const { getWeekStart, propagatePeriodUpdate, parseLocalDate } = require('../utils');
-const { auth } = require('../middleware/auth');
+const { auth, requirePermission } = require('../middleware/auth');
+const { validate } = require('../middleware/validate');
+const schemas = require('../validators/schemas');
 
-// GET available facilities for a user at a given date and slot
-router.get('/facilities/available', auth, async (req, res) => {
-  const { date, slot, userId } = req.query;
-  if (!date || slot === undefined || !userId) {
-    return res.status(400).json({ error: 'Missing date, slot or userId' });
-  }
-
+// GET facilities available to the signed-in user at a given date and slot (0-7)
+router.get(
+  '/facilities/available',
+  auth,
+  requirePermission('viewAvailability'),
+  validate(schemas.booking.availableByDate),
+  async (req, res) => {
+  const { date, slot: slotNum } = req.query;
+  const { userId } = req.user;
   const dayNum = parseLocalDate(date).getDay();
-  const slotNum = parseInt(slot, 10);
-  if (slotNum < 0 || slotNum > 7) return res.status(400).json({ error: 'Invalid slot' });
 
   // Special Saturday: return all facilities with Saturday-specific booking check
   if (dayNum === 6) {
@@ -84,14 +85,19 @@ router.get('/facilities/available', auth, async (req, res) => {
       return { ...f.toObject(), free: !isUsed };
     })
   );
-});
+  },
+);
 
 // POST book a facility
-router.post('/facilities/book', auth, async (req, res) => {
-  const { date, slot, facility, type, userId } = req.body;
-  if (!date || slot === undefined || !facility || !type || !userId) {
-    return res.status(400).json({ error: 'Missing fields' });
-  }
+// The booking is always made for the signed-in user (any userId in the body is ignored).
+router.post(
+  '/facilities/book',
+  auth,
+  requirePermission('bookByDate'),
+  validate(schemas.booking.bookByDate),
+  async (req, res) => {
+  const { date, slot: slotNum, facility, type } = req.body;
+  const { userId } = req.user;
 
   // Block bookings on holidays
   const holiday = await HolidayDay.findOne({ date });
@@ -107,8 +113,6 @@ router.post('/facilities/book', auth, async (req, res) => {
   }
 
   const dayNum = parseLocalDate(date).getDay(); // 0=Sun,1=Mon…6=Sat
-  const slotNum = parseInt(slot, 10);
-  if (slotNum < 0 || slotNum > 7) return res.status(400).json({ error: 'Invalid slot' });
 
   // ── Special Saturday ──────────────────────────────────────────────────────
   if (dayNum === 6) {
@@ -119,7 +123,7 @@ router.post('/facilities/book', auth, async (req, res) => {
     const dateStart = new Date(date + 'T00:00:00');
     const dateEnd   = new Date(date + 'T23:59:59');
 
-    const facilityDoc = await Facility.findOne({ name: facility, type });
+    const facilityDoc = await Facility.exists({ name: facility, type, bookable: true });
     if (!facilityDoc) return res.status(404).json({ error: 'Facility not found' });
 
     const conflict = await BookingHistory.findOne({
@@ -128,10 +132,7 @@ router.post('/facilities/book', auth, async (req, res) => {
     });
     if (conflict) return res.status(409).json({ error: 'Already booked for this slot' });
 
-    const user = await User.findOne({ userId });
-    if (!user) return res.status(404).json({ error: 'User not found' });
-
-    await BookingHistory.create({ userId: user._id, periodId, usageDate: dateStart, facility: { name: facility, type, free: false } });
+    await BookingHistory.create({ userId: req.user.id, periodId, usageDate: dateStart, facility: { name: facility, type, free: false } });
     return res.json({ message: 'Facility booked for special working day' });
   }
 
@@ -143,7 +144,7 @@ router.post('/facilities/book', auth, async (req, res) => {
   const index = (dayNum - 1) * 8 + slotNum;
   const periodId = `${slotNum + 1}-${dayNum}`;
 
-  const facilityDoc = await Facility.findOne({ name: facility, type });
+  const facilityDoc = await Facility.exists({ name: facility, type, bookable: true });
   if (!facilityDoc) return res.status(404).json({ error: 'Facility not found' });
 
   const wt = await Weektable.findOne({ userId, weekStart });
@@ -162,7 +163,6 @@ router.post('/facilities/book', auth, async (req, res) => {
   if (type === 'room') { slotData.roomNo = facility; slotData.free = false; }
   else if (type === 'lab') { slotData.lab = facility; slotData.free = false; }
   else if (type === 'projector') { slotData.projector = facility; }
-  else return res.status(400).json({ error: 'Invalid facility type' });
 
   const courseCode = slotData.courseCode || '';
   await wt.save();
@@ -173,9 +173,9 @@ router.post('/facilities/book', auth, async (req, res) => {
     else if (type === 'projector') { p.projector = facility; }
   });
 
-  const user = await User.findOne({ userId });
-  await BookingHistory.create({ userId: user._id, periodId, usageDate: dateObj, facility: { name: facility, type, free: false } });
-  res.json({ message: 'Facility booked successfully' });
-});
+  await BookingHistory.create({ userId: req.user.id, periodId, usageDate: dateObj, facility: { name: facility, type, free: false } });
+  return res.json({ message: 'Facility booked successfully' });
+  },
+);
 
 module.exports = router;

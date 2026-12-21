@@ -2,6 +2,8 @@ const express = require('express');
 const router = express.Router();
 const Facility = require('../models/Facility');
 const { auth, adminOnly } = require('../middleware/auth');
+const { validate } = require('../middleware/validate');
+const schemas = require('../validators/schemas');
 
 router.get('/allFacilities', auth, async (req, res) => {
   try {
@@ -21,7 +23,8 @@ router.get('/facilities/projectors', auth, async (req, res) => {
   }
 });
 
-router.get('/Facilities', auth, async (req, res) => {
+// Every facility, including non-bookable ones (admin facilities page)
+router.get('/Facilities', auth, adminOnly, async (req, res) => {
   try {
     const all = await Facility.find();
     res.json(all);
@@ -30,15 +33,14 @@ router.get('/Facilities', auth, async (req, res) => {
   }
 });
 
-router.post('/facilities', auth, adminOnly, async (req, res) => {
+router.post('/facilities', auth, adminOnly, validate(schemas.facilities.create), async (req, res) => {
   const { name, type, bookable } = req.body;
-  if (!name || !type) return res.status(400).json({ error: 'name and type required' });
   const facility = new Facility({ name, type, bookable: bookable !== false });
   await facility.save();
   res.status(201).json(facility);
 });
 
-router.put('/facilities/:id', auth, adminOnly, async (req, res) => {
+router.put('/facilities/:id', auth, adminOnly, validate(schemas.facilities.update), async (req, res) => {
   const { bookable } = req.body;
   const updated = await Facility.findByIdAndUpdate(
     req.params.id,
@@ -49,7 +51,7 @@ router.put('/facilities/:id', auth, adminOnly, async (req, res) => {
   res.json(updated);
 });
 
-router.delete('/facilities/:id', auth, adminOnly, async (req, res) => {
+router.delete('/facilities/:id', auth, adminOnly, validate(schemas.facilities.remove), async (req, res) => {
   const deleted = await Facility.findByIdAndDelete(req.params.id);
   if (!deleted) return res.status(404).json({ error: 'Facility not found' });
   res.json({ message: 'Facility deleted successfully' });

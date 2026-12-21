@@ -2,6 +2,7 @@ import { useState } from 'react';
 import Banner from '../components/Banner';
 import Sidebar from '../components/Sidebar';
 import api from '../utils/api';
+import { getErrorMessage } from '../utils/errors';
 
 const AUDITORIUMS = [
   { name: 'Vivekananda Auditorium', location: 'Block A', capacity: 500, features: ['AC', 'Projector', 'Sound System'] },
@@ -68,9 +69,7 @@ const handleSubmit = async e => {
     setSubmitted(true);
     setPdfFile(null);
   } catch (err) {
-    setError(
-      err.response?.data?.message || 'Submission failed'
-    );
+    setError(getErrorMessage(err, 'Submission failed'));
   }
 };
 

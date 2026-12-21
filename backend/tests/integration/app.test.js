@@ -166,14 +166,14 @@ describe('error responses from existing routes', () => {
     expect(res.status).toBe(413);
   });
 
-  it('returns 400 without database internals for an invalid id', async () => {
+  it('rejects an invalid id before it reaches the database', async () => {
     const token = await loginAs(await createUser({ userId: 'admin1', role: 'admin' }));
     const res = await request(app)
       .put('/api/facilities/not-an-id')
       .set('Authorization', `Bearer ${token}`)
       .send({ bookable: false });
     expect(res.status).toBe(400);
-    expect(res.body).toEqual({ error: 'Invalid value for _id', code: 'BAD_REQUEST' });
+    expect(res.body).toMatchObject({ error: 'id is not a valid id', code: 'VALIDATION_ERROR' });
   });
 
   it('returns 409 for a duplicate facility name', async () => {

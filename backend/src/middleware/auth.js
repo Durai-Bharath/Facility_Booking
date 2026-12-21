@@ -1,27 +1,69 @@
 const jwt = require('jsonwebtoken');
+const User = require('../models/User');
+const { PERMISSIONS, ROLES } = require('../constants/roles');
 
-// Response bodies are unchanged from the original implementation (the frontend reads `error`);
-// `code` is added for programmatic handling.
+// Response bodies keep the original `error` strings (the frontend reads them); `code` is added.
 
-function auth(req, res, next) {
-  const header = req.headers.authorization;
-  if (!header || !header.startsWith('Bearer ')) {
-    return res.status(401).json({ error: 'No token provided', code: 'UNAUTHORIZED' });
-  }
-  const token = header.slice('Bearer '.length).trim();
-  try {
-    req.user = jwt.verify(token, req.app.locals.config.jwt.secret);
-    return next();
-  } catch {
-    return res.status(401).json({ error: 'Invalid or expired token', code: 'UNAUTHORIZED' });
-  }
+function unauthorized(res, error) {
+  return res.status(401).json({ error, code: 'UNAUTHORIZED' });
 }
 
-function adminOnly(req, res, next) {
-  if (req.user?.role !== 'admin') {
-    return res.status(403).json({ error: 'Admin access required', code: 'FORBIDDEN' });
+/**
+ * Verifies the Bearer token and loads the user it names.
+ * The user's current role is read from the database, so deleting a user or changing their role
+ * takes effect immediately rather than when the token expires.
+ * Sets req.user = { id, userId, role }.
+ */
+async function auth(req, res, next) {
+  const header = req.headers.authorization;
+  if (!header || !header.startsWith('Bearer ')) return unauthorized(res, 'No token provided');
+
+  let payload;
+  try {
+    payload = jwt.verify(header.slice('Bearer '.length).trim(), req.app.locals.config.jwt.secret);
+  } catch {
+    return unauthorized(res, 'Invalid or expired token');
   }
+  if (typeof payload?.userId !== 'string') return unauthorized(res, 'Invalid or expired token');
+
+  const user = await User.findOne({ userId: payload.userId }).select('_id userId role').lean();
+  if (!user) return unauthorized(res, 'Your account no longer exists');
+
+  req.user = { id: user._id, userId: user.userId, role: user.role };
   return next();
 }
 
-module.exports = { auth, adminOnly };
+function forbidden(res, error) {
+  return res.status(403).json({ error, code: 'FORBIDDEN' });
+}
+
+/** Allow only the given roles. Use after `auth`. */
+function authorize(...roles) {
+  return (req, res, next) =>
+    roles.includes(req.user?.role)
+      ? next()
+      : forbidden(res, 'You do not have permission to perform this action');
+}
+
+/** Allow only roles that hold a named permission from constants/roles.js. */
+function requirePermission(permission) {
+  const roles = PERMISSIONS[permission];
+  if (!roles) throw new Error(`Unknown permission: ${permission}`);
+  return authorize(...roles);
+}
+
+function adminOnly(req, res, next) {
+  return req.user?.role === ROLES.ADMIN ? next() : forbidden(res, 'Admin access required');
+}
+
+const isAdmin = (req) => req.user?.role === ROLES.ADMIN;
+
+/**
+ * The user a read request is about. Admins may ask about anyone (falling back to themselves);
+ * everyone else always gets their own data, whatever they asked for.
+ */
+function scopedUserId(req, requestedUserId) {
+  return isAdmin(req) ? requestedUserId || req.user.userId : req.user.userId;
+}
+
+module.exports = { auth, authorize, requirePermission, adminOnly, isAdmin, scopedUserId };

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import Banner from '../../components/Banner';
 import Sidebar from '../../components/Sidebar';
 import api from '../../utils/api';
+import { getErrorMessage } from '../../utils/errors';
 
 const FACILITY_TYPES = ['room', 'lab', 'projector', 'hall'];
 
@@ -32,7 +33,7 @@ export default function Facilities() {
       setNewFacility({ name: '', type: 'room', bookable: true });
       fetchFacilities();
       notify('Facility added successfully!');
-    } catch (err) { notify(err.response?.data?.message || 'Failed to add facility', true); }
+    } catch (err) { notify(getErrorMessage(err, 'Failed to add facility'), true); }
   };
 
   const saveEdit = async (id) => {

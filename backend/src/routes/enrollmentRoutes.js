@@ -6,7 +6,14 @@ const Period = require('../models/Period');
 const { auth, adminOnly, scopedUserId } = require('../middleware/auth');
 const { validate } = require('../middleware/validate');
 const schemas = require('../validators/schemas');
-const { regenerateWeektablesForUser } = require('../utils');
+const Reservation = require('../models/Reservation');
+const schedule = require('../services/schedule');
+const time = require('../lib/campusTime');
+
+/** Every student and rep in an enrollment document. */
+function membersOf(enrollment) {
+  return (enrollment?.courses || []).flatMap((c) => [...c.students, ...c.studentReps]);
+}
 
 // GET the courses of a user (non-admins: always their own; admins may pass ?userId=)
 //   faculty  → their own courses (courseCode, courseName, lab, staffName)
@@ -20,6 +27,7 @@ router.get('/courses', auth, validate(schemas.enrollment.courses), async (req, r
       courseName: c.courseName,
       lab: c.lab,
       staffName: facultyDoc.staffName,
+      facultyId: facultyDoc.facultyId,
     })));
   }
 
@@ -36,6 +44,7 @@ router.get('/courses', auth, validate(schemas.enrollment.courses), async (req, r
           courseName: c.courseName,
           lab: c.lab,
           staffName: doc.staffName,
+          facultyId: doc.facultyId,
         });
       }
     }
@@ -80,21 +89,15 @@ router.get('/course-groups', auth, adminOnly, async (req, res) => {
 // Body: { facultyId, staffName, courses: [{ courseCode, courseName, lab, studentReps?, students? }] }
 router.post('/', auth, adminOnly, validate(schemas.enrollment.upsert), async (req, res) => {
   const { facultyId, staffName, courses } = req.body;
+  const previous = await Enrollment.findOne({ facultyId }).lean();
   const doc = await Enrollment.findOneAndUpdate(
     { facultyId },
     { facultyId, staffName, courses },
     { upsert: true, new: true }
   );
 
-  // Regenerate weektables for all members so their periods reflect the enrollment
-  const memberIds = new Set();
-  for (const c of courses) {
-    c.studentReps.forEach(id => memberIds.add(id));
-    c.students.forEach(id => memberIds.add(id));
-  }
-  for (const memberId of memberIds) {
-    await regenerateWeektablesForUser(memberId);
-  }
+  // Everyone added or removed (and the faculty) gets an updated view
+  await schedule.refreshUsers([facultyId, ...membersOf(previous), ...membersOf(doc)]);
 
   res.json(doc);
 });
@@ -117,11 +120,7 @@ router.patch('/:facultyId/courses/:courseCode', auth, adminOnly, validate(schema
 
   await doc.save();
 
-  // Regenerate for newly added members
-  const newMembers = [...addStudents, ...addReps];
-  for (const memberId of newMembers) {
-    await regenerateWeektablesForUser(memberId);
-  }
+  await schedule.refreshUsers([facultyId, ...addStudents, ...addReps, ...removeStudents, ...removeReps]);
 
   res.json(doc);
 });
@@ -132,24 +131,15 @@ router.delete('/:facultyId', auth, adminOnly, validate(schemas.enrollment.remove
   const enrollment = await Enrollment.findOne({ facultyId });
   if (!enrollment) return res.status(404).json({ error: 'Enrollment not found' });
 
-  const memberIds = new Set();
-  for (const course of enrollment.courses) {
-    course.studentReps.forEach(id => memberIds.add(id));
-    course.students.forEach(id => memberIds.add(id));
-  }
-
   const timetable = await Timetable.findOne({ userId: facultyId });
   if (timetable) {
     await Period.deleteMany({ _id: { $in: timetable.periods } });
     await Timetable.deleteOne({ userId: facultyId });
+    await Reservation.deleteMany({ source: 'timetable', facultyId, date: { $gte: time.todayStr() } });
   }
 
   await Enrollment.deleteOne({ facultyId });
-
-  for (const memberId of memberIds) {
-    await regenerateWeektablesForUser(memberId);
-  }
-  await regenerateWeektablesForUser(facultyId);
+  await schedule.refreshUsers([facultyId, ...membersOf(enrollment)]);
 
   res.json({ message: 'Enrollment deleted' });
 });

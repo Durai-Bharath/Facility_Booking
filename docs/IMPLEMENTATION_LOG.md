@@ -124,3 +124,72 @@ Implements the rules in [DECISIONS.md](DECISIONS.md) (Q1, Q2, Q3, Q5).
 - Time zone (H5), non-atomic multi-document writes (H8), stale weektables (M5, M6), and course-code propagation across sections (M3, Q7): Phase 3.
 - Login error message lost on failed login (401 interceptor reload), plus the 6 hook-dependency lint warnings: Phase 4.
 - Vulnerable dependencies (H12): Phase 7.
+
+---
+
+## Phase 3: Booking and approval correctness (2026-12-21)
+
+Implements the Phase 3 decisions in [DECISIONS.md](DECISIONS.md): Q4, Q6–Q10, Q12, Q15 and Option A.
+
+### Architecture
+
+| Change | Why | Issue | Verified by |
+|---|---|---|---|
+| New `reservations` collection: the single record of who uses which room, lab or projector, per date and period. **Unique index for bookings** on facility + date + period. | Availability was a scan of every user's weektable, and the check-then-write let two people book the same slot | C2 | `booking.test.js` "one booking per slot" (6 concurrent requests → one 200, five 409); live run with 5 parallel curl requests |
+| Timetabled classes are materialised as `source: 'timetable'` reservations, kept out of the unique index so timetable clashes stay allowed (Q9). An admin "free" cancels a class for one date (`cancelledAt`). | Classes and bookings must share one availability check; admins need to cancel a single class date | C2, Q3 | "treats a timetabled class as occupying its room", "cancel a timetabled class for one date only" |
+| `weektables` become a **cache rebuilt** from timetable + enrollment + reservations (`services/schedule.js`), instead of being edited in place and copied to other users | Copies went stale when timetables or enrollments changed, and the index-based merge kept removed classes | M3, M5, M6 | "updates every member's view when a timetable changes", "…a removed student's view…" |
+| Business rules moved from routes into `services/` (`booking.js`, `schedule.js`, `requests.js`, `accounts.js`); routes only translate HTTP | Booking logic was duplicated across the two booking pages and the admin dashboard | Architecture | Both booking pages now call the same `book()`/`free()` |
+| `lib/campusTime.js`: all dates are IST calendar strings; stored Dates are UTC midnight of the IST date. `utils.js` removed. | Week boundaries and "today" depended on the server's zone (UTC on Render) | H5, Q15 | `campusTime.test.js`; the full suite passes under `TZ=UTC`, `Asia/Kolkata` and `America/Los_Angeles` |
+| `lib/lock.js`: short-lived named locks (a `locks` collection with a TTL index) | Accepting a hall request is check-then-write; two admins could accept overlapping requests | C3 | `requests.test.js` "never accepts two overlapping requests, even when accepted at the same moment"; live parallel run |
+| Indexes: unique `weektables(userId, weekStart)`, request lookups, history by user; status enums on requests | Duplicate week views; unindexed scans; free-form statuses | M8, M15 | Migration test builds them on legacy data |
+
+### Rules
+
+| Rule | Decision | Verified by |
+|---|---|---|
+| Booking window: Faculty and Secretary 60 days, Student Rep 7 days (today plus 6), for rooms, labs, projectors, halls and the auditorium | Q4 | `booking.test.js`, `requests.test.js` |
+| Only periods and events that haven't started (IST) | Q4b | "only books periods that have not started", "decides 'today' in IST…" |
+| A booking spreads only to the booker's own faculty and that faculty's course members. An explicit course must be one of the user's own; if two faculty teach it, the UI sends `facultyId`. | Q7 | "course groups are per faculty" |
+| Special Saturdays with `followsDay` run that weekday's classes; removing the day removes them and reports `bookingsKept` | Q8 | "special Saturdays follow their weekday" |
+| Free releases only bookings with `bookedBy` = you, now read from the reservation instead of history | Q3 | `security.test.js` Free suite (unchanged, still passing) |
+| Requests: accept/reject only while pending (409 otherwise); accepting re-checks overlaps under a lock and auto-rejects overlapping pending requests; requesters withdraw pending, or accepted until the event starts (`POST /hall-requests/:id/withdraw`, `/audi-requests/:id/withdraw`); new requests that overlap an accepted one get 409; auditorium overlaps are checked per venue | Q6, C3 | `requests.test.js` |
+| Deleting a user keeps booking history (shown as "<id> (deleted)"), releases their future bookings, removes their future class reservations and withdraws their future pending/accepted requests | Q10 | "deleting a user" |
+| Timetable save no longer orphans old `periods`, and returns `conflicts`: existing bookings that now clash with a class (not cancelled automatically) | H8 | "…reports clashing bookings" |
+
+### Frontend
+
+- `utils/campusTime.js` mirrors the server's IST rules. The today page, date-based pages, hall page and auditorium form offer only dates and periods the server accepts.
+- Today's page: "Free my booking" appears only on your own bookings, the page shows "Booked by you", and started periods say so.
+- Messages: shows pending, accepted, rejected and withdrawn requests (hall and, for Faculty/Secretary, auditorium), with a Withdraw button and a confirmation.
+- Room/lab booking sends `facultyId` with the course (Q7).
+
+### API changes callers can notice
+
+| Endpoint | Before | After |
+|---|---|---|
+| Booking endpoints | Past periods and any future date accepted | 400 for started periods and beyond the window |
+| `POST /hall-requests/:id/status`, `/audi-requests/:id/status` | Any status change, any time | Pending only (409 otherwise); accepting checks overlaps (409) |
+| `POST /hall-request`, `/audi-request` | Overlap checked for halls only | Window rules; 409 on overlap with an accepted request (halls and auditorium) |
+| New | – | `POST /hall-requests/:id/withdraw`, `POST /audi-requests/:id/withdraw` |
+| `GET /audi-requests?status=` | pending/accepted/rejected | adds `withdrawn` |
+| `GET /weekperiod-details` | Period fields | adds `facultyId`, `ownBookings` |
+| `GET /enrollment/courses` | course fields | adds `facultyId` |
+| `GET /admin/usage-status` | `bookedBy` | adds `source` (`booking`/`timetable`) and `courseCode` |
+| `POST /timetable` | `{ success, timetable }` | adds `conflicts` |
+| `POST /admin/free-slot-period` | `type`, `userId` required | Both optional (the reservation decides) |
+| `GET /admin/available-week-dates` | Included past dates | From today on |
+| `GET /admin/weektable-coverage` | Date object | `YYYY-MM-DD` |
+| `DELETE /users/:id` | Deleted history and requests | Keeps history; releases/withdraws future items |
+
+### Deliberately not done
+
+- **MongoDB transactions.** They need a replica set, and local development and the test database are standalone. Instead the reservation is written first (it is the authority), and if updating the views fails the booking is rolled back. Views can always be rebuilt.
+- **Timetable clash check in the editor** (Q9: not selected).
+- Adding a **holiday** doesn't cancel bookings already made for that date, and removing a special Saturday keeps its bookings (counted in the response). Both are unchanged behaviour; see DECISIONS.md "Raised during Phase 3".
+- The today's-periods page treats Saturday as a weekend even on a special working Saturday. The date-based pages handle special Saturdays. This goes with the Phase 4 page redesign.
+- Frontend hook-dependency warnings (6) and the UI redesign: Phase 4.
+- Dependency vulnerabilities: Phase 7.
+
+### Deployment
+
+Run the data migration once on existing databases: see [MIGRATION.md](MIGRATION.md).

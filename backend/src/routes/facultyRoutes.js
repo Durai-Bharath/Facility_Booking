@@ -1,180 +1,46 @@
+/** Date-based booking (Faculty, Secretary, Student Rep): any working date within the booking window. */
 const express = require('express');
 const router = express.Router();
-const Weektable = require('../models/Weektable');
-const BookingHistory = require('../models/BookingHistory');
 const Facility = require('../models/Facility');
-const SpecialWorkingDay = require('../models/SpecialWorkingDay');
-const HolidayDay = require('../models/HolidayDay');
-const { getWeekStart, propagatePeriodUpdate, parseLocalDate } = require('../utils');
 const { auth, requirePermission } = require('../middleware/auth');
 const { validate } = require('../middleware/validate');
 const schemas = require('../validators/schemas');
+const schedule = require('../services/schedule');
+const booking = require('../services/booking');
 
-// GET facilities available to the signed-in user at a given date and slot (0-7)
+// Facilities the signed-in user could book at a date and slot (0–7), each with a `free` flag.
+// If the user's period already has a room or lab only projectors are offered; if it also has a projector, nothing.
 router.get(
   '/facilities/available',
   auth,
   requirePermission('viewAvailability'),
   validate(schemas.booking.availableByDate),
   async (req, res) => {
-  const { date, slot: slotNum } = req.query;
-  const { userId } = req.user;
-  const dayNum = parseLocalDate(date).getDay();
+    const { date, slot } = req.query;
+    const periodNo = slot + 1;
+    const patternDay = await booking.workingDayOrFail(date);
+    await schedule.ensureWeekOf(date);
 
-  // Special Saturday: return all facilities with Saturday-specific booking check
-  if (dayNum === 6) {
-    const specialDay = await SpecialWorkingDay.findOne({ date });
-    if (!specialDay) return res.status(400).json({ error: 'Not a special working day' });
-    const periodId = `${slotNum + 1}-6`;
-    const dateStart = new Date(date + 'T00:00:00');
-    const dateEnd   = new Date(date + 'T23:59:59');
-    const booked = await BookingHistory.find({ 'facility.free': false, periodId, usageDate: { $gte: dateStart, $lte: dateEnd } });
-    const usedNames = new Set(booked.map(h => h.facility.name));
-    const facilities = await Facility.find({ bookable: true });
-    return res.json(facilities.map(f => ({ ...f.toObject(), free: !usedNames.has(f.name) })));
-  }
+    const period = await schedule.dayPeriod(schedule.createContext(), req.user.userId, date, patternDay, periodNo);
+    const taken = new Set((await booking.activeReservations({ date, periodNo })).map((r) => r.facilityName));
+    const facilities = await Facility.find({ bookable: true, type: { $in: ['room', 'lab', 'projector'] } }).lean();
 
-  if (dayNum < 1 || dayNum > 5) return res.status(400).json({ error: 'Invalid date (not a working day)' });
-
-  const monday = getWeekStart(date);
-  const index = (dayNum - 1) * 8 + slotNum;
-
-  const facilities = await Facility.find({ bookable: true });
-  const weektables = await Weektable.find({ weekStart: monday });
-
-  const usedRooms = new Set();
-  const usedLabs = new Set();
-  const usedProjectors = new Set();
-  let userPeriod;
-
-  for (const wt of weektables) {
-    const p = wt.periods[index];
-    if (!p) continue;
-    if (wt.userId === userId) userPeriod = p;
-    if (!p.free) {
-      if (p.roomNo) usedRooms.add(p.roomNo);
-      if (p.lab) usedLabs.add(p.lab);
-    }
-    if (p.projector) usedProjectors.add(p.projector);
-  }
-
-  if (!userPeriod) {
-    return res.status(404).json({ error: 'No period data for this user/week' });
-  }
-
-  // Period is booked and already has a projector — nothing more to book
-  if (!userPeriod.free && userPeriod.projector) return res.json([]);
-
-  // Period is booked but no projector — show only projectors
-  if (!userPeriod.free && !userPeriod.projector) {
-    return res.json(
-      facilities.filter(f => f.type === 'projector').map(f => ({
-        ...f.toObject(),
-        free: !usedProjectors.has(f.name)
-      }))
-    );
-  }
-
-  // Period is free — show all facility types
-  return res.json(
-    facilities.map(f => {
-      const isUsed =
-        f.type === 'room' ? usedRooms.has(f.name) :
-        f.type === 'lab' ? usedLabs.has(f.name) :
-        f.type === 'projector' ? usedProjectors.has(f.name) : false;
-      return { ...f.toObject(), free: !isUsed };
-    })
-  );
+    let offered = facilities;
+    if (period.roomNo || period.lab) offered = period.projector ? [] : facilities.filter((f) => f.type === 'projector');
+    res.json(offered.map((f) => ({ ...f, free: !taken.has(f.name) })));
   },
 );
 
-// POST book a facility
-// The booking is always made for the signed-in user (any userId in the body is ignored).
+// Book a facility for the signed-in user (any userId in the body is ignored).
 router.post(
   '/facilities/book',
   auth,
   requirePermission('bookByDate'),
   validate(schemas.booking.bookByDate),
   async (req, res) => {
-  const { date, slot: slotNum, facility, type } = req.body;
-  const { userId } = req.user;
-
-  // Block bookings on holidays
-  const holiday = await HolidayDay.findOne({ date });
-  if (holiday) return res.status(400).json({ error: `${date} is a holiday${holiday.label ? ': ' + holiday.label : ''}` });
-
-  if (req.user.role === 'student_rep') {
-    const today = new Date(); today.setHours(0, 0, 0, 0);
-    const target = parseLocalDate(date); target.setHours(0, 0, 0, 0);
-    const diffDays = (target - today) / 86400000;
-    if (diffDays < 0 || diffDays > 6) {
-      return res.status(400).json({ error: 'Student rep can only book within 7 days from today' });
-    }
-  }
-
-  const dayNum = parseLocalDate(date).getDay(); // 0=Sun,1=Mon…6=Sat
-
-  // ── Special Saturday ──────────────────────────────────────────────────────
-  if (dayNum === 6) {
-    const specialDay = await SpecialWorkingDay.findOne({ date });
-    if (!specialDay) return res.status(400).json({ error: 'Not a special working day' });
-
-    const periodId = `${slotNum + 1}-6`;
-    const dateStart = new Date(date + 'T00:00:00');
-    const dateEnd   = new Date(date + 'T23:59:59');
-
-    const facilityDoc = await Facility.exists({ name: facility, type, bookable: true });
-    if (!facilityDoc) return res.status(404).json({ error: 'Facility not found' });
-
-    const conflict = await BookingHistory.findOne({
-      'facility.name': facility, 'facility.free': false, periodId,
-      usageDate: { $gte: dateStart, $lte: dateEnd }
-    });
-    if (conflict) return res.status(409).json({ error: 'Already booked for this slot' });
-
-    await BookingHistory.create({ userId: req.user.id, periodId, usageDate: dateStart, facility: { name: facility, type, free: false } });
-    return res.json({ message: 'Facility booked for special working day' });
-  }
-
-  // ── Regular Mon–Fri ───────────────────────────────────────────────────────
-  if (dayNum < 1 || dayNum > 5) return res.status(400).json({ error: 'Invalid date (not a working day)' });
-
-  const weekStart = getWeekStart(date);
-  const dateObj = new Date(date + 'T00:00:00');
-  const index = (dayNum - 1) * 8 + slotNum;
-  const periodId = `${slotNum + 1}-${dayNum}`;
-
-  const facilityDoc = await Facility.exists({ name: facility, type, bookable: true });
-  if (!facilityDoc) return res.status(404).json({ error: 'Facility not found' });
-
-  const wt = await Weektable.findOne({ userId, weekStart });
-  if (!wt) return res.status(404).json({ error: 'No Weektable for this user & week' });
-
-  const slotData = wt.periods[index];
-  if (!slotData) return res.status(404).json({ error: 'Period not found' });
-
-  if ((type === 'room' || type === 'lab') && !slotData.free) {
-    return res.status(409).json({ error: 'Already booked a room/lab for this slot' });
-  }
-  if (type === 'projector' && slotData.projector) {
-    return res.status(409).json({ error: 'Already booked a projector for this slot' });
-  }
-
-  if (type === 'room') { slotData.roomNo = facility; slotData.free = false; }
-  else if (type === 'lab') { slotData.lab = facility; slotData.free = false; }
-  else if (type === 'projector') { slotData.projector = facility; }
-
-  const courseCode = slotData.courseCode || '';
-  await wt.save();
-
-  await propagatePeriodUpdate(weekStart, periodId, courseCode, userId, p => {
-    if (type === 'room') { p.roomNo = facility; p.free = false; }
-    else if (type === 'lab') { p.lab = facility; p.free = false; }
-    else if (type === 'projector') { p.projector = facility; }
-  });
-
-  await BookingHistory.create({ userId: req.user.id, periodId, usageDate: dateObj, facility: { name: facility, type, free: false } });
-  return res.json({ message: 'Facility booked successfully' });
+    const { date, slot, facility, type } = req.body;
+    await booking.book(req.user, { date, periodNo: slot + 1, facilityName: facility, type });
+    res.json({ message: 'Facility booked successfully' });
   },
 );
 

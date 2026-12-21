@@ -6,6 +6,7 @@ const { singlePdf } = require('../middleware/upload');
 const { validate } = require('../middleware/validate');
 const { serializeRequest } = require('../lib/serializeRequest');
 const schemas = require('../validators/schemas');
+const requests = require('../services/requests');
 
 // Submit an auditorium request (Faculty, Secretary). The requester is the signed-in user.
 router.post(
@@ -17,6 +18,7 @@ router.post(
   async (req, res) => {
     if (!req.file) return res.status(400).json({ error: 'Supporting PDF is required' });
     const { date, startTime, endTime, eventName, venue, additionalInfo } = req.body;
+    await requests.assertCanRequest(AuditoriumRequest, 'auditorium', req.user, req.body);
     await AuditoriumRequest.create({
       userId: req.user.userId,
       date,
@@ -54,8 +56,19 @@ router.post(
   adminOnly,
   validate(schemas.requests.setAuditoriumStatus),
   async (req, res) => {
-    const updated = await AuditoriumRequest.findByIdAndUpdate(req.params.id, { status: req.body.status });
-    if (!updated) return res.status(404).json({ error: 'Request not found' });
+    await requests.decide(AuditoriumRequest, 'auditorium', req.params.id, req.body.status);
+    return res.json({ success: true });
+  },
+);
+
+// The requester withdraws their own request (pending, or accepted before the event starts).
+router.post(
+  '/audi-requests/:id/withdraw',
+  auth,
+  requirePermission('requestAuditorium'),
+  validate(schemas.requests.withdraw),
+  async (req, res) => {
+    await requests.withdrawOwn(AuditoriumRequest, req.params.id, req.user);
     return res.json({ success: true });
   },
 );

@@ -21,6 +21,7 @@ const {
   endAfterStartIssue,
   userIdList,
 } = require('./common');
+const { daysFromToday } = require('../lib/campusTime');
 
 const MAX_WEEKTABLE_DAYS_AHEAD = 400;
 
@@ -95,10 +96,10 @@ const history = {
 const booking = {
   availability: { query: z.object({ periodId }) },
   bookRoom: {
-    body: z.object({ periodId, roomName: text(), staffName: optionalText(), courseCode: optionalText(30) }),
+    body: z.object({ periodId, roomName: text(), staffName: optionalText(), courseCode: optionalText(30), facultyId: userId.optional() }),
   },
   bookLab: {
-    body: z.object({ periodId, labName: text(), staffName: optionalText(), courseCode: optionalText(30) }),
+    body: z.object({ periodId, labName: text(), staffName: optionalText(), courseCode: optionalText(30), facultyId: userId.optional() }),
   },
   bookProjector: { body: z.object({ periodId, projectorName: text() }) },
   freePeriod: { params: z.object({ periodId }) },
@@ -117,7 +118,7 @@ const facilities = {
 // ── Hall & auditorium requests ───────────────────────────────────────────────
 
 const hallStatuses = ['pending', 'accepted', 'rejected', 'withdrawn'];
-const audiStatuses = ['pending', 'accepted', 'rejected'];
+const audiStatuses = ['pending', 'accepted', 'rejected', 'withdrawn'];
 
 const requests = {
   createHall: {
@@ -151,8 +152,9 @@ const requests = {
   },
   setAuditoriumStatus: {
     params: z.object({ id: objectId }),
-    body: z.object({ status: z.enum(['accepted', 'rejected'], { error: 'must be accepted or rejected' }) }),
+    body: z.object({ status: z.enum(['accepted', 'rejected', 'withdrawn'], { error: 'must be accepted, rejected or withdrawn' }) }),
   },
+  withdraw: { params: z.object({ id: objectId }) },
 };
 
 // ── Enrollment ───────────────────────────────────────────────────────────────
@@ -202,14 +204,14 @@ const admin = {
   },
   generateWeektables: {
     body: z.object({
-      tillDate: date.refine((value) => {
-        const days = (new Date(`${value}T12:00:00`) - Date.now()) / 86400000;
-        return days <= MAX_WEEKTABLE_DAYS_AHEAD;
-      }, `must be within ${MAX_WEEKTABLE_DAYS_AHEAD} days from today`),
+      tillDate: date.refine(
+        (value) => daysFromToday(value) <= MAX_WEEKTABLE_DAYS_AHEAD,
+        `must be within ${MAX_WEEKTABLE_DAYS_AHEAD} days from today`,
+      ),
     }),
   },
   freeSlotPeriod: {
-    body: z.object({ facilityName: text(), type: bookableFacilityType, date, periodNo: integer(1, 8), userId }),
+    body: z.object({ facilityName: text(), type: bookableFacilityType.optional(), date, periodNo: integer(1, 8), userId: userId.optional() }),
   },
   freeSlotHall: {
     body: z

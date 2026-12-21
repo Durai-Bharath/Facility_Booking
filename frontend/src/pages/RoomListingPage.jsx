@@ -4,6 +4,7 @@ import Banner from '../components/Banner';
 import Sidebar from '../components/Sidebar';
 import LoadingSpinner from '../components/LoadingSpinner';
 import api from '../utils/api';
+import { getErrorMessage } from '../utils/errors';
 
 export default function RoomListingPage({ user }) {
   const [rooms, setRooms] = useState([]);
@@ -54,6 +55,7 @@ export default function RoomListingPage({ user }) {
         periodId: period.periodId,
         staffName: selectedCourse.staffName,
         courseCode: selectedCourse.courseCode,
+        facultyId: selectedCourse.facultyId,
         ...(bookingType === 'room' ? { roomName: bookingTarget.name } : { labName: bookingTarget.name })
       };
       await api.post(endpoint, body);
@@ -63,7 +65,7 @@ export default function RoomListingPage({ user }) {
       setSelectedCourse(null);
       navigate('/booking');
     } catch (err) {
-      alert(err.response?.data?.error || 'Booking failed');
+      alert(getErrorMessage(err, 'Booking failed'));
     }
   };
 
@@ -104,12 +106,12 @@ export default function RoomListingPage({ user }) {
             </h3>
             <select
               className="border border-beige-100 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40 w-full"
-              value={selectedCourse?.courseCode || ''}
-              onChange={e => setSelectedCourse(courses.find(c => c.courseCode === e.target.value) || null)}
+              value={selectedCourse ? `${selectedCourse.facultyId}|${selectedCourse.courseCode}` : ''}
+              onChange={e => setSelectedCourse(courses.find(c => `${c.facultyId}|${c.courseCode}` === e.target.value) || null)}
             >
               <option value="">-- Select Course --</option>
               {courses.map(c => (
-                <option key={c.courseCode} value={c.courseCode}>
+                <option key={`${c.facultyId}|${c.courseCode}`} value={`${c.facultyId}|${c.courseCode}`}>
                   {c.courseCode} – {c.courseName} ({c.staffName})
                 </option>
               ))}

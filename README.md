@@ -6,7 +6,7 @@ A full-stack web application for booking and managing university facilities: cla
 
 ## Features
 
-- **Facility booking:** rooms, labs and projectors by period, plus seminar hall and auditorium requests with supporting PDFs
+- **Facility booking:** rooms, labs and projectors by period, plus seminar hall and auditorium requests with supporting PDFs. A slot can be booked only once (enforced by the database), only for future periods, and within 60 days (7 for Student Reps). All dates use India time (IST).
 - **Academic management:** faculty timetables, course enrollment, weekly timetables generated per user, holidays and special working Saturdays
 - **User management:** JWT login, admin registration (single and bulk CSV), user deletion
 - **Approval workflow:** hall and auditorium request approval, with an emailed PDF receipt for approved halls; booking history
@@ -30,18 +30,18 @@ backend/
     app.js             Express app (security middleware, routes, error handling), no I/O
     config/            environment loading and validation
     db/                connection and initial-admin seeding
-    lib/               AppError, logger, mailer, PDF receipt
+    lib/               AppError, logger, mailer, PDF receipt, campus (IST) time, named locks
     constants/         roles and the permission map
     middleware/        auth + authorization, validation, error handler, rate limiting, PDF upload
     models/            Mongoose schemas
-    routes/            API route handlers
+    routes/            API route handlers (HTTP only; rules live in services/)
+    services/          booking rules, schedule/week views, request workflow, account deletion
     validators/        request schemas (zod) for every endpoint
-    utils.js           date and weektable helpers
   scripts/             maintenance scripts (dry-run by default)
   tests/               unit/ and integration/ tests
 frontend/
   src/                 pages/, components/, utils/api.js, test/
-docs/                  audit report, implementation log, test report
+docs/                  audit report, decisions, implementation log, test report, migration guide
 manuals/               per-role user manuals (PDF)
 ```
 
@@ -125,7 +125,15 @@ npm run build
 
 Backend tests run with `NODE_ENV=test`. In that mode `backend/.env` is **not** read, and each test file starts its own in-memory MongoDB, so tests can never reach a real database. The first run downloads a MongoDB binary (about 100 MB). Results are recorded in [docs/TEST_REPORT.md](docs/TEST_REPORT.md).
 
+## How booking data is stored
+
+- `reservations` is the single record of who uses which room, lab or projector in which period on which date. Bookings have a unique index per facility, date and period; timetabled classes are stored as `source: 'timetable'` rows (an admin can cancel one date of a class).
+- `weektables` hold each user's Mon–Fri view. They are rebuilt automatically from the timetable, enrollment and reservations, so they are never edited by hand.
+- On startup the server generates views and class reservations for the whole 60-day booking window in the background.
+
 ## Deployment
+
+**Upgrading an existing database to this version:** take a backup, then run the Phase 3 migration once. See [docs/MIGRATION.md](docs/MIGRATION.md).
 
 - **Backend (e.g. Render):** set `NODE_ENV=production`, `MONGODB_URI` (or the legacy `MONGODB_PROD_URI`), `JWT_SECRET` (32+ characters) and `CORS_ORIGINS` (your frontend URL). Optional: mail and initial-admin variables. Start command: `npm start` (or `node server.js`). Health check path: `/health`.
 - **Frontend (e.g. Vercel):** build command `npm run build`, output `dist`, and set `VITE_BACKEND_URL` to the backend URL ending in `/api`.
@@ -144,6 +152,8 @@ The server enforces these permissions (and the UI follows them). The full role-b
 
 ## Maintenance scripts
 
+`backend/scripts/migrate-phase3.js` upgrades data from before Phase 3 (see [docs/MIGRATION.md](docs/MIGRATION.md)). Dry run by default.
+
 `backend/scripts/drop-enrollments.js` drops the `enrollments` collection. It is a dry run unless `--confirm` is passed, and refuses production unless `--allow-production` is also passed. Take a backup (`mongodump`) first.
 
 ## Troubleshooting
@@ -155,6 +165,8 @@ The server enforces these permissions (and the UI follows them). The full role-b
 | Frontend gets network/CORS errors | The backend is running; `VITE_BACKEND_URL` ends in `/api` (or is empty for the dev proxy); the frontend origin is in `CORS_ORIGINS` |
 | `429 Too many failed login attempts` | Wait for the window (default 15 minutes) or restart the backend in development |
 | Logged out unexpectedly | Tokens expire after `JWT_EXPIRES_IN` (default 24h) |
+| A booked room doesn't show in someone's timetable | Views rebuild automatically; an admin saving the timetable or enrollment again forces a rebuild. Check `reservations` for the slot. |
+| "This period has already started" | Bookings are for future periods only, in IST |
 
 ## Contributing
 

@@ -4,6 +4,7 @@ import 'react-datepicker/dist/react-datepicker.css';
 import Sidebar from '../components/Sidebar';
 import Banner from '../components/Banner';
 import api from '../utils/api';
+import { todayStr as campusToday, hasStarted, inBookingWindow } from '../utils/campusTime';
 
 const PERIOD_TIMES = [
   { start: '08:30', end: '09:20' },
@@ -23,19 +24,11 @@ function formatDateLocal(d) {
 }
 
 function isFutureOrToday(dateStr, slotStart) {
-  return new Date(`${dateStr}T${slotStart}:00`) >= new Date();
-}
-
-function withinWeekFromToday(dateStr) {
-  const today = new Date(); today.setHours(0, 0, 0, 0);
-  const target = new Date(dateStr + 'T00:00:00');
-  const diff = (target - today) / 86400000;
-  return diff >= 0 && diff <= 6;
+  return !hasStarted(dateStr, slotStart);
 }
 
 export default function FacilityWiseBooking() {
   const user = JSON.parse(localStorage.getItem('user'));
-  const isStudentRep = user?.role === 'student_rep';
 
   const [dateList, setDateList] = useState([]);
   const [selectedDate, setSelectedDate] = useState(null);
@@ -48,9 +41,9 @@ export default function FacilityWiseBooking() {
   useEffect(() => {
     api.get('/admin/available-week-dates').then(res => {
       const all = res.data;
-      const filtered = isStudentRep ? all.filter(withinWeekFromToday) : all;
+      const filtered = all.filter(d => inBookingWindow(user?.role, d));
       setDateList(filtered);
-      const todayStr = formatDateLocal(new Date());
+      const todayStr = campusToday();
       const init = filtered.includes(todayStr) ? todayStr : filtered[0];
       if (init) setSelectedDate(new Date(init + 'T00:00:00'));
     }).catch(() => setDateList([]));

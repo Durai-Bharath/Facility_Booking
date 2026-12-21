@@ -12,6 +12,8 @@ import {
   createUser,
   cjsRequire,
   ensureWeektablesForAllUsers,
+  freezeTime,
+  unfreezeTime,
 } from '../helpers/testApp.js';
 
 const Weektable = cjsRequire('../../src/models/Weektable');
@@ -19,10 +21,14 @@ const Facility = cjsRequire('../../src/models/Facility');
 const HallRequest = cjsRequire('../../src/models/HallRequest');
 const AuditoriumRequest = cjsRequire('../../src/models/AuditoriumRequest');
 const User = cjsRequire('../../src/models/User');
-const { getCurrentWeekStart, PERIOD_TIMES } = cjsRequire('../../src/utils');
+const { PERIOD_TIMES } = cjsRequire('../../src/services/schedule');
+const campusTime = cjsRequire('../../src/lib/campusTime');
+const currentWeekStart = () => campusTime.toStoredDate(campusTime.currentMonday());
 
 const PDF = Buffer.from('%PDF-1.4\n%EOF\n');
-const PERIOD = '2-3'; // period 2 on Wednesday of the current week
+// Monday 21 Dec 2026, 08:00 IST. PERIOD is period 2 on Wednesday 23 Dec, still in the future.
+const NOW = '2026-12-21T08:00:00+05:30';
+const PERIOD = '2-3';
 
 let stopDatabase;
 let app;
@@ -30,8 +36,12 @@ let tokens;
 
 beforeAll(async () => {
   stopDatabase = await startTestDatabase();
+  freezeTime(NOW);
 });
-afterAll(async () => stopDatabase?.());
+afterAll(async () => {
+  unfreezeTime();
+  await stopDatabase?.();
+});
 beforeEach(async () => {
   await clearDatabase();
   app = buildTestApp();
@@ -49,7 +59,7 @@ beforeEach(async () => {
 const as = (role) => ({ Authorization: `Bearer ${tokens[role]}` });
 
 async function periodOf(userId, periodId = PERIOD) {
-  const wt = await Weektable.findOne({ userId, weekStart: getCurrentWeekStart() });
+  const wt = await Weektable.findOne({ userId, weekStart: currentWeekStart() });
   return wt.periods.find((p) => p.periodId === periodId);
 }
 
@@ -346,5 +356,5 @@ describe('input validation', () => {
 // Weektables are created by createRoleUsers; make sure the helper stays honest.
 it('test setup creates weektables for every user', async () => {
   await ensureWeektablesForAllUsers();
-  expect(await Weektable.countDocuments({ weekStart: getCurrentWeekStart() })).toBeGreaterThanOrEqual(5);
+  expect(await Weektable.countDocuments({ weekStart: currentWeekStart() })).toBeGreaterThanOrEqual(5);
 });

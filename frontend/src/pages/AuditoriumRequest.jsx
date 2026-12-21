@@ -2,6 +2,7 @@ import { useState } from 'react';
 import Banner from '../components/Banner';
 import Sidebar from '../components/Sidebar';
 import api from '../utils/api';
+import { todayStr as campusToday, addDays, windowDays } from '../utils/campusTime';
 import { getErrorMessage } from '../utils/errors';
 
 const AUDITORIUMS = [
@@ -9,13 +10,13 @@ const AUDITORIUMS = [
   { name: 'Tag Auditorium', location: 'Block B', capacity: 300, features: ['Projector', 'Sound System'] }
 ];
 
-const today = new Date();
-const tomorrow = new Date(today); tomorrow.setDate(today.getDate() + 1);
-const maxDate = new Date(tomorrow); maxDate.setDate(tomorrow.getDate() + 29);
-const fmt = d => d.toISOString().split('T')[0];
 
 export default function AuditoriumRequest({ user }) {
-  const userId = user?.userId || JSON.parse(localStorage.getItem('user'))?.userId || '';
+  const storedUser = user || JSON.parse(localStorage.getItem('user'));
+  const userId = storedUser?.userId || '';
+  // Requests may be made from today up to the role's window (Q4); the server checks the start time too.
+  const minDate = campusToday();
+  const maxDate = addDays(minDate, windowDays(storedUser?.role));
   const [selected, setSelected] = useState(null);
   const [form, setForm] = useState({ date: '', startTime: '', endTime: '', eventName: '', additionalInfo: '' });
   const [pdfFile, setPdfFile] = useState(null);
@@ -110,7 +111,7 @@ const handleSubmit = async e => {
               <div className="flex flex-col gap-1">
                 <label className="text-sm font-semibold text-gray-700">Date</label>
                 <input type="date" name="date" value={form.date} onChange={handleChange}
-                  min={fmt(tomorrow)} max={fmt(maxDate)} required
+                  min={minDate} max={maxDate} required
                   className="border border-beige-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40" />
               </div>
               <div className="flex flex-col gap-1">

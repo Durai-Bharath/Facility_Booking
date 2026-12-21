@@ -3,21 +3,31 @@ import { jsPDF } from 'jspdf';
 import Banner from '../components/Banner';
 import Sidebar from '../components/Sidebar';
 import api from '../utils/api';
+import { getErrorMessage } from '../utils/errors';
+import { canWithdraw } from '../utils/requests';
 
 const FILTERS = [
-  { key: 'all',            label: 'All' },
-  { key: 'hall-accepted',  label: 'Hall Accepted' },
-  { key: 'hall-rejected',  label: 'Hall Rejected' },
-  { key: 'hall-withdrawn', label: 'Hall Withdrawn' },
-  { key: 'audi-accepted',  label: 'Audi Accepted' },
-  { key: 'audi-rejected',  label: 'Audi Rejected' },
+  { key: 'all',       label: 'All' },
+  { key: 'pending',   label: 'Pending' },
+  { key: 'accepted',  label: 'Accepted' },
+  { key: 'rejected',  label: 'Rejected' },
+  { key: 'withdrawn', label: 'Withdrawn' },
 ];
+
+const TITLES = {
+  pending: 'Awaiting Approval',
+  accepted: 'Booking Confirmed',
+  rejected: 'Booking Rejected',
+  withdrawn: 'Booking Withdrawn',
+};
 
 function statusColor(status) {
   if (status === 'accepted') return { border: 'border-green-400 bg-green-50', title: 'text-green-700', badge: 'bg-green-100 text-green-700' };
   if (status === 'rejected') return { border: 'border-red-400 bg-red-50',   title: 'text-red-700',   badge: 'bg-red-100 text-red-700' };
+  if (status === 'pending')  return { border: 'border-amber-300 bg-amber-50', title: 'text-amber-700', badge: 'bg-amber-100 text-amber-700' };
   return                            { border: 'border-gray-300 bg-gray-50',  title: 'text-gray-700',  badge: 'bg-gray-100 text-gray-600' };
 }
+
 
 function downloadHallPDF(req) {
   const doc = new jsPDF();
@@ -82,10 +92,10 @@ function downloadAudiPDF(req) {
   doc.save(`AuditoriumBooking_${req.venue}_${req.date}.pdf`);
 }
 
-function BookingCard({ item }) {
+function BookingCard({ item, onWithdraw, busy }) {
   const c = statusColor(item.status);
   const isHall = item.type === 'hall';
-  const title = item.status === 'accepted' ? 'Booking Confirmed' : item.status === 'rejected' ? 'Booking Rejected' : 'Booking Withdrawn';
+  const title = TITLES[item.status] || item.status;
 
   return (
     <div className={`rounded-2xl border-2 p-5 flex flex-col gap-2 shadow-sm min-w-[260px] max-w-[320px] ${c.border}`}>
@@ -110,41 +120,60 @@ function BookingCard({ item }) {
           Download Receipt
         </button>
       )}
+      {canWithdraw(item) && (
+        <button
+          onClick={() => onWithdraw(item)}
+          disabled={busy}
+          className="mt-1 border border-red-300 text-red-700 hover:bg-red-50 disabled:opacity-50 text-sm font-semibold py-1.5 rounded-lg transition-colors"
+        >
+          {busy ? 'Withdrawing…' : 'Withdraw request'}
+        </button>
+      )}
     </div>
   );
 }
 
 export default function Messages() {
-  const userId   = JSON.parse(localStorage.getItem('user'))?.userId;
+  const storedUser = JSON.parse(localStorage.getItem('user'));
+  const userId   = storedUser?.userId;
+  const role     = storedUser?.role;
   const [filter, setFilter] = useState('all');
   const [items,  setItems]  = useState([]);
   const [loading, setLoading] = useState(true);
   const [error,   setError]  = useState('');
+  const [busyId,  setBusyId] = useState(null);
+  const [reload,  setReload] = useState(0);
 
   useEffect(() => {
     if (!userId) { setError('User not logged in'); setLoading(false); return; }
     setLoading(true);
-    Promise.all([
-      api.get('/hall-requests', { params: { userId, status: 'accepted'  } }),
-      api.get('/hall-requests', { params: { userId, status: 'rejected'  } }),
-      api.get('/hall-requests', { params: { userId, status: 'withdrawn' } }),
-      api.get('/audi-requests', { params: { userId, status: 'accepted'  } }),
-      api.get('/audi-requests', { params: { userId, status: 'rejected'  } }),
-    ]).then(([ha, hr, hw, aa, ar]) => {
-      const tag = (arr, type, status) =>
-        (Array.isArray(arr.data) ? arr.data : []).map(r => ({ ...r, type, filterKey: `${type}-${status}` }));
-      setItems([
-        ...tag(ha, 'hall', 'accepted'),
-        ...tag(hr, 'hall', 'rejected'),
-        ...tag(hw, 'hall', 'withdrawn'),
-        ...tag(aa, 'audi', 'accepted'),
-        ...tag(ar, 'audi', 'rejected'),
-      ].sort((a, b) => new Date(b.bookedAt) - new Date(a.bookedAt)));
+    // The server returns only the signed-in user's own requests, in every status.
+    const requests = [api.get('/hall-requests')];
+    if (role === 'secretary' || role === 'faculty') requests.push(api.get('/audi-requests'));
+    Promise.all(requests).then(([halls, audis]) => {
+      const tag = (res, type) => (Array.isArray(res?.data) ? res.data : []).map(r => ({ ...r, type }));
+      setItems([...tag(halls, 'hall'), ...tag(audis, 'audi')]
+        .sort((a, b) => new Date(b.bookedAt) - new Date(a.bookedAt)));
+      setError('');
     }).catch(() => setError('Could not load bookings'))
       .finally(() => setLoading(false));
-  }, [userId]);
+  }, [userId, role, reload]);
 
-  const visible = filter === 'all' ? items : items.filter(i => i.filterKey === filter);
+  const handleWithdraw = async (item) => {
+    const what = item.type === 'hall' ? item.hallName : item.venue;
+    if (!window.confirm(`Withdraw your request for ${what} on ${item.date}?`)) return;
+    setBusyId(item._id);
+    try {
+      await api.post(`/${item.type === 'hall' ? 'hall' : 'audi'}-requests/${item._id}/withdraw`);
+      setReload(n => n + 1);
+    } catch (err) {
+      alert(getErrorMessage(err, 'Could not withdraw the request'));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const visible = filter === 'all' ? items : items.filter(i => i.status === filter);
 
   return (
     <div className="min-h-screen w-full bg-gradient-to-br from-beige-50 to-beige-100">
@@ -168,7 +197,7 @@ export default function Messages() {
               {f.label}
               {f.key !== 'all' && (
                 <span className="ml-1.5 text-xs opacity-70">
-                  ({items.filter(i => i.filterKey === f.key).length})
+                  ({items.filter(i => i.status === f.key).length})
                 </span>
               )}
             </button>
@@ -184,7 +213,9 @@ export default function Messages() {
 
         {!loading && !error && visible.length > 0 && (
           <div className="flex flex-wrap gap-5 justify-center w-full max-w-5xl">
-            {visible.map(item => <BookingCard key={item._id} item={item} />)}
+            {visible.map(item => (
+              <BookingCard key={item._id} item={item} onWithdraw={handleWithdraw} busy={busyId === item._id} />
+            ))}
           </div>
         )}
       </div>

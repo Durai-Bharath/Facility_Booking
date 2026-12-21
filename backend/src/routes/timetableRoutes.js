@@ -4,11 +4,11 @@ const User = require('../models/User');
 const Weektable = require('../models/Weektable');
 const Timetable = require('../models/Timetable');
 const Period = require('../models/Period');
-const Enrollment = require('../models/Enrollment');
 const { auth, adminOnly, scopedUserId } = require('../middleware/auth');
 const { validate } = require('../middleware/validate');
 const schemas = require('../validators/schemas');
-const { getCurrentWeekStart, regenerateWeektablesForUser } = require('../utils');
+const time = require('../lib/campusTime');
+const schedule = require('../services/schedule');
 
 // Current week's periods. Non-admins always get their own; admins may pass ?userId=.
 router.get('/weekperiod-details', auth, validate(schemas.timetable.weekPeriods), async (req, res) => {
@@ -16,35 +16,34 @@ router.get('/weekperiod-details', auth, validate(schemas.timetable.weekPeriods),
   const user = await User.findOne({ userId });
   if (!user) return res.status(404).json({ error: 'User not found' });
 
-  const weektable = await Weektable.findOne({ userId: user.userId, weekStart: getCurrentWeekStart() });
+  const weekStart = time.toStoredDate(time.currentMonday());
+  let weektable = await Weektable.findOne({ userId: user.userId, weekStart });
+  if (!weektable) {
+    await schedule.ensureWeeks(time.todayStr());
+    weektable = await Weektable.findOne({ userId: user.userId, weekStart });
+  }
   if (!weektable || !Array.isArray(weektable.periods)) return res.json([]);
   return res.json(weektable.periods);
 });
 
-// Replace a faculty timetable (exactly 40 periods: 5 days × 8 periods)
+// Replace a faculty timetable (exactly 40 periods: 5 days × 8 periods).
+// Classes are re-reserved from today on and everyone in the faculty's courses gets an updated view.
+// `conflicts` lists existing bookings that now clash with a class; they are not cancelled automatically.
 router.post('/timetable', auth, adminOnly, validate(schemas.timetable.replace), async (req, res) => {
   const { userId, periods } = req.body;
   if (!(await User.exists({ userId }))) return res.status(404).json({ error: 'User not found', code: 'NOT_FOUND' });
-  // NOTE: not atomic and leaves the old Period docs orphaned (audit H8) — Phase 3.
-  await Timetable.deleteOne({ userId });
+
+  const previous = await Timetable.findOne({ userId }).lean();
   const periodDocs = await Period.insertMany(periods);
-  const timetable = await Timetable.create({ userId, periods: periodDocs.map((p) => p._id) });
-  await regenerateWeektablesForUser(userId);
+  const timetable = await Timetable.findOneAndUpdate(
+    { userId },
+    { userId, periods: periodDocs.map((p) => p._id) },
+    { upsert: true, new: true },
+  );
+  if (previous) await Period.deleteMany({ _id: { $in: previous.periods } });
 
-  // Also regenerate for all students/reps enrolled under this faculty
-  const enrollment = await Enrollment.findOne({ facultyId: userId });
-  if (enrollment) {
-    const memberIds = new Set();
-    for (const course of enrollment.courses) {
-      course.studentReps.forEach((id) => memberIds.add(id));
-      course.students.forEach((id) => memberIds.add(id));
-    }
-    for (const memberId of memberIds) {
-      await regenerateWeektablesForUser(memberId);
-    }
-  }
-
-  return res.json({ success: true, timetable });
+  const conflicts = await schedule.applyTimetableChange(userId);
+  return res.json({ success: true, timetable, conflicts });
 });
 
 router.get('/timetable', auth, adminOnly, validate(schemas.timetable.get), async (req, res) => {

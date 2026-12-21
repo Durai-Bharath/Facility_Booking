@@ -1,6 +1,7 @@
 // Shared helpers for integration tests: an isolated in-memory MongoDB and an app instance.
 import { createRequire } from 'node:module';
 import { MongoMemoryServer } from 'mongodb-memory-server';
+import { vi } from 'vitest';
 
 // Application code is CommonJS; load it through Node's own require so every test shares one module instance.
 const require = createRequire(import.meta.url);
@@ -27,6 +28,8 @@ export function makeTestConfig(overrides = {}) {
 export async function startTestDatabase() {
   const mongod = await MongoMemoryServer.create();
   await mongoose.connect(mongod.getUri(), { dbName: 'facility_booking_test' });
+  // Unique indexes (e.g. one booking per slot) must exist before tests rely on them.
+  await Promise.all(Object.values(mongoose.models).map((model) => model.syncIndexes()));
   return async function stop() {
     await mongoose.disconnect();
     await mongod.stop();
@@ -54,7 +57,26 @@ export async function createUser({ userId, password = 'Passw0rd!', role, email }
 
 export { require as cjsRequire };
 
-const { ensureWeektablesForAllUsers } = require('../../src/utils');
+const schedule = require('../../src/services/schedule');
+const campusTime = require('../../src/lib/campusTime');
+
+/** Generate week views and class reservations for the current week. */
+export async function ensureWeektablesForAllUsers() {
+  return schedule.ensureWeeks(campusTime.todayStr());
+}
+
+/**
+ * Freeze the clock (Date only; timers keep running) at an instant, e.g. '2026-12-21T08:00:00+05:30'.
+ * Booking rules depend on "now", so tests pin it. Call unfreezeTime() in afterAll.
+ */
+export function freezeTime(iso) {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(iso));
+}
+
+export function unfreezeTime() {
+  vi.useRealTimers();
+}
 
 /** Create one user per role and log each in. Returns { tokens, users } keyed by role. */
 export async function createRoleUsers(app, request) {
@@ -72,4 +94,3 @@ export async function createRoleUsers(app, request) {
   return { users, tokens };
 }
 
-export { ensureWeektablesForAllUsers };

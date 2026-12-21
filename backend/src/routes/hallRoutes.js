@@ -9,6 +9,7 @@ const { validate } = require('../middleware/validate');
 const { serializeRequest } = require('../lib/serializeRequest');
 const { escapeRegex } = require('../lib/escapeRegex');
 const schemas = require('../validators/schemas');
+const requests = require('../services/requests');
 const { singlePdf } = require('../middleware/upload');
 const { sendMail } = require('../lib/mailer');
 const { buildHallReceiptPdf } = require('../lib/receiptPdf');
@@ -41,26 +42,7 @@ router.post(
 
     const holiday = await HolidayDay.findOne({ date });
     if (holiday) return res.status(400).json({ error: `${date} is a holiday${holiday.label ? `: ${holiday.label}` : ''}` });
-
-    if (req.user.role === 'student_rep') {
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      const target = new Date(`${date}T12:00:00`);
-      target.setHours(0, 0, 0, 0);
-      const diffDays = (target - today) / 86400000;
-      if (diffDays < 0 || diffDays > 6) {
-        return res.status(400).json({ error: 'Student rep can only book halls within 7 days from today' });
-      }
-    }
-
-    const overlap = await HallRequest.exists({
-      hallName,
-      date,
-      status: 'accepted',
-      startTime: { $lt: endTime },
-      endTime: { $gt: startTime },
-    });
-    if (overlap) return res.status(409).json({ error: 'Hall already booked for this time slot' });
+    await requests.assertCanRequest(HallRequest, 'hall', req.user, req.body);
 
     await HallRequest.create({
       userId: req.user.userId,
@@ -108,39 +90,33 @@ router.get(
   },
 );
 
-// Update the status of a hall request (admin).
-// Accepting auto-rejects overlapping pending requests and emails a PDF receipt to the requester.
-// NOTE: does not yet re-check overlap with already-accepted requests (audit C3) — Phase 3.
+// Admin decision on a hall request (accept / reject / withdraw).
+// Accepting re-checks overlaps under a lock, rejects overlapping pending requests and emails a receipt.
 router.post(
   '/hall-requests/:id/status',
   auth,
   adminOnly,
   validate(schemas.requests.setHallStatus),
   async (req, res) => {
-    const { status } = req.body;
-    const target = await HallRequest.findByIdAndUpdate(req.params.id, { status }, { new: true });
-    if (!target) return res.status(404).json({ error: 'Request not found' });
-
-    if (status === 'accepted') {
-      await HallRequest.updateMany(
-        {
-          _id: { $ne: target._id },
-          hallName: target.hallName,
-          date: target.date,
-          status: 'pending',
-          startTime: { $lt: target.endTime },
-          endTime: { $gt: target.startTime },
-        },
-        { status: 'rejected' },
-      );
-
-      // Email the receipt without blocking the response
+    const target = await requests.decide(HallRequest, 'hall', req.params.id, req.body.status);
+    if (target.status === 'accepted') {
       const mailConfig = req.app.locals.config.mail;
       User.findOne({ userId: target.userId })
         .then((user) => (user?.email ? sendReceiptEmail(mailConfig, user.email, target) : undefined))
         .catch((err) => logger.warn(`Receipt email for hall request ${target._id} failed: ${err.message}`));
     }
+    return res.json({ success: true });
+  },
+);
 
+// The requester withdraws their own request (pending, or accepted before the event starts).
+router.post(
+  '/hall-requests/:id/withdraw',
+  auth,
+  requirePermission('requestHall'),
+  validate(schemas.requests.withdraw),
+  async (req, res) => {
+    await requests.withdrawOwn(HallRequest, req.params.id, req.user);
     return res.json({ success: true });
   },
 );

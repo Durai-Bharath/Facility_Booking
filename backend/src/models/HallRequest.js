@@ -1,16 +1,21 @@
 const mongoose = require('mongoose');
 
-const hallReqSchema= new mongoose.Schema({
+const REQUEST_STATUSES = ['pending', 'accepted', 'rejected', 'withdrawn'];
+
+const hallReqSchema = new mongoose.Schema({
   userId: { type: String, required: true },
   hallName: { type: String, required: true },
   startTime: { type: String, required: true },
   endTime: { type: String, required: true },
-  eventName:{ type: String, required: true },
+  eventName: { type: String, required: true },
   date: { type: String, required: true },
   pdf: { data: Buffer, contentType: String },
   bookedAt: { type: Date, default: Date.now },
-  status: { type: String, default: 'pending' },
+  status: { type: String, enum: REQUEST_STATUSES, default: 'pending' },
 });
-const HallRequest = mongoose.model('HallRequest', hallReqSchema);
+hallReqSchema.index({ hallName: 1, date: 1, status: 1 });
+hallReqSchema.index({ userId: 1, bookedAt: -1 });
 
+const HallRequest = mongoose.model('HallRequest', hallReqSchema);
+HallRequest.STATUSES = REQUEST_STATUSES;
 module.exports = HallRequest;

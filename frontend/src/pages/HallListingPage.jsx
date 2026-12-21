@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import Banner from '../components/Banner';
 import Sidebar from '../components/Sidebar';
 import api from '../utils/api';
+import { todayStr as campusToday, addDays, dayOfWeek, hasStarted, windowDays, inBookingWindow } from '../utils/campusTime';
 
 function generateTimeSlots(start = '08:00', end = '17:00', interval = 15) {
   const slots = [];
@@ -17,25 +18,20 @@ function generateTimeSlots(start = '08:00', end = '17:00', interval = 15) {
   return slots;
 }
 
-function getWorkingDays(fromDate, toDate) {
+/** Mon–Fri campus dates from today through the role's booking window (Q4). */
+function getWorkingDays(role) {
   const days = [];
-  const d = new Date(fromDate);
-  d.setHours(0, 0, 0, 0);
-  const end = new Date(toDate);
-  end.setHours(0, 0, 0, 0);
-  while (d <= end) {
-    const day = d.getDay();
-    if (day !== 0 && day !== 6) {
-      const y = d.getFullYear(), mo = String(d.getMonth()+1).padStart(2,'0'), dd = String(d.getDate()).padStart(2,'0');
-      days.push(`${y}-${mo}-${dd}`);
-    }
-    d.setDate(d.getDate() + 1);
+  const today = campusToday();
+  for (let i = 0; i <= windowDays(role); i += 1) {
+    const d = addDays(today, i);
+    const day = dayOfWeek(d);
+    if (day !== 0 && day !== 6) days.push(d);
   }
   return days;
 }
 
 function isFutureOrToday(dateStr, slotStartTime) {
-  return new Date(`${dateStr}T${slotStartTime}:00`) >= new Date();
+  return !hasStarted(dateStr, slotStartTime);
 }
 
 const slots = generateTimeSlots();
@@ -43,12 +39,8 @@ const slots = generateTimeSlots();
 export default function HallListingPage({ user }) {
   const currentUser = user || JSON.parse(localStorage.getItem('user'));
   const userId = currentUser?.userId || '';
-  const isStudentRep = currentUser?.role === 'student_rep';
 
-  const today = new Date();
-  const maxDate = new Date(today);
-  maxDate.setDate(today.getDate() + (isStudentRep ? 6 : 60));
-  const regularDays = getWorkingDays(today, maxDate);
+  const regularDays = getWorkingDays(currentUser?.role);
 
   const [dates, setDates] = useState(regularDays);
   const [halls, setHalls] = useState([]);
@@ -57,17 +49,10 @@ export default function HallListingPage({ user }) {
   // Merge special Saturdays into date list
   useEffect(() => {
     api.get('/admin/special-days').then(res => {
-      const todayStr = `${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,'0')}-${String(today.getDate()).padStart(2,'0')}`;
+      const todayStr = campusToday();
       const future = res.data
         .map(s => s.date)
-        .filter(d => {
-          if (d < todayStr) return false;
-          if (isStudentRep) {
-            const diff = (new Date(d + 'T12:00:00') - today) / 86400000;
-            return diff <= 6;
-          }
-          return true;
-        });
+        .filter(d => d >= todayStr && inBookingWindow(currentUser?.role, d));
       const merged = [...new Set([...regularDays, ...future])].sort();
       setDates(merged);
       if (!merged.includes(selectedDate)) setSelectedDate(merged[0] || '');

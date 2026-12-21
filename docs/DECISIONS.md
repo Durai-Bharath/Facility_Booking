@@ -55,6 +55,14 @@ In every request the acting user is taken from the login token. A `userId` sent 
 - **Q3 ownership (implemented in Phase 2):** weektables don't record who made a booking, so ownership is read from booking history. A user may free a room, lab or projector only when the latest history entry for that facility, period and week is a booking *they* made. Timetabled classes have no such entry, so they can't be freed from the booking pages. Bookings that spread to a course group stay owned by the person who made them. Phase 3's reservation model will store the booker directly.
 - **Q4 window (Phase 3):** 60 days applies to every booking and request by Faculty and Secretary; the hall page's existing 60-day limit now matches the server.
 
+## Raised during Phase 3 (implemented as described; say if you want them changed)
+
+- **Timetable saved over existing bookings:** the bookings are kept and the save response lists them as `conflicts`; nothing is cancelled automatically.
+- **Holiday added on a date with bookings:** bookings are kept (new bookings on that date are refused). Unchanged behaviour.
+- **Special Saturday removed:** its classes are removed; bookings already made for it are kept and counted in the response.
+- **Freeing a booking after its period started:** still allowed for your own bookings (only *making* bookings is future-only, Q4b).
+- **Today's-periods page on a special Saturday** shows "weekend". Date-based pages handle special Saturdays; the today page will be fixed in the Phase 4 redesign.
+
 ## Still open
 
 Q11 (home page), Q13 (auditoriums as managed facilities), Q14 (password change). Needed before Phase 5.

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import Sidebar from "../components/Sidebar";
 import Banner from "../components/Banner";
 import api from '../utils/api';
+import { todayStr as campusToday, addDays, dayOfWeek, inBookingWindow } from '../utils/campusTime';
 
 const storedUser = localStorage.getItem("user");
 const user = storedUser ? JSON.parse(storedUser) : null;
@@ -26,15 +27,12 @@ const PeriodwiseBooking = () => {
   const [loadingRooms, setLoadingRooms] = useState(false);
 
   useEffect(() => {
-    const today = new Date();
+    // Campus (IST) weekdays from today, limited to the role's booking window (Q4)
     const dates = [];
     for (let i = 0; i < 15; i++) {
-      const date = new Date(today);
-      date.setDate(today.getDate() + i);
-      const day = date.getDay();
-      if (day !== 0 && day !== 6) {
-        dates.push(date.toISOString().split("T")[0]);
-      }
+      const date = addDays(campusToday(), i);
+      const day = dayOfWeek(date);
+      if (day !== 0 && day !== 6 && inBookingWindow(user?.role, date)) dates.push(date);
     }
     setAvailableDates(dates);
   }, []);

@@ -3,7 +3,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 const { auth, adminOnly } = require('../middleware/auth');
-const { ensureWeektablesForAllUsers } = require('../utils');
+const schedule = require('../services/schedule');
 const { validate } = require('../middleware/validate');
 const schemas = require('../validators/schemas');
 
@@ -31,7 +31,7 @@ function createAuthRouter({ loginLimiter }) {
 
     const hashed = await bcrypt.hash(password, 10);
     await User.create({ userId, password: hashed, role, email });
-    await ensureWeektablesForAllUsers();
+    await schedule.refreshUsers([userId]);
     return res.status(201).json({ message: 'User registered successfully' });
   });
 
@@ -64,7 +64,7 @@ function createAuthRouter({ loginLimiter }) {
         results.failed.push({ userId, reason: 'Could not create user' });
       }
     }
-    if (results.created.length > 0) await ensureWeektablesForAllUsers();
+    await schedule.refreshUsers(results.created);
     return res.json(results);
   });
 

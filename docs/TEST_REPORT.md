@@ -95,3 +95,45 @@ Still reproducible (scheduled for Phase 3): two users booking the same room and 
 ### Not covered yet
 
 - No browser-driven E2E run (Phase 6). I didn't click through the Faculty today's-periods page in a browser; it's covered by route tests and the backend tests.
+
+## Run 3: Phase 3 gate (2026-12-21)
+
+### Backend: `cd backend && npm test`
+
+**9 files, 425 tests, all passed**, in three separate runs with the server time zone set to `UTC`, `Asia/Kolkata` and `America/Los_Angeles`. `npm run lint`: 0 problems.
+
+| File | Tests | Covers |
+|---|---|---|
+| `tests/unit/campusTime.test.js` | 6 | IST "today" and time of day from a UTC instant; weekdays, Mondays, month/year boundaries; stored-date round trip; started/not started |
+| `tests/unit/config.test.js`, `errorHandler.test.js` | 18 | unchanged |
+| `tests/integration/app.test.js` | 20 | unchanged |
+| `tests/integration/authorization.test.js` | 318 | now 53 endpoints, including the two withdraw endpoints |
+| `tests/integration/security.test.js` | 30 | unchanged expectations; the clock is now pinned (Monday 08:00 IST) because booking depends on the time |
+| `tests/integration/booking.test.js` | 19 | concurrent date-based and today-page bookings (exactly one wins); timetabled class occupies its room; one room per user per period; 60/7-day windows; started periods; IST "today" at 00:30 IST; holidays and non-working days; per-faculty course groups (spread, own classroom, extra class, foreign course); special Saturday following Wednesday; Saturday with no timetable, then removed; admin cancels one class date; admin releases a booking (history recorded); timetable change rebuilds views and reports conflicts; enrollment removal; user deletion keeps history, frees future bookings, withdraws future requests |
+| `tests/integration/requests.test.js` | 11 | request windows (60/7 days, started time); two overlapping requests accepted concurrently → one 200, one 409; auto-reject overlapping pending; decide only pending; 404 unknown; new request overlapping accepted → 409; auditorium overlap per venue; withdraw pending; withdraw accepted (slot freed); refuse after start; not someone else's, not twice; auditorium withdraw |
+| `tests/integration/migration.test.js` | 3 | legacy data (local-midnight dates from IST and UTC servers, duplicate view, propagated booking, old double booking, Saturday booked then freed, orphan period, overlapping and badly-cased request statuses): dry run writes nothing and reports; apply produces the right reservations, views, history and cleanup; second run changes nothing |
+
+### Frontend: `cd frontend && npm test`
+
+**6 files, 24 tests, all passed.** `npm run lint`: 0 errors, 6 warnings (unchanged, Phase 4). `npm run build`: succeeds.
+
+New: `src/utils/campusTime.test.js` (2), `src/utils/requests.test.js` (3).
+
+### Live run (real server, throwaway Docker MongoDB, then stopped)
+
+| Check | Result |
+|---|---|
+| Startup | Server listens immediately; "Week views ready (9 created)": 9 weeks cover the 60-day window |
+| Migration CLI dry run | Reports, writes nothing |
+| Migration CLI with `NODE_ENV=production --confirm` | Refused without `--allow-production` |
+| 5 users book R101, Wed period 4, as 5 parallel HTTP requests | 1 × 200, 4 × 409; usage shows one booking |
+| Booking a started period / 61 days ahead | 400 "This period has already started" / "…at most 60 days ahead" |
+| Two overlapping hall requests accepted as 2 parallel requests | 1 × 200, 1 × 409; the other is now `rejected` |
+| Requester withdraws an accepted request | 200 |
+| Booker's `weekperiod-details` | `{ roomNo: "R101", free: false, ownBookings: ["R101"] }` |
+| Server log | no errors, no passwords |
+
+### Not covered yet
+
+- No browser-driven E2E run (Phase 6). The Messages withdraw button and the "Free my booking" button were not clicked in a browser.
+- The migration hasn't been run against your Atlas databases. That's your step, after a backup (docs/MIGRATION.md).

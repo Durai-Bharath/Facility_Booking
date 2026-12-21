@@ -5,18 +5,7 @@ import Sidebar from '../components/Sidebar';
 import Banner from '../components/Banner';
 import api from '../utils/api';
 import { getErrorMessage } from '../utils/errors';
-
-function getTodayDayNumber() {
-  const d = new Date().getDay();
-  return d === 0 ? 1 : d > 5 ? 5 : d;
-}
-
-function isFutureOrToday(slotStartTime) {
-  if (!slotStartTime) return false;
-  const now = new Date();
-  const todayStr = now.toISOString().split('T')[0];
-  return new Date(`${todayStr}T${slotStartTime}:00`) >= now;
-}
+import { todayStr as campusToday, dayOfWeek, hasStarted } from '../utils/campusTime';
 
 export default function BookingPage({ user }) {
   const storedUser = user || JSON.parse(localStorage.getItem('user'));
@@ -26,10 +15,12 @@ export default function BookingPage({ user }) {
   const [holiday, setHoliday] = useState(null);
   const navigate = useNavigate();
 
-  const today = new Date();
-  const todayStr = today.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
-  const todayDay = getTodayDayNumber();
-  const isWeekend = today.getDay() === 0 || today.getDay() === 6;
+  // Everything here is on the campus (IST) calendar, like the server.
+  const campusDate = campusToday();
+  const weekday = dayOfWeek(campusDate);
+  const todayStr = new Date(`${campusDate}T12:00:00Z`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  const isWeekend = weekday === 0 || weekday === 6;
+  const todayDay = isWeekend ? 5 : weekday;
 
   const fetchPeriods = async () => {
     if (!storedUser) return;
@@ -62,9 +53,8 @@ export default function BookingPage({ user }) {
 
   useEffect(() => {
     // Check if today is a holiday
-    const todayStr = today.toISOString().split('T')[0];
     api.get('/admin/holidays').then(res => {
-      const h = res.data.find(h => h.date === todayStr);
+      const h = res.data.find(h => h.date === campusDate);
       setHoliday(h || null);
     }).catch(() => {});
   }, []);
@@ -119,7 +109,8 @@ export default function BookingPage({ user }) {
             {periods.map(period => {
               const occupied = !period.free;
               const hasProjector = !!period.projector;
-              const canAct = isFutureOrToday(period.startTime);
+              const canAct = Boolean(period.startTime) && !hasStarted(campusDate, period.startTime);
+              const ownBookings = period.ownBookings || [];
 
               return (
                 <div
@@ -143,7 +134,11 @@ export default function BookingPage({ user }) {
                       {period.courseCode && <div><b>Course:</b> {period.courseCode}</div>}
                       {facilityLabel(period) && <div>{facilityLabel(period)}</div>}
                       {period.projector && <div><b>Projector:</b> {period.projector}</div>}
+                      {ownBookings.length > 0 && <div className="text-primary font-semibold">Booked by you: {ownBookings.join(', ')}</div>}
                     </div>
+                  )}
+                  {!canAct && !isReadOnly && period.startTime && (
+                    <div className="text-xs text-gray-500">Started — can no longer be changed</div>
                   )}
                   {canAct && !isReadOnly && (
                     <div className="flex flex-wrap gap-2 mt-1">
@@ -156,12 +151,14 @@ export default function BookingPage({ user }) {
                         </button>
                       ) : (
                         <>
-                          <button
-                            onClick={() => handleFree(period)}
-                            className="bg-primary-light text-white text-xs font-semibold px-3 py-1.5 rounded-lg hover:bg-primary transition-colors"
-                          >
-                            Free
-                          </button>
+                          {ownBookings.length > 0 && (
+                            <button
+                              onClick={() => handleFree(period)}
+                              className="bg-primary-light text-white text-xs font-semibold px-3 py-1.5 rounded-lg hover:bg-primary transition-colors"
+                            >
+                              Free my booking
+                            </button>
+                          )}
                           {!hasProjector && (
                             <button
                               onClick={() => handleBookProjector(period)}

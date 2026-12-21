@@ -1,63 +1,37 @@
+/** Availability for the today's-periods page: which rooms, labs and projectors are taken in a period this week. */
 const express = require('express');
 const router = express.Router();
 const Facility = require('../models/Facility');
-const Weektable = require('../models/Weektable');
-const { getCurrentWeekStart } = require('../utils');
 const { auth, requirePermission } = require('../middleware/auth');
 const { validate } = require('../middleware/validate');
 const schemas = require('../validators/schemas');
+const time = require('../lib/campusTime');
+const booking = require('../services/booking');
 
 const guard = [auth, requirePermission('viewAvailability'), validate(schemas.booking.availability)];
 
-router.get('/rooms', guard, async (req, res) => {
-  const { periodId } = req.query;
-  const weekStart = getCurrentWeekStart();
-  const weektables = await Weektable.find({ weekStart });
-  const usedRooms = new Set();
-  for (const wt of weektables) {
-    for (const p of wt.periods) {
-      if (p.periodId === periodId && p.roomNo) usedRooms.add(p.roomNo.trim().toLowerCase());
-    }
-  }
-  const allRooms = await Facility.find({ type: 'room', bookable: true });
-  res.json(allRooms.map(r => ({
-    name: r.name,
-    type: r.type,
-    free: !usedRooms.has(r.name.trim().toLowerCase())
-  })));
-});
+async function takenNames(periodId) {
+  const [periodNo, day] = periodId.split('-').map(Number);
+  const date = time.dateInWeek(time.currentMonday(), day);
+  return new Set((await booking.activeReservations({ date, periodNo })).map((r) => r.facilityName));
+}
 
-router.get('/labs', guard, async (req, res) => {
-  const { periodId } = req.query;
-  const weekStart = getCurrentWeekStart();
-  const weektables = await Weektable.find({ weekStart });
-  const usedLabs = new Set();
-  for (const wt of weektables) {
-    for (const p of wt.periods) {
-      if (p.periodId === periodId && p.lab) usedLabs.add(p.lab.trim().toLowerCase());
-    }
-  }
-  const allLabs = await Facility.find({ type: 'lab', bookable: true });
-  res.json(allLabs.map(l => ({
-    name: l.name,
-    type: l.type,
-    free: !usedLabs.has(l.name.trim().toLowerCase())
-  })));
-});
+function listWithStatus(type) {
+  return async (req, res) => {
+    const taken = await takenNames(req.query.periodId);
+    const facilities = await Facility.find({ type, bookable: true }).lean();
+    res.json(facilities.map((f) => ({ name: f.name, type: f.type, free: !taken.has(f.name) })));
+  };
+}
 
+router.get('/rooms', guard, listWithStatus('room'));
+router.get('/labs', guard, listWithStatus('lab'));
+
+// Projectors in use in the period (the page combines this with /facilities/projectors).
 router.get('/projectors', guard, async (req, res) => {
-  const { periodId } = req.query;
-  const weekStart = getCurrentWeekStart();
-  const weektables = await Weektable.find({ weekStart });
-  const usedProjectors = new Set();
-  for (const wt of weektables) {
-    for (const p of wt.periods) {
-      if (p.periodId === periodId && p.projector?.trim()) {
-        usedProjectors.add(p.projector.trim().toLowerCase());
-      }
-    }
-  }
-  res.json(Array.from(usedProjectors).map(name => ({ name, type: 'projector' })));
+  const taken = await takenNames(req.query.periodId);
+  const projectors = await Facility.find({ type: 'projector' }).lean();
+  res.json(projectors.filter((p) => taken.has(p.name)).map((p) => ({ name: p.name, type: 'projector' })));
 });
 
 module.exports = router;

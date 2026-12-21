@@ -18,12 +18,18 @@ router.get(
     if (!isAdmin(req)) filter.userId = req.user.id;
     if (facilityName) filter['facility.name'] = { $regex: escapeRegex(facilityName), $options: 'i' };
     if (date) {
-      const start = new Date(`${date}T00:00:00`);
-      const end = new Date(`${date}T23:59:59.999`);
-      filter.date = { $gte: start, $lte: end };
+      // Entries made on that campus (IST) day
+      const start = new Date(`${date}T00:00:00+05:30`);
+      filter.date = { $gte: start, $lt: new Date(start.getTime() + 86400000) };
     }
-    const history = await BookingHistory.find(filter).populate('userId', 'userId').sort({ date: -1 });
-    return res.json(history);
+    const history = await BookingHistory.find(filter).populate('userId', 'userId').sort({ date: -1 }).lean();
+    // History outlives deleted users (Q10); show who it was.
+    return res.json(
+      history.map((h) => ({
+        ...h,
+        userId: h.userId || { userId: h.userIdText ? `${h.userIdText} (deleted)` : '(deleted user)' },
+      })),
+    );
   },
 );
 

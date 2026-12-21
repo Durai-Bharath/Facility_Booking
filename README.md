@@ -1,447 +1,166 @@
-# Anna University Facility Booking System
+# Facility Booking Management System
 
+A full-stack web application for booking and managing university facilities: classrooms, laboratories, projectors, seminar halls and auditoriums. It also covers faculty timetables, course enrollment and a request/approval workflow for halls and auditoriums.
 
-
-A full-stack web application designed to streamline the booking and management of university facilities such as classrooms, labs, projectors, seminar halls, and auditoriums.
-
-
-
----
-
-
+> **Status:** under re-engineering. See [docs/AUDIT_REPORT.md](docs/AUDIT_REPORT.md) for the audit and roadmap, and [docs/IMPLEMENTATION_LOG.md](docs/IMPLEMENTATION_LOG.md) for what has changed so far. Known open issues (including security issues scheduled for Phase 2) are listed in the audit report.
 
 ## Features
 
-
-
-### Facility Management
-
-
-
-* Classroom Booking
-
-* Laboratory Booking
-
-* Projector Booking
-
-* Seminar Hall Booking
-
-* Auditorium Booking
-
-
-
-### Academic Management
-
-
-
-* Faculty Timetable Management
-
-* Course Enrollment Management
-
-* Automatic Weekly Timetable Generation
-
-
-
-### User Management
-
-
-
-* JWT-based Authentication
-
-* Role-Based Access Control
-
-* Bulk User Registration
-
-* User Account Management
-
-
-
-### Approval Workflow
-
-
-
-* Hall Request Approval
-
-* Auditorium Request Approval
-
-* Booking History Tracking
-
-
-
----
-
-
-
-## Technology Stack
-
-
-
-### Frontend
-
-
-
-* React 19
-
-* Vite
-
-* Tailwind CSS
-
-
-
-### Backend
-
-
-
-* Node.js
-
-* Express.js
-
-* MongoDB
-
-* Mongoose
-
-
-
-### Authentication
-
-
-
-* JSON Web Tokens (JWT)
-
-
-
-### Deployment
-
-
-
-* Frontend: Vercel
-
-* Backend: Render
-
-* Database: MongoDB Atlas
-
-
-
----
-
-
+- **Facility booking:** rooms, labs and projectors by period, plus seminar hall and auditorium requests with supporting PDFs
+- **Academic management:** faculty timetables, course enrollment, weekly timetables generated per user, holidays and special working Saturdays
+- **User management:** JWT login, admin registration (single and bulk CSV), user deletion
+- **Approval workflow:** hall and auditorium request approval, with an emailed PDF receipt for approved halls; booking history
+
+## Tech stack
+
+| Layer | Technology |
+|---|---|
+| Frontend | React 19, Vite 6, Tailwind CSS 3, React Router 7, Axios |
+| Backend | Node.js (≥ 20), Express 5, Mongoose 8, JWT, helmet, express-rate-limit, zod (config validation), Multer, PDFKit, Nodemailer |
+| Database | MongoDB (Atlas in production) |
+| Tests | Vitest, Supertest, mongodb-memory-server, React Testing Library |
+
+## Repository layout
+
+```
+backend/
+  server.js            compatibility entry point (requires src/server.js)
+  src/
+    server.js          startup: config → database → seed admin → listen; graceful shutdown
+    app.js             Express app (security middleware, routes, error handling), no I/O
+    config/            environment loading and validation
+    db/                connection and initial-admin seeding
+    lib/               AppError, logger, mailer, PDF receipt
+    middleware/        auth, error handler, rate limiting, PDF upload
+    models/            Mongoose schemas
+    routes/            API route handlers
+    utils.js           date and weektable helpers
+  scripts/             maintenance scripts (dry-run by default)
+  tests/               unit/ and integration/ tests
+frontend/
+  src/                 pages/, components/, utils/api.js, test/
+docs/                  audit report, implementation log, test report
+manuals/               per-role user manuals (PDF)
+```
 
 ## Prerequisites
 
+- Node.js 20 or later, and npm
+- A MongoDB database for development: a local `mongod`, Docker (`docker run -d -p 27017:27017 mongo:7`), or a separate Atlas database. **Never use the production database for development.**
 
-
-Before running the project, ensure the following are installed:
-
-
-
-* Node.js (v18 or later recommended)
-
-* npm
-
-* Git
-
-* MongoDB Atlas Account (or local MongoDB instance)
-
-
-
----
-
-
-
-# Environment Configuration
-
-
-
-## Frontend Environment Variables
-
-
-
-Create a `.env` file inside the `frontend` folder:
-
-
-
-```env
-
-VITE_BACKEND_URL=http://localhost:5000
-
-```
-
-
-
----
-
-
-
-## Backend Environment Variables
-
-
-
-Create a `.env` file inside the `backend` folder:
-
-
-
-```env
-
-MONGODB_PROD_URI=*********
-
-JWT_SECRET=*********
-
-MAIL_USER=*********
-
-MAIL_PASS=*********
-
-ADMIN_USERID=*********
-
-ADMIN_PASSWORD=*********
-
-ADMIN_EMAIL=*********
-
-```
-
-
-
-### Important
-
-
-
-Do not commit `.env` files to GitHub.
-
-
-
----
-
-
-
-# Installation
-
-
-
-Clone the repository:
-
-
+## Setup
 
 ```bash
-
-git clone https://github.com/Durai-Bharath/Facility_Booking.git
-
-cd Facility_Booking
-
-```
-
-
-
----
-
-
-
-## Backend Setup
-
-
-
-```bash
-
 cd backend
-
+cp .env.example .env      # then edit .env
 npm install
-
 ```
 
-
-
----
-
-
-
-## Frontend Setup
-
-
-
 ```bash
-
 cd frontend
-
+cp .env.example .env      # optional for local development
 npm install
-
 ```
 
+### Backend environment (`backend/.env`)
 
+All variables are described in [`backend/.env.example`](backend/.env.example). The server validates them at startup and exits with a list of problems if anything is wrong.
 
----
+| Variable | Required | Notes |
+|---|---|---|
+| `NODE_ENV` | no | `development` (default), `test` or `production` |
+| `MONGODB_URI` | yes | Database for *this* environment. Legacy `MONGODB_DEV_URI` / `MONGODB_PROD_URI` still work, but only in development / production respectively. Outside production the server refuses to start if the URI equals `MONGODB_PROD_URI`. |
+| `JWT_SECRET` | yes | At least 32 characters |
+| `CORS_ORIGINS` | production | Comma-separated frontend origins. Defaults to `http://localhost:5173` in development. |
+| `PORT` | no | Default `8080` |
+| `TRUST_PROXY` | no | Number of proxies in front of the app. Defaults to `1` in production. |
+| `MAIL_USER`, `MAIL_PASS` | no | Gmail address and App Password. Email is disabled when either is empty. |
+| `ADMIN_USERID`, `ADMIN_PASSWORD`, `ADMIN_EMAIL` | no | Creates the first admin when no admin exists. All three or none. There is no default password. |
+| `LOGIN_RATE_LIMIT_MAX`, `LOGIN_RATE_LIMIT_WINDOW_MINUTES` | no | Failed logins allowed per IP + userId (default 10 per 15 minutes) |
+| `LOG_LEVEL` | no | `silent`, `error`, `warn`, `info` (default), `debug` |
 
+### Frontend environment (`frontend/.env`)
 
+| Variable | Notes |
+|---|---|
+| `VITE_BACKEND_URL` | API base URL **including `/api`**, e.g. `https://your-backend.onrender.com/api`. Leave empty in development to use the Vite proxy. |
+| `VITE_DEV_PROXY_TARGET` | Where the dev server forwards `/api` (default `http://localhost:8080`) |
 
-# Running the Application
+## Running locally
 
-
-
-Open two terminals.
-
-
-
-## Terminal 1 – Backend
-
-
+Terminal 1:
 
 ```bash
-
 cd backend
-
 npm run dev
-
 ```
 
+You should see `Starting in development mode`, `MongoDB connected (<host>)` and `Server running on port 8080`. Check that the host shown is your development database.
 
-
-Expected output:
-
-
-
-```text
-
-MongoDB connected
-
-Server running on port 5000
-
-```
-
-
-
----
-
-
-
-## Terminal 2 – Frontend
-
-
+Terminal 2:
 
 ```bash
-
 cd frontend
-
 npm run dev
-
 ```
 
+Open http://localhost:5173. The health check is at http://localhost:8080/health.
 
+## Testing and linting
 
-Expected output:
-
-
-
-```text
-
-Local: http://localhost:5173
-
+```bash
+cd backend
+npm test        # unit + integration tests, using an in-memory MongoDB
+npm run lint
 ```
 
-
-
-Open:
-
-
-
-```text
-
-http://localhost:5173
-
+```bash
+cd frontend
+npm test        # Vitest + React Testing Library
+npm run lint
+npm run build
 ```
 
+Backend tests run with `NODE_ENV=test`. In that mode `backend/.env` is **not** read, and each test file starts its own in-memory MongoDB, so tests can never reach a real database. The first run downloads a MongoDB binary (about 100 MB). Results are recorded in [docs/TEST_REPORT.md](docs/TEST_REPORT.md).
 
+## Deployment
 
----
+- **Backend (e.g. Render):** set `NODE_ENV=production`, `MONGODB_URI` (or the legacy `MONGODB_PROD_URI`), `JWT_SECRET` (32+ characters) and `CORS_ORIGINS` (your frontend URL). Optional: mail and initial-admin variables. Start command: `npm start` (or `node server.js`). Health check path: `/health`.
+- **Frontend (e.g. Vercel):** build command `npm run build`, output `dist`, and set `VITE_BACKEND_URL` to the backend URL ending in `/api`.
 
-# User Roles
+## User roles
 
-| Role                   | Description                                 |
-|------------------------|---------------------------------------------|
-| Admin                  | Full system access and management           |
-| Secretary              | Approve hall and auditorium requests        |
-| Faculty                | Facility booking and timetable management   |
-| Student Representative | Facility booking and request management     |
-| Student                | View booking information                    |
+| Role | Intended use |
+|---|---|
+| Admin | Users, facilities, timetables, enrollment, calendar; approves hall and auditorium requests (the original README said Secretary; open question Q1 in the audit) |
+| Secretary | Facility booking, hall and auditorium requests |
+| Faculty | Facility booking, hall requests |
+| Student Representative | Facility booking within 7 days, hall requests |
+| Student | View own timetable |
 
----
+These are the permissions shown in the UI. The server currently enforces only "logged in" and "admin" (audit issue C4, fixed in Phase 2). See section 2.4 of the audit report for the exact matrix.
 
+## Maintenance scripts
 
+`backend/scripts/drop-enrollments.js` drops the `enrollments` collection. It is a dry run unless `--confirm` is passed, and refuses production unless `--allow-production` is also passed. Take a backup (`mongodump`) first.
 
-# Troubleshooting
+## Troubleshooting
 
+| Symptom | Check |
+|---|---|
+| `Invalid configuration:` at startup | The listed variables in `backend/.env`. Each line says what is missing. |
+| `...required in development; the production database is never used outside production` | Set `MONGODB_URI` (or `MONGODB_DEV_URI`) to a development database |
+| Frontend gets network/CORS errors | The backend is running; `VITE_BACKEND_URL` ends in `/api` (or is empty for the dev proxy); the frontend origin is in `CORS_ORIGINS` |
+| `429 Too many failed login attempts` | Wait for the window (default 15 minutes) or restart the backend in development |
+| Logged out unexpectedly | Tokens expire after `JWT_EXPIRES_IN` (default 24h) |
 
+## Contributing
 
-### Backend not starting
+1. Branch from `main` (`feature/...` or `fix/...`).
+2. Keep changes small; run `npm test` and `npm run lint` in each package you touched, and `npm run build` for the frontend.
+3. Never commit `.env` files or credentials; update `.env.example` when you add a variable.
+4. Update the docs when behaviour or configuration changes.
 
+## License
 
-
-Verify:
-
-
-
-* MongoDB Atlas connection string is valid.
-
-* Environment variables are configured correctly.
-
-* Port 5000 is available.
-
-
-
-### Frontend API errors
-
-
-
-Verify:
-
-- `VITE_BACKEND_URL` is correctly configured.  
-  - If running locally, set it to: `http://localhost:8080/api`
-
-- Backend service is running.
-
-- CORS configuration allows frontend access.
-
-
-
-### Authentication issues
-
-
-
-Verify:
-
-
-
-* `JWT_SECRET` is configured.
-
-* Browser localStorage contains a valid token.
-
-
-
----
-
-
-
-# Contributing
-
-1. Create a feature branch (if needed).
-
-2. Commit changes with meaningful commit messages.
-
-3. Push the developed code to the `dev` branch. If a suitable branch does not exist, create a new branch first and push your changes there.
-
-4. Create a Pull Request.
-
-
-
----
-
-
-
-# License
-
-
-
-This project is developed for academic and learning purposes.
-
-
-
-
-
-
-
+Developed for academic and learning purposes.

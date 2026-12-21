@@ -13,7 +13,7 @@ A full-stack web application for booking and managing university facilities: cla
 | Data | [Database schema](docs/DATABASE.md) · [Migrations](docs/MIGRATION.md) |
 | Security | [Authentication and authorization](docs/AUTH.md) · [Business decisions and permission matrix](docs/DECISIONS.md) |
 | Running it | [Deployment](docs/DEPLOYMENT.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) |
-| Quality | [Testing guide](docs/TESTING.md) · [Test execution report](docs/TEST_REPORT.md) · [Fixed issues](docs/FIXED_ISSUES.md) · [Known issues](docs/KNOWN_ISSUES.md) |
+| Quality | [Testing guide](docs/TESTING.md) · [Test execution report](docs/TEST_REPORT.md) · [Fixed issues](docs/FIXED_ISSUES.md) · [Known issues](docs/KNOWN_ISSUES.md) · [Dev test data](docs/TEST_DATA.md) |
 | Working on it | [Contributing](CONTRIBUTING.md) · [Implementation log](docs/IMPLEMENTATION_LOG.md) · [Audit report](docs/AUDIT_REPORT.md) |
 | Using it | User manuals, one PDF per role: [Admin](manuals/admin_manual.pdf), [Faculty](manuals/faculty_manual.pdf), [Secretary](manuals/secretary_manual.pdf), [Student Rep](manuals/student_rep_manual.pdf), [Student](manuals/student_manual.pdf). To rebuild them, see [CONTRIBUTING](CONTRIBUTING.md#user-manuals). |
 
@@ -192,6 +192,8 @@ cd backend && node scripts/api-smoke.js http://localhost:8080
 ```
 
 It refuses a production configuration unless `--allow-production` is passed.
+
+`backend/scripts/seed-dev.js` clears the **development** database (keeping the admin account) and loads test data through the API: users for every role, facilities, timetables, bookings and requests. What it loads, and the sign-ins, are in [docs/TEST_DATA.md](docs/TEST_DATA.md). It is a dry run unless `--confirm` is passed, and refuses production.
 
 `backend/scripts/drop-enrollments.js` drops the `enrollments` collection. It is a dry run unless `--confirm` is passed, and refuses production unless `--allow-production` is also passed. Take a backup (`mongodump`) first.
 

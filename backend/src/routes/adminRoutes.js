@@ -1,7 +1,4 @@
-require('dotenv').config();
-
 const express = require('express');
-const nodemailer = require('nodemailer');
 const router = express.Router();
 const User = require('../models/User');
 const BookingHistory = require('../models/BookingHistory');
@@ -9,29 +6,9 @@ const Weektable = require('../models/Weektable');
 const HallRequest = require('../models/HallRequest');
 const SpecialWorkingDay = require('../models/SpecialWorkingDay');
 const HolidayDay = require('../models/HolidayDay');
-const { getWeekStart, PERIOD_TIMES, ensureWeektablesUntil } = require('../utils');
+const { getWeekStart, PERIOD_TIMES, ensureWeektablesUntil, localDateStr, parseLocalDate } = require('../utils');
 const { auth, adminOnly } = require('../middleware/auth');
-
-// Use local date parts so timezone never shifts the date string
-function localDateStr(d) {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-
-// Parse a YYYY-MM-DD string safely at local noon (avoids any UTC-offset boundary issues)
-function parseLocalDate(dateStr) {
-  return new Date(dateStr + 'T12:00:00');
-}
-
-// ─── Mail ────────────────────────────────────────────────────────────────────
-
-function createTransporter() {
-  return nodemailer.createTransport({ service: 'gmail', auth: { user: process.env.MAIL_USER, pass: process.env.MAIL_PASS } });
-}
-async function sendMail(to, subject, text) {
-  if (!process.env.MAIL_USER || !process.env.MAIL_PASS) return;
-  try { await createTransporter().sendMail({ from: process.env.MAIL_USER, to, subject, text }); }
-  catch (err) { console.warn('Email send failed:', err.message); }
-}
+const { sendMail } = require('../lib/mailer');
 
 // ─── Available dates ─────────────────────────────────────────────────────────
 
@@ -77,18 +54,14 @@ router.post('/holidays', auth, adminOnly, async (req, res) => {
   if (!Array.isArray(dates) || dates.length === 0) {
     return res.status(400).json({ error: 'dates array required' });
   }
-  try {
-    const results = { added: [], skipped: [] };
-    for (const date of dates) {
-      try {
-        await HolidayDay.findOneAndUpdate({ date }, { date, label: label || '' }, { upsert: true });
-        results.added.push(date);
-      } catch { results.skipped.push(date); }
-    }
-    res.json(results);
-  } catch (err) {
-    res.status(500).json({ error: 'Server error', details: err.message });
+  const results = { added: [], skipped: [] };
+  for (const date of dates) {
+    try {
+      await HolidayDay.findOneAndUpdate({ date }, { date, label: label || '' }, { upsert: true });
+      results.added.push(date);
+    } catch { results.skipped.push(date); }
   }
+  res.json(results);
 });
 
 router.delete('/holidays/:date', auth, adminOnly, async (req, res) => {
@@ -175,16 +148,12 @@ router.post('/special-days', auth, adminOnly, async (req, res) => {
   if (followsDay != null && (followsDay < 1 || followsDay > 5)) {
     return res.status(400).json({ error: 'followsDay must be 1–5 or null' });
   }
-  try {
-    const doc = await SpecialWorkingDay.findOneAndUpdate(
-      { date },
-      { date, followsDay: followsDay ?? null, label: label || '' },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
-    );
-    res.json(doc);
-  } catch (err) {
-    res.status(500).json({ error: 'Server error', details: err.message });
-  }
+  const doc = await SpecialWorkingDay.findOneAndUpdate(
+    { date },
+    { date, followsDay: followsDay ?? null, label: label || '' },
+    { upsert: true, new: true, setDefaultsOnInsert: true }
+  );
+  res.json(doc);
 });
 
 router.delete('/special-days/:date', auth, adminOnly, async (req, res) => {
@@ -206,12 +175,8 @@ router.get('/weektable-coverage', auth, adminOnly, async (req, res) => {
 router.post('/generate-weektables', auth, adminOnly, async (req, res) => {
   const { tillDate } = req.body;
   if (!tillDate) return res.status(400).json({ error: 'tillDate required' });
-  try {
-    const result = await ensureWeektablesUntil(parseLocalDate(tillDate));
-    res.json({ success: true, ...result });
-  } catch (err) {
-    res.status(500).json({ error: 'Server error', details: err.message });
-  }
+  const result = await ensureWeektablesUntil(parseLocalDate(tillDate));
+  res.json({ success: true, ...result });
 });
 
 // ─── Admin frees a period slot and notifies user ──────────────────────────────
@@ -239,8 +204,8 @@ router.post('/free-slot-period', auth, adminOnly, async (req, res) => {
     }
     await weektable.save();
     await BookingHistory.create({ userId: user._id, periodId, usageDate: dateObj, facility: { name: facilityName, type, free: true } });
-    await sendMail(user.email, 'Slot Freed by Admin',
-      `Booking cancelled:\nFacility: ${facilityName}\nType: ${type}\nDate: ${date}\nPeriod: ${periodNo}\n\nThe booking has been freed by the admin.`);
+    await sendMail(req.app.locals.config.mail, { to: user.email, subject: 'Slot Freed by Admin', text:
+      `Booking cancelled:\nFacility: ${facilityName}\nType: ${type}\nDate: ${date}\nPeriod: ${periodNo}\n\nThe booking has been freed by the admin.` });
     res.json({ message: 'Slot freed and user notified.' });
   } catch { res.status(500).json({ error: 'Internal server error' }); }
 });
@@ -260,8 +225,8 @@ router.post('/free-slot-hall', auth, adminOnly, async (req, res) => {
     if (!hallReq) return res.status(404).json({ error: 'No matching accepted hall booking found' });
     const user = await User.findOne({ userId });
     if (!user?.email) return res.status(404).json({ error: 'User email not found' });
-    await sendMail(user.email, 'Hall Slot Cancelled by Admin',
-      `Hall: ${hallName}\nDate: ${date}\nTime: ${startTime} - ${endTime}\nEvent: ${hallReq.eventName}\n\nBooking has been withdrawn by the admin.`);
+    await sendMail(req.app.locals.config.mail, { to: user.email, subject: 'Hall Slot Cancelled by Admin', text:
+      `Hall: ${hallName}\nDate: ${date}\nTime: ${startTime} - ${endTime}\nEvent: ${hallReq.eventName}\n\nBooking has been withdrawn by the admin.` });
     res.json({ message: 'Hall booking withdrawn and user notified.' });
   } catch { res.status(500).json({ error: 'Internal server error' }); }
 });

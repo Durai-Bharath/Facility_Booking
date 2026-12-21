@@ -9,6 +9,11 @@ function localDateStr(d) {
   return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 }
 
+// Parse a YYYY-MM-DD string at local noon so a timezone offset can never shift it to another day
+function parseLocalDate(dateStr) {
+  return new Date(dateStr + 'T12:00:00');
+}
+
 // Returns the HolidayDay doc if the date is a holiday, null otherwise
 async function checkHoliday(dateStr) {
   return HolidayDay.findOne({ date: dateStr });
@@ -266,5 +271,6 @@ module.exports = {
   propagatePeriodUpdate,
   PERIOD_TIMES,
   localDateStr,
+  parseLocalDate,
   checkHoliday,
 };

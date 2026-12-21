@@ -1,6 +1,9 @@
 import axios from 'axios';
 
-const api = axios.create({ baseURL: import.meta.env.VITE_BACKEND_URL});
+// Without VITE_BACKEND_URL, requests go to /api on the same origin (the Vite dev proxy in development).
+export const API_BASE_URL = import.meta.env.VITE_BACKEND_URL || '/api';
+
+const api = axios.create({ baseURL: API_BASE_URL });
 api.interceptors.request.use(config => {
   const token = localStorage.getItem('token');
   if (token) config.headers.Authorization = `Bearer ${token}`;

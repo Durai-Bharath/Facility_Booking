@@ -1,19 +1,10 @@
 const express = require('express');
 const router = express.Router();
 const AuditoriumRequest = require('../models/AuditoriumRequest');
-const multer = require('multer');
 const { auth, adminOnly } = require('../middleware/auth');
+const { singlePdf } = require('../middleware/upload');
 
-const upload = multer({
-  storage: multer.memoryStorage(),
-  limits: { fileSize: 2 * 1024 * 1024 },
-  fileFilter: (req, file, cb) => {
-    if (file.mimetype === 'application/pdf') cb(null, true);
-    else cb(new Error('Only PDF files are allowed'));
-  }
-});
-
-router.post('/audi-request', auth, upload.single('pdf'), async (req, res) => {
+router.post('/audi-request', auth, singlePdf('pdf'), async (req, res) => {
   try {
     const { userId, date, startTime, endTime, eventName, venue, additionalInfo } = req.body;
     if (!userId || !date || !startTime || !endTime || !eventName || !venue) {

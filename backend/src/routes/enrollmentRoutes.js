@@ -93,27 +93,23 @@ router.post('/', auth, adminOnly, async (req, res) => {
     if (!Array.isArray(c.studentReps)) c.studentReps = [];
     if (!Array.isArray(c.students)) c.students = [];
   }
-  try {
-    const doc = await Enrollment.findOneAndUpdate(
-      { facultyId },
-      { facultyId, staffName, courses },
-      { upsert: true, new: true }
-    );
+  const doc = await Enrollment.findOneAndUpdate(
+    { facultyId },
+    { facultyId, staffName, courses },
+    { upsert: true, new: true }
+  );
 
-    // Regenerate weektables for all members so their periods reflect the enrollment
-    const memberIds = new Set();
-    for (const c of courses) {
-      c.studentReps.forEach(id => memberIds.add(id));
-      c.students.forEach(id => memberIds.add(id));
-    }
-    for (const memberId of memberIds) {
-      await regenerateWeektablesForUser(memberId);
-    }
-
-    res.json(doc);
-  } catch (err) {
-    res.status(500).json({ error: 'Error updating enrollment', details: err.message });
+  // Regenerate weektables for all members so their periods reflect the enrollment
+  const memberIds = new Set();
+  for (const c of courses) {
+    c.studentReps.forEach(id => memberIds.add(id));
+    c.students.forEach(id => memberIds.add(id));
   }
+  for (const memberId of memberIds) {
+    await regenerateWeektablesForUser(memberId);
+  }
+
+  res.json(doc);
 });
 
 // PATCH add/remove members from one specific course
@@ -121,62 +117,54 @@ router.post('/', auth, adminOnly, async (req, res) => {
 router.patch('/:facultyId/courses/:courseCode', auth, adminOnly, async (req, res) => {
   const { facultyId, courseCode } = req.params;
   const { addStudents = [], removeStudents = [], addReps = [], removeReps = [] } = req.body;
-  try {
-    const doc = await Enrollment.findOne({ facultyId });
-    if (!doc) return res.status(404).json({ error: 'Enrollment not found' });
-    const course = doc.courses.find(c => c.courseCode === courseCode);
-    if (!course) return res.status(404).json({ error: 'Course not found' });
+  const doc = await Enrollment.findOne({ facultyId });
+  if (!doc) return res.status(404).json({ error: 'Enrollment not found' });
+  const course = doc.courses.find(c => c.courseCode === courseCode);
+  if (!course) return res.status(404).json({ error: 'Course not found' });
 
-    addReps.forEach(id => { if (!course.studentReps.includes(id)) course.studentReps.push(id); });
-    course.studentReps = course.studentReps.filter(id => !removeReps.includes(id));
+  addReps.forEach(id => { if (!course.studentReps.includes(id)) course.studentReps.push(id); });
+  course.studentReps = course.studentReps.filter(id => !removeReps.includes(id));
 
-    addStudents.forEach(id => { if (!course.students.includes(id)) course.students.push(id); });
-    course.students = course.students.filter(id => !removeStudents.includes(id));
+  addStudents.forEach(id => { if (!course.students.includes(id)) course.students.push(id); });
+  course.students = course.students.filter(id => !removeStudents.includes(id));
 
-    await doc.save();
+  await doc.save();
 
-    // Regenerate for newly added members
-    const newMembers = [...addStudents, ...addReps];
-    for (const memberId of newMembers) {
-      await regenerateWeektablesForUser(memberId);
-    }
-
-    res.json(doc);
-  } catch (err) {
-    res.status(500).json({ error: 'Error updating course members', details: err.message });
+  // Regenerate for newly added members
+  const newMembers = [...addStudents, ...addReps];
+  for (const memberId of newMembers) {
+    await regenerateWeektablesForUser(memberId);
   }
+
+  res.json(doc);
 });
 
 // DELETE all enrollment for a faculty
 router.delete('/:facultyId', auth, adminOnly, async (req, res) => {
-  try {
-    const facultyId = req.params.facultyId;
-    const enrollment = await Enrollment.findOne({ facultyId });
-    if (!enrollment) return res.status(404).json({ error: 'Enrollment not found' });
+  const facultyId = req.params.facultyId;
+  const enrollment = await Enrollment.findOne({ facultyId });
+  if (!enrollment) return res.status(404).json({ error: 'Enrollment not found' });
 
-    const memberIds = new Set();
-    for (const course of enrollment.courses) {
-      course.studentReps.forEach(id => memberIds.add(id));
-      course.students.forEach(id => memberIds.add(id));
-    }
-
-    const timetable = await Timetable.findOne({ userId: facultyId });
-    if (timetable) {
-      await Period.deleteMany({ _id: { $in: timetable.periods } });
-      await Timetable.deleteOne({ userId: facultyId });
-    }
-
-    await Enrollment.deleteOne({ facultyId });
-
-    for (const memberId of memberIds) {
-      await regenerateWeektablesForUser(memberId);
-    }
-    await regenerateWeektablesForUser(facultyId);
-
-    res.json({ message: 'Enrollment deleted' });
-  } catch (err) {
-    res.status(500).json({ error: 'Error deleting enrollment', details: err.message });
+  const memberIds = new Set();
+  for (const course of enrollment.courses) {
+    course.studentReps.forEach(id => memberIds.add(id));
+    course.students.forEach(id => memberIds.add(id));
   }
+
+  const timetable = await Timetable.findOne({ userId: facultyId });
+  if (timetable) {
+    await Period.deleteMany({ _id: { $in: timetable.periods } });
+    await Timetable.deleteOne({ userId: facultyId });
+  }
+
+  await Enrollment.deleteOne({ facultyId });
+
+  for (const memberId of memberIds) {
+    await regenerateWeektablesForUser(memberId);
+  }
+  await regenerateWeektablesForUser(facultyId);
+
+  res.json({ message: 'Enrollment deleted' });
 });
 
 module.exports = router;

@@ -1,14 +1,17 @@
 node_modules/
 dist/
 build/
+coverage/
 
+# Environment files: only the templates are committed
 .env
 .env.*
 !.env.example
 
-coverage/
+# Local credential notes must never be committed
+users.txt
 
 .DS_Store
-
 .vscode/
 .idea/
+*.log

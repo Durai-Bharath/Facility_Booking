@@ -210,7 +210,7 @@ function TimetableTab() {
       } else {
         setPeriods(Array(PERIODS).fill(null));
       }
-    } catch (err) {
+    } catch {
       setCourses([]);
       setPeriods(Array(PERIODS).fill(null));
     } finally {

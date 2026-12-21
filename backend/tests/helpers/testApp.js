@@ -1,0 +1,55 @@
+// Shared helpers for integration tests: an isolated in-memory MongoDB and an app instance.
+import { createRequire } from 'node:module';
+import { MongoMemoryServer } from 'mongodb-memory-server';
+
+// Application code is CommonJS; load it through Node's own require so every test shares one module instance.
+const require = createRequire(import.meta.url);
+const mongoose = require('mongoose');
+const bcrypt = require('bcryptjs');
+const { buildConfig } = require('../../src/config');
+const { createApp } = require('../../src/app');
+const User = require('../../src/models/User');
+
+export const TEST_JWT_SECRET = 'test-secret-that-is-at-least-32-characters-long';
+export const FRONTEND_ORIGIN = 'http://localhost:5173';
+
+export function makeTestConfig(overrides = {}) {
+  return buildConfig({
+    NODE_ENV: 'test',
+    MONGODB_URI: 'mongodb://unused-in-unit-tests/db',
+    JWT_SECRET: TEST_JWT_SECRET,
+    CORS_ORIGINS: FRONTEND_ORIGIN,
+    ...overrides,
+  });
+}
+
+/** Start an in-memory MongoDB and connect mongoose to it. Returns a stop() function. */
+export async function startTestDatabase() {
+  const mongod = await MongoMemoryServer.create();
+  await mongoose.connect(mongod.getUri(), { dbName: 'facility_booking_test' });
+  return async function stop() {
+    await mongoose.disconnect();
+    await mongod.stop();
+  };
+}
+
+export async function clearDatabase() {
+  const { collections } = mongoose.connection;
+  await Promise.all(Object.values(collections).map((c) => c.deleteMany({})));
+}
+
+export function buildTestApp(overrides) {
+  return createApp(makeTestConfig(overrides));
+}
+
+export async function createUser({ userId, password = 'Passw0rd!', role, email }) {
+  await User.create({
+    userId,
+    password: await bcrypt.hash(password, 4),
+    role,
+    email: email || `${userId}@example.test`,
+  });
+  return { userId, password, role };
+}
+
+export { require as cjsRequire };

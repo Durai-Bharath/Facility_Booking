@@ -15,7 +15,7 @@ A full-stack web application for booking and managing university facilities: cla
 
 | Layer | Technology |
 |---|---|
-| Frontend | React 19, Vite 6, Tailwind CSS 3, React Router 7, Axios |
+| Frontend | React 19, Vite 6, Tailwind CSS 3, React Router 7, Axios, react-datepicker, jsPDF (loaded on demand) |
 | Backend | Node.js (≥ 20), Express 5, Mongoose 8, JWT, helmet, express-rate-limit, zod (config and request validation), Multer, PDFKit, Nodemailer |
 | Database | MongoDB (Atlas in production) |
 | Tests | Vitest, Supertest, mongodb-memory-server, React Testing Library |
@@ -40,7 +40,18 @@ backend/
   scripts/             maintenance scripts (dry-run by default)
   tests/               unit/ and integration/ tests
 frontend/
-  src/                 pages/, components/, utils/api.js, test/
+  src/
+    App.jsx            router: login page, sign-in and role guards, one layout for all pages
+    app/               routes.js (every page: path, roles, menu entry), AuthProvider, ErrorBoundary
+    components/        layout/ (AppLayout: header + menu, PageHeader) and ui/ (Button, toast +
+                       confirm dialog, loading/error/empty states, DataTable, StatusBadge, date picker)
+    features/          one folder per area: auth, home, booking, requests, admin; each has its
+                       pages and an api.js with the calls it makes
+    hooks/useApi.js    loading / error / data / reload for a page's requests
+    lib/               apiClient (axios + 401 handling), session storage, campus (IST) dates,
+                       error messages, CSV/PDF helpers
+    constants/         roles and period times
+    test/              test setup and renderPage() helper
 docs/                  audit report, decisions, implementation log, test report, migration guide
 manuals/               per-role user manuals (PDF)
 ```
@@ -164,7 +175,9 @@ The server enforces these permissions (and the UI follows them). The full role-b
 | `...required in development; the production database is never used outside production` | Set `MONGODB_URI` (or `MONGODB_DEV_URI`) to a development database |
 | Frontend gets network/CORS errors | The backend is running; `VITE_BACKEND_URL` ends in `/api` (or is empty for the dev proxy); the frontend origin is in `CORS_ORIGINS` |
 | `429 Too many failed login attempts` | Wait for the window (default 15 minutes) or restart the backend in development |
-| Logged out unexpectedly | Tokens expire after `JWT_EXPIRES_IN` (default 24h) |
+| Logged out unexpectedly ("Your session has expired") | Tokens expire after `JWT_EXPIRES_IN` (default 24h); any 401 from the API signs out and shows this notice on the login page |
+| A page shows "Could not load…" with *Try again* | The API call failed; the message says why (network, permission, validation). The browser console has no extra detail by design. |
+| A menu entry is missing for a role | Menus come from `frontend/src/app/routes.js`; the server's rules are in `backend/src/constants/roles.js` and must match `docs/DECISIONS.md` |
 | A booked room doesn't show in someone's timetable | Views rebuild automatically; an admin saving the timetable or enrollment again forces a rebuild. Check `reservations` for the slot. |
 | "This period has already started" | Bookings are for future periods only, in IST |
 

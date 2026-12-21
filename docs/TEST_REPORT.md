@@ -137,3 +137,40 @@ New: `src/utils/campusTime.test.js` (2), `src/utils/requests.test.js` (3).
 
 - No browser-driven E2E run (Phase 6). The Messages withdraw button and the "Free my booking" button were not clicked in a browser.
 - The migration hasn't been run against your Atlas databases. That's your step, after a backup (docs/MIGRATION.md).
+
+## Run 4: Phase 4 gate (2026-12-21)
+
+### Frontend: `cd frontend && npm test`
+
+**16 files, 74 tests, all passed.** `npm run lint`: **0 problems** (the 6 hook warnings are gone). `npm run build`: succeeds.
+
+New tests:
+
+| File | Tests | Covers |
+|---|---|---|
+| `app/routes.test.js` | 8 | Each role's menu equals the DECISIONS.md matrix; no menu entry a role can't open; booking sub-pages |
+| `app/auth.test.jsx` | 6 | Sign in returns to the requested page and stores the session; wrong password keeps the server message on the form; empty fields; role menu; sign out without reload; expired session → login page with notice |
+| `hooks/useApi.test.jsx` | 4 | Loading → data; errors; reload keeps data; stale answer ignored when deps change |
+| `components/ui/FeedbackProvider.test.jsx` | 4 | Confirm: focus on Cancel, Escape, Tab stays inside, focus returns; error toast is an alert and can be dismissed |
+| `features/booking/TodayPage.test.jsx` | 4 | Today's 8 periods in IST with a pinned clock; started period locked; free own booking after confirm; student read-only; holiday |
+| `features/booking/RoomListingPage.test.jsx` | 4 | Period from the URL; invalid period; booking for the chosen course; 409 message shown and list refreshed |
+| `features/requests/MessagesPage.test.jsx` | 5 | Both request types for faculty; no auditorium call for reps (Q2b); status filter; withdraw only after confirm; error + retry |
+| `features/admin/timetable/grid.test.js` | 4 | Slot ↔ day/period; server periods placed correctly; default room/lab; 40 periods sent |
+| `features/admin/users/csv.test.js` | 2 | Bulk CSV: header, CRLF, blank lines; short lines and bad roles reported by line |
+| `lib/pdfFile.test.js`, additions to `lib/campusTime.test.js` | 4 + 4 | PDF type/size; time-range overlap (touching ranges free); date display |
+
+Existing tests were moved with their modules (`utils/*` → `lib/*`); the API client test now checks the in-app sign-out instead of a page reload.
+
+### Backend: `cd backend && npm test`
+
+**9 files, 425 tests, all passed** (backend unchanged in this phase).
+
+### Live check (real server, throwaway Docker MongoDB, then stopped)
+
+A script replayed the exact calls the new frontend makes (same paths, params and bodies, no `userId` where the client stopped sending it) as admin, faculty and student: **24 of 24 as expected**, including login failure text, booking and a 409 conflict message, timetable save with the 40-period shape (returns `conflicts`), own-data calls without `userId`, an invalid token (401), booking history's user object and the admin free-period payload.
+
+The production build was served with `vite preview` through the `/api` proxy: `/`, `/rooms?period=3-2` and `/timetable` return the app (deep links work), and login through the proxy returns a token. Server log: no errors, no passwords. Server, preview and container were stopped.
+
+### Not covered yet
+
+- No browser-driven E2E run (Playwright, Phase 6). Pages were exercised through component tests with a mocked API and the API through the replay script, but not clicked through in a real browser against the real server.

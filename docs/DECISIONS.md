@@ -61,7 +61,15 @@ In every request the acting user is taken from the login token. A `userId` sent 
 - **Holiday added on a date with bookings:** bookings are kept (new bookings on that date are refused). Unchanged behaviour.
 - **Special Saturday removed:** its classes are removed; bookings already made for it are kept and counted in the response.
 - **Freeing a booking after its period started:** still allowed for your own bookings (only *making* bookings is future-only, Q4b).
-- **Today's-periods page on a special Saturday** shows "weekend". Date-based pages handle special Saturdays; the today page will be fixed in the Phase 4 redesign.
+- **Today's-periods page on a special Saturday** shows "weekend". Date-based pages handle special Saturdays. *Phase 4: the page now says it is a working Saturday and links to Facility Booking.*
+
+## Raised during Phase 4 (my choices; say if you want them changed)
+
+- **Home page (interim):** a welcome and a shortcut to each page the role can open, replacing the made-up counts. The real home page waits for Q11.
+- **"Forgot Password?" removed** from the login page: it did nothing. Password reset/change is Q14.
+- **`PeriodwiseBooking` page removed:** no route led to it. Facility Booking covers date-and-period booking.
+- **Confirmation dialogs** added before freeing your own booking, accepting/rejecting requests and deleting holidays, enrollments, facilities and users.
+- **Menu labels unchanged** ("My Bookings" opens today's periods); renaming is left to the Phase 5 redesign.
 
 ## Still open
 

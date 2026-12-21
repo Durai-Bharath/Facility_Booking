@@ -1,67 +1,65 @@
-import { useState } from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
-import LoginPage from './pages/LoginPage';
-import HomePage from './pages/HomePage';
-import BookingPage from './pages/BookingPage';
-import ProjectorListingPage from './pages/ProjectorListingPage';
-import RoomListingPage from './pages/RoomListingPage';
-import HallListingPage from './pages/HallListingPage';
-import AuditoriumRequest from './pages/AuditoriumRequest';
-import Messages from './pages/Messages';
-import FacilitywiseBooking from './pages/FacilitywiseBooking';
-import Requestspage from './pages/Admin/Requestspage';
-import Historypage from './pages/Admin/Historypage';
-import Dashboard from './pages/Admin/Dashboard';
-import EnrollmentPage from './pages/Admin/EnrollmentPage';
-import TimeTable from './pages/Admin/TimeTable';
-import Facilities from './pages/Admin/Facilities';
-import Register from './pages/Admin/Register';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import AuthProvider from './app/AuthProvider'
+import { useAuth } from './app/auth'
+import { HOME_PATH, LOGIN_PATH, ROUTES, canOpen } from './app/routes'
+import FeedbackProvider from './components/ui/FeedbackProvider'
+import AppLayout from './components/layout/AppLayout'
+import LoginPage from './features/auth/LoginPage'
 
-function ProtectedRoute({ user, children, roles }) {
-  if (!user) return <Navigate to="/" replace />;
-  if (roles && !roles.includes(user.role)) return <Navigate to="/home" replace />;
-  return children;
-}
-
-function App() {
-  const [user, setUser] = useState(() => {
-    const stored = localStorage.getItem('user');
-    return stored ? JSON.parse(stored) : null;
-  });
-
-  const handleLogin = (userData) => {
-    setUser(userData);
-  };
-
-  const handleLogout = () => {
-    localStorage.removeItem('user');
-    localStorage.removeItem('token');
-    setUser(null);
-  };
-
+export default function App() {
   return (
-    <Router>
-      <Routes>
-        <Route path="/" element={<LoginPage onLogin={handleLogin} />} />
-        <Route path="/home" element={<ProtectedRoute user={user}><HomePage user={user} onLogout={handleLogout} /></ProtectedRoute>} />
-        <Route path="/booking" element={<ProtectedRoute user={user} roles={['faculty', 'student', 'student_rep']}><BookingPage user={user} /></ProtectedRoute>} />
-        <Route path="/rooms" element={<ProtectedRoute user={user} roles={['faculty', 'student_rep']}><RoomListingPage user={user} /></ProtectedRoute>} />
-        <Route path="/projectorlisting" element={<ProtectedRoute user={user} roles={['faculty', 'student_rep']}><ProjectorListingPage /></ProtectedRoute>} />
-        <Route path="/halls" element={<ProtectedRoute user={user} roles={['faculty', 'student_rep', 'secretary']}><HallListingPage user={user} /></ProtectedRoute>} />
-        <Route path="/auditorium" element={<ProtectedRoute user={user} roles={['secretary', 'faculty']}><AuditoriumRequest user={user} /></ProtectedRoute>} />
-        <Route path="/messages" element={<ProtectedRoute user={user} roles={['faculty', 'student_rep', 'secretary']}><Messages user={user} /></ProtectedRoute>} />
-        <Route path="/facilitywiseBooking" element={<ProtectedRoute user={user} roles={['faculty', 'student_rep', 'secretary']}><FacilitywiseBooking user={user} /></ProtectedRoute>} />
-        <Route path="/requests" element={<ProtectedRoute user={user} roles={['admin']}><Requestspage user={user} /></ProtectedRoute>} />
-        <Route path="/history" element={<ProtectedRoute user={user} roles={['admin']}><Historypage user={user} /></ProtectedRoute>} />
-        <Route path="/dashboard" element={<ProtectedRoute user={user} roles={['admin']}><Dashboard user={user} /></ProtectedRoute>} />
-        <Route path="/enrollment" element={<ProtectedRoute user={user} roles={['admin']}><EnrollmentPage user={user} /></ProtectedRoute>} />
-        <Route path="/timetable" element={<ProtectedRoute user={user} roles={['admin']}><TimeTable user={user} /></ProtectedRoute>} />
-        <Route path="/facilities" element={<ProtectedRoute user={user} roles={['admin']}><Facilities user={user} /></ProtectedRoute>} />
-        <Route path="/register" element={<ProtectedRoute user={user} roles={['admin']}><Register user={user} /></ProtectedRoute>} />
-        <Route path="*" element={<Navigate to={user ? '/home' : '/'} replace />} />
-      </Routes>
-    </Router>
-  );
+    <BrowserRouter>
+      <AuthProvider>
+        <FeedbackProvider>
+          <AppRoutes />
+        </FeedbackProvider>
+      </AuthProvider>
+    </BrowserRouter>
+  )
 }
 
-export default App;
+function AppRoutes() {
+  const { user } = useAuth()
+  return (
+    <Routes>
+      <Route path={LOGIN_PATH} element={<SignedOutOnly><LoginPage /></SignedOutOnly>} />
+      <Route element={<RequireSignIn><AppLayout /></RequireSignIn>}>
+        {ROUTES.map(route => (
+          <Route
+            key={route.path}
+            path={route.path}
+            element={<RequireRole route={route}><route.Component /></RequireRole>}
+          />
+        ))}
+      </Route>
+      <Route path="*" element={<Navigate to={user ? HOME_PATH : LOGIN_PATH} replace />} />
+    </Routes>
+  )
+}
+
+/**
+ * The login page. Once signed in, go back to the page that asked for sign-in (kept in the
+ * location state by RequireSignIn), or home. RequireRole still applies on that page.
+ */
+function SignedOutOnly({ children }) {
+  const { user } = useAuth()
+  const location = useLocation()
+  if (!user) return children
+  const from = location.state?.from
+  return <Navigate to={from ? `${from.pathname}${from.search || ''}` : HOME_PATH} replace />
+}
+
+/** Signed-out visitors go to the login page, which brings them back here afterwards. */
+function RequireSignIn({ children }) {
+  const { user } = useAuth()
+  const location = useLocation()
+  if (!user) return <Navigate to={LOGIN_PATH} replace state={{ from: location }} />
+  return children
+}
+
+/** A page the role may not open sends it home. The server enforces the same rule. */
+function RequireRole({ route, children }) {
+  const { user } = useAuth()
+  if (!canOpen(route, user.role)) return <Navigate to={HOME_PATH} replace />
+  return children
+}

@@ -186,10 +186,78 @@ Implements the Phase 3 decisions in [DECISIONS.md](DECISIONS.md): Q4, Q6–Q10, 
 - **MongoDB transactions.** They need a replica set, and local development and the test database are standalone. Instead the reservation is written first (it is the authority), and if updating the views fails the booking is rolled back. Views can always be rebuilt.
 - **Timetable clash check in the editor** (Q9: not selected).
 - Adding a **holiday** doesn't cancel bookings already made for that date, and removing a special Saturday keeps its bookings (counted in the response). Both are unchanged behaviour; see DECISIONS.md "Raised during Phase 3".
-- The today's-periods page treats Saturday as a weekend even on a special working Saturday. The date-based pages handle special Saturdays. This goes with the Phase 4 page redesign.
-- Frontend hook-dependency warnings (6) and the UI redesign: Phase 4.
+- The today's-periods page treats Saturday as a weekend even on a special working Saturday. The date-based pages handle special Saturdays. (Phase 4: the page now says so and links to Facility Booking; see below.)
+- Frontend hook-dependency warnings (6) and the UI redesign: Phase 4 (warnings fixed) and Phase 5 (redesign).
 - Dependency vulnerabilities: Phase 7.
 
 ### Deployment
 
 Run the data migration once on existing databases: see [MIGRATION.md](MIGRATION.md).
+
+## Phase 4: Frontend architecture (2026-12-21)
+
+Goal: one way to sign in, route, load data and give feedback, used by every page. The look is
+mostly unchanged; the visual redesign is Phase 5. Fixes audit issues M10, M11, M12, L1, L2 and the
+frontend part of L6.
+
+### Architecture
+
+| What | Where | Replaces |
+|---|---|---|
+| Single source of the signed-in user (`useAuth()`); a 401 from any call signs out in-app and shows "Your session has expired" on the login page; login/logout in another tab applies here | `app/AuthProvider.jsx`, `app/auth.js`, `lib/session.js` | ~12 direct `localStorage` reads; Sidebar sign-out that left the app "logged in"; 401 → `window.location.href='/'` that also wiped the wrong-password message |
+| Route config: path, roles, page title and menu entry per page; the router and the menu are both built from it | `app/routes.js` | Role checks duplicated in `App.jsx` and `Sidebar.jsx` |
+| One layout (header, menu, main area, skip link, page title in the tab); menu fixed on wide screens, a drawer closed by default on small screens; error boundary per page | `components/layout/AppLayout.jsx`, `app/ErrorBoundary.jsx` | Banner + Sidebar rendered by every page; sidebar opening with a blocking overlay on every navigation |
+| After signing in you return to the page you asked for | `App.jsx` (`RequireSignIn`, `SignedOutOnly`) | Always sent to /home |
+| API calls per feature (`features/*/api.js`); no page builds URLs or sends `userId` (the server takes it from the token) | `features/booking/api.js`, `features/requests/api.js`, `features/admin/api.js`, `features/auth/api.js` | ~60 inline `api.get/post` calls |
+| `useApi(fetcher, deps)`: loading, error, data, `reload()` that keeps data on screen, stale answers ignored; ESLint checks its deps | `hooks/useApi.js`, `eslint.config.mjs` | Hand-written effects with missing deps; `.catch(() => setX([]))` that turned errors into empty lists |
+| Loading / error-with-retry / empty states | `components/ui/States.jsx` | Blank areas, silent empties |
+| Toast messages and an accessible confirm dialog | `components/ui/FeedbackProvider.jsx` | ~30 `alert()` / `window.confirm()` |
+| Shared UI pieces: Button (loading state prevents double submit), DataTable, FilterChips, StatusBadge, CampusDatePicker, PageHeader | `components/ui/`, `components/layout/` | Copies in each page |
+| Constants and helpers: roles, period times, hall slots, CSV/PDF download, PDF file check, time-range overlap | `constants/`, `lib/` | Duplicated tables in 5 pages |
+
+Pages moved into `features/` (most were rewritten, so git records them as new files; the old versions are in the Phase 3 commit). Large pages were split: Timetable
+(679 lines) into 4 tabs + grid helpers; User Management into 3 parts + CSV parser; Enrollment into
+form, member input and list.
+
+### Behaviour changes users can notice
+
+| Before | After | Why |
+|---|---|---|
+| Booking a room/projector from today's page passed the period in memory; refresh or a shared link lost it | The period is in the URL (`/rooms?period=3-2`); an invalid one shows "No period selected" with links | M10 |
+| Hall page marked the slot right after a booking as taken (touching ranges counted as overlap) | Only overlapping slots are taken | Bug (display only; the server was correct) |
+| Timetable editor: 5 empty header cells shifted the grid, so Monday P1 sat in column 6; drag-and-drop only | Proper table with period and day headers; choose a course then a slot (keyboard works), drag still works; after saving, clashing bookings returned by the server are listed | Bug + WCAG |
+| Admin dashboard and timetable pages used the browser's time zone for "today" and "past" | Campus (IST) dates everywhere | L6 |
+| Admin "Free" on one 15-minute hall slot silently withdrew the whole booking | The confirm dialog says the whole booking is withdrawn and shows its time range | Clarity |
+| Freeing your own booking, withdrawing a request, accepting/rejecting a request, deleting users/facilities/enrollments/holidays: some had no confirmation | All ask in a dialog first | Destructive actions |
+| Facilities page: three modes (add / edit / delete) | One list with per-row actions and an add form | Simpler |
+| User list | Adds search by user ID or email | Usability |
+| Home page showed made-up counts ("25 Available") and buttons that did nothing | A welcome and a shortcut to each page the role can open | Placeholder data (strict rule 12); the real home page is Q11 |
+| Login page had a "Forgot Password?" button that did nothing | Removed | Dead control; password reset is Q14 |
+| Today's page on a special working Saturday showed "weekend" | Says it is a working Saturday and links to Facility Booking (which handles it) | Interim; the week view has Mon–Fri only |
+| Today's page refreshed every 30 s with a full-page spinner | Refreshes in the background, only while the tab is visible | M12 |
+| Messages page title | "Messages" with a status badge per request | Matches the menu |
+
+Menu labels are unchanged (Phase 5 may rename them).
+
+### Removed
+
+- `pages/PeriodwiseBooking.jsx`: no route pointed to it (unreachable code).
+- `components/Banner.jsx`, `components/Sidebar.jsx`, `App.css` (unused Vite boilerplate).
+- `framer-motion`, `node-schedule` (never imported).
+- `assets/hall.png` (8.6 MB), `room.png`, `lab.png`, `projector.png` (never imported).
+
+### Bundle (production build)
+
+| | Before (Phase 3) | After |
+|---|---|---|
+| JavaScript loaded at the login page | 959 kB (291 kB gzip), one chunk | 290 kB (96 kB gzip) |
+| Pages | all in that chunk | one chunk each, loaded when opened (1–20 kB) |
+| jsPDF (+ html2canvas, DOMPurify) | in the main chunk | loaded only when a receipt is downloaded |
+| react-datepicker | in the main chunk | loaded with the booking/dashboard pages |
+
+### Deliberately not done
+
+- Visual redesign, design tokens, mobile layouts of the wide grids, full WCAG pass: Phase 5.
+- `logo.png` is 500 kB for a 36 px header icon: resize in Phase 5 with the design assets.
+- Real home page (Q11), managed auditoriums (Q13), password change (Q14): need your answers.
+- Auditorium venues stay hard-coded in the page (Q13).

@@ -1,0 +1,98 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { act, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import App from '../App'
+import api from '../lib/apiClient'
+import { SESSION_EXPIRED_NOTICE } from './AuthProvider'
+
+// A stand-in API client. Tests control what the server says; the 401 handler the app registers is captured.
+const hooks = vi.hoisted(() => ({ unauthorized: null }))
+vi.mock('../lib/apiClient', () => ({
+  default: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() },
+  onUnauthorized: handler => { hooks.unauthorized = handler; return () => {} },
+}))
+
+const pending = () => new Promise(() => {})
+
+function signInAs(user) {
+  localStorage.setItem('token', 'tok')
+  localStorage.setItem('user', JSON.stringify(user))
+}
+
+function open(path) {
+  window.history.pushState({}, '', path)
+  return render(<App />)
+}
+
+beforeEach(() => {
+  api.get.mockImplementation(pending)
+  api.post.mockImplementation(pending)
+})
+
+describe('signing in', () => {
+  it('stores the session and returns to the page that asked for sign-in', async () => {
+    const user = userEvent.setup()
+    api.post.mockResolvedValueOnce({ data: { token: 'new-token', userId: 'fac1', role: 'faculty' } })
+    open('/halls')
+    expect(window.location.pathname).toBe('/')
+
+    await user.type(screen.getByLabelText('User ID'), ' fac1 ')
+    await user.type(screen.getByLabelText('Password'), 'secret')
+    await user.click(screen.getByRole('button', { name: 'Sign in' }))
+
+    expect(await screen.findByRole('heading', { name: 'Hall Booking' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/halls')
+    expect(api.post).toHaveBeenCalledWith('/login', { userId: 'fac1', password: 'secret' }, { skipAuthRedirect: true })
+    expect(localStorage.getItem('token')).toBe('new-token')
+    expect(JSON.parse(localStorage.getItem('user'))).toEqual({ userId: 'fac1', role: 'faculty' })
+  })
+
+  it('keeps the server error on the form after a failed login', async () => {
+    const user = userEvent.setup()
+    api.post.mockRejectedValueOnce({ response: { status: 401, data: { error: 'Invalid user ID or password' } } })
+    open('/')
+    await user.type(screen.getByLabelText('User ID'), 'fac1')
+    await user.type(screen.getByLabelText('Password'), 'wrong')
+    await user.click(screen.getByRole('button', { name: 'Sign in' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Invalid user ID or password')
+    expect(window.location.pathname).toBe('/')
+  })
+
+  it('asks for both fields before calling the server', async () => {
+    const user = userEvent.setup()
+    open('/')
+    await user.click(screen.getByRole('button', { name: 'Sign in' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('Please enter both User ID and Password.')
+    expect(api.post).not.toHaveBeenCalled()
+  })
+})
+
+describe('signed-in session', () => {
+  it('shows only the menu entries of the role', async () => {
+    signInAs({ userId: 'rep1', role: 'student_rep' })
+    open('/home')
+    const menu = await screen.findByRole('navigation', { name: 'Main menu' })
+    const labels = [...menu.querySelectorAll('a')].map(a => a.textContent)
+    expect(labels).toEqual(['Home', 'Facility Booking', 'My Bookings', 'Halls', 'Messages'])
+  })
+
+  it('signs out from the menu without a page reload', async () => {
+    const user = userEvent.setup()
+    signInAs({ userId: 'fac1', role: 'faculty' })
+    open('/home')
+    await user.click(await screen.findByRole('button', { name: 'Sign out' }))
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/')
+    expect(localStorage.getItem('token')).toBeNull()
+  })
+
+  it('returns to the login page with a notice when the session expires', async () => {
+    signInAs({ userId: 'fac1', role: 'faculty' })
+    open('/messages')
+    await screen.findByRole('heading', { name: 'Messages' })
+    localStorage.clear() // what the API client does on a 401
+    act(() => hooks.unauthorized())
+    expect(await screen.findByRole('alert')).toHaveTextContent(SESSION_EXPIRED_NOTICE)
+    expect(window.location.pathname).toBe('/')
+  })
+})

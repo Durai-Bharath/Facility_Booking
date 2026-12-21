@@ -3,9 +3,12 @@ import { render, screen } from '@testing-library/react'
 import App from './App'
 
 // Pages fetch data on mount; the route guards are what is under test here.
-vi.mock('./utils/api', () => {
+vi.mock('./lib/apiClient', () => {
   const pending = () => new Promise(() => {})
-  return { default: { get: vi.fn(pending), post: vi.fn(pending), put: vi.fn(pending), delete: vi.fn(pending) } }
+  return {
+    default: { get: vi.fn(pending), post: vi.fn(pending), put: vi.fn(pending), delete: vi.fn(pending) },
+    onUnauthorized: () => () => {},
+  }
 })
 
 function renderAt(path, user) {

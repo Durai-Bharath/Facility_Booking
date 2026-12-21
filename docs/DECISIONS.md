@@ -14,6 +14,21 @@ Answers to the open questions in [AUDIT_REPORT.md §9](AUDIT_REPORT.md#9-busines
 | Q5 | Data visibility | **Own data only.** Non-admins see only their own requests, uploaded PDFs and booking history. Admin sees everything. Emails are visible to Admin only. Shared availability (which slots are taken and by whom) stays visible to everyone who can book. |
 | – | Does Admin book? | **No.** Admin manages and overrides (approve/reject, free slots, users, facilities, academic setup) but doesn't make bookings or requests. |
 
+## Decided for Phase 3 (2026-12-21)
+
+| # | Question | Decision |
+|---|---|---|
+| Q4 | Booking window for Faculty and Secretary | **60 days ahead** for rooms, labs, projectors, halls and the auditorium, enforced on the server. Student Reps stay at 7 days. |
+| Q4b | Booking periods that have started | **Future periods only.** A period can be booked until its start time; periods that have started or finished can't be booked. |
+| Q6 | Withdrawing requests | Requesters may **withdraw their own hall and auditorium requests while pending, or after acceptance up to the event's start** (which frees the hall). Messages shows **pending, accepted and rejected** requests. |
+| Q7 | Same course code taught by two faculty | **Allowed.** A booking for a course spreads only to the booker's own faculty and that faculty's students and reps for the course, never to other sections with the same code. |
+| Q8 | Special Saturday with "follows day" | **That weekday's timetable applies**: its classes appear on the Saturday and occupy their rooms. |
+| Q9 | Timetable room clashes | **No check** (not selected): the timetable editor keeps allowing the same room or lab for two faculty in the same period. |
+| Q10 | Deleting a user | **History is kept** for auditing, marked as a deleted user. Their future bookings are released and pending/accepted future requests are withdrawn. |
+| Q12 | Production data | **Only test data** in production Atlas, and this frontend is the only API client. The migration can be simple, but still runs as a dry run first and refuses production without an explicit flag. |
+| Q15 | Time zone | **IST only.** All dates and "today"/week calculations use Asia/Kolkata, whatever the server's zone. |
+| – | Double-booking fix | **Option A** (audit §6.3): a `reservations` collection with a unique index on facility + date + period, so the database rejects a second booking of the same slot. Weektables stay as each user's view. |
+
 ## Resulting permission matrix (enforced on the server)
 
 ✔ = allowed, ✔own = only the user's own records, – = denied (403).
@@ -38,8 +53,8 @@ In every request the acting user is taken from the login token. A `userId` sent 
 ## Notes on implementation
 
 - **Q3 ownership (implemented in Phase 2):** weektables don't record who made a booking, so ownership is read from booking history. A user may free a room, lab or projector only when the latest history entry for that facility, period and week is a booking *they* made. Timetabled classes have no such entry, so they can't be freed from the booking pages. Bookings that spread to a course group stay owned by the person who made them. Phase 3's reservation model will store the booker directly.
-- **Hall date window for Faculty and Secretary** (UI 60 days, server unlimited) is still open: Q4.
+- **Q4 window (Phase 3):** 60 days applies to every booking and request by Faculty and Secretary; the hall page's existing 60-day limit now matches the server.
 
 ## Still open
 
-Q4 (booking windows), Q6 (requesters withdrawing their own requests), Q7 (course code shared between sections), Q8 (`followsDay` Saturdays), Q9 (timetable clash detection), Q10 (history kept on user deletion), Q11 (home page), Q12 (production data / other API clients), Q13 (auditoriums as managed facilities), Q14 (password change), Q15 (time zone). These are needed before Phase 3 (Q4, Q6–Q10, Q12, Q15) and Phase 5 (Q11, Q13, Q14).
+Q11 (home page), Q13 (auditoriums as managed facilities), Q14 (password change). Needed before Phase 5.

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { act, render, screen } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import App from '../App'
 import api from '../lib/apiClient'
@@ -73,7 +73,8 @@ describe('signed-in session', () => {
     open('/home')
     const menu = await screen.findByRole('navigation', { name: 'Main menu' })
     const labels = [...menu.querySelectorAll('a')].map(a => a.textContent)
-    expect(labels).toEqual(['Home', 'Facility Booking', 'My Bookings', 'Halls', 'Messages'])
+    expect(labels).toEqual(['Home', 'Facility Booking', "Today's Periods", 'Hall Booking', 'My Requests', 'Account'])
+    expect(within(menu).getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page')
   })
 
   it('signs out from the menu without a page reload', async () => {

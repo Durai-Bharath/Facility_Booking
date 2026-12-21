@@ -3,10 +3,10 @@ import { ROUTES, canOpen, navItemsFor } from './routes'
 
 // The menu each role sees, from docs/DECISIONS.md (the permission matrix).
 const EXPECTED_MENUS = {
-  admin: ['Home', 'Requests', 'History', 'Dashboard', 'Facilities', 'Enrollment', 'Timetable', 'Register'],
-  secretary: ['Home', 'Facility Booking', 'Halls', 'Auditorium', 'Messages'],
-  faculty: ['Home', 'Facility Booking', 'My Bookings', 'Halls', 'Auditorium', 'Messages'],
-  student_rep: ['Home', 'Facility Booking', 'My Bookings', 'Halls', 'Messages'],
+  admin: ['Home', 'Requests', 'History & Reports', 'Facility Usage', 'Facilities', 'Course Enrollment', 'Timetable & Calendar', 'Users'],
+  secretary: ['Home', 'Facility Booking', 'Hall Booking', 'Auditorium Request', 'My Requests'],
+  faculty: ['Home', 'Facility Booking', "Today's Periods", 'Hall Booking', 'Auditorium Request', 'My Requests'],
+  student_rep: ['Home', 'Facility Booking', "Today's Periods", 'Hall Booking', 'My Requests'],
   student: ['Home', 'My Timetable'],
 }
 
@@ -21,6 +21,18 @@ describe('route config', () => {
         expect(canOpen(ROUTES.find(r => r.path === item.path), role)).toBe(true)
       }
     }
+  })
+
+  it('gives every menu entry except Home a summary for the home page', () => {
+    for (const role of Object.keys(EXPECTED_MENUS)) {
+      for (const item of navItemsFor(role).filter(i => i.path !== '/home')) expect(item.summary).toMatch(/\w/)
+    }
+  })
+
+  it('lets every role open the account page, outside the main menu', () => {
+    const account = ROUTES.find(r => r.path === '/account')
+    expect(account.nav).toBeUndefined()
+    for (const role of Object.keys(EXPECTED_MENUS)) expect(canOpen(account, role)).toBe(true)
   })
 
   it('lets no one without a role open anything', () => {

@@ -1,124 +1,129 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../app/auth'
-import { addDays, todayStr, windowDays } from '../../lib/campusTime'
+import { addDays, formatDate, todayStr, windowDays } from '../../lib/campusTime'
 import { getErrorMessage } from '../../lib/errors'
-import { pdfFileError } from '../../lib/pdfFile'
+import { useApi } from '../../hooks/useApi'
 import Button from '../../components/ui/Button'
+import Card from '../../components/ui/Card'
+import Notice from '../../components/ui/Notice'
 import PageHeader from '../../components/layout/PageHeader'
-import { submitAuditoriumRequest } from './api'
-
-// The two venues are fixed in the UI for now; making them managed facilities is open question Q13.
-const AUDITORIUMS = [
-  { name: 'Vivekananda Auditorium', location: 'Block A', capacity: 500, features: ['AC', 'Projector', 'Sound System'] },
-  { name: 'Tag Auditorium', location: 'Block B', capacity: 300, features: ['Projector', 'Sound System'] },
-]
+import { Field, TextAreaField, TextField } from '../../components/ui/Field'
+import { EmptyState, QueryView } from '../../components/ui/States'
+import { getAuditoriums, submitAuditoriumRequest } from './api'
+import { requestErrors } from './validation'
 
 const EMPTY_FORM = { date: '', startTime: '', endTime: '', eventName: '', additionalInfo: '' }
-const INPUT = 'rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40'
 
-/** Request an auditorium (Faculty and Secretary, Q2b); an admin approves it. */
+/** Request an auditorium (Faculty and Secretary, Q2b); an admin approves it. Venues come from the server (Q13). */
 export default function AuditoriumRequestPage() {
+  const query = useApi(getAuditoriums, [])
+  const [submitted, setSubmitted] = useState(null)
+
+  return (
+    <div className="mx-auto max-w-3xl space-y-6">
+      <PageHeader description="Choose a venue and send a request with a supporting PDF. The administrator accepts or rejects it." />
+      {submitted && (
+        <Notice kind="success" role="status" title={`Request sent for ${submitted.venue} on ${formatDate(submitted.date)}.`}>
+          It is waiting for approval. Follow it in <Link to="/messages">My Requests</Link>.
+        </Notice>
+      )}
+      <QueryView
+        query={query}
+        loadingMessage="Loading auditoriums..."
+        errorTitle="Could not load auditoriums"
+        isEmpty={list => list.length === 0}
+        empty={<EmptyState title="No auditoriums available">None are open for requests right now. Ask the administrator.</EmptyState>}
+      >
+        {auditoriums => <RequestForm auditoriums={auditoriums} onSent={setSubmitted} />}
+      </QueryView>
+    </div>
+  )
+}
+
+function RequestForm({ auditoriums, onSent }) {
   const { user } = useAuth()
   const minDate = todayStr()
   const maxDate = addDays(minDate, windowDays(user.role))
-  const [venue, setVenue] = useState(null)
+  const [venue, setVenue] = useState('')
   const [form, setForm] = useState(EMPTY_FORM)
   const [pdf, setPdf] = useState(null)
-  const [error, setError] = useState('')
+  const [fileKey, setFileKey] = useState(0)
+  const [errors, setErrors] = useState({})
   const [sending, setSending] = useState(false)
-  const [submitted, setSubmitted] = useState(null)
 
-  const choose = audi => {
-    setVenue(audi)
-    setSubmitted(null)
-    setError('')
-  }
   const change = e => setForm(f => ({ ...f, [e.target.name]: e.target.value }))
 
   const handleSubmit = async e => {
     e.preventDefault()
-    const problem = form.endTime && form.startTime && form.endTime <= form.startTime
-      ? 'The end time must be after the start time.'
-      : pdfFileError(pdf)
-    if (problem) { setError(problem); return }
-    setError('')
+    const problems = requestErrors(form, pdf)
+    if (!venue) problems.venue = 'Choose an auditorium.'
+    setErrors(problems)
+    if (Object.keys(problems).length) return
     const data = new FormData()
-    data.append('venue', venue.name)
+    data.append('venue', venue)
     for (const key of ['date', 'startTime', 'endTime', 'eventName']) data.append(key, form[key].trim())
     data.append('additionalInfo', form.additionalInfo.trim())
     data.append('pdf', pdf)
     setSending(true)
     try {
       await submitAuditoriumRequest(data)
-      setSubmitted({ venue: venue.name, date: form.date })
+      onSent({ venue, date: form.date })
       setForm(EMPTY_FORM)
       setPdf(null)
-      setVenue(null)
+      setFileKey(k => k + 1)
+      setVenue('')
     } catch (err) {
-      setError(getErrorMessage(err, 'Could not send the request.'))
+      setErrors({ form: getErrorMessage(err, 'Could not send the request.') })
     } finally {
       setSending(false)
     }
   }
 
   return (
-    <div className="mx-auto max-w-3xl">
-      <PageHeader title="Auditorium Request" description="Choose a venue and send a request; the administrator approves it." />
-
-      {submitted && (
-        <div role="status" className="mb-6 rounded-xl border-2 border-green-300 bg-green-50 p-5 text-center">
-          <p className="font-bold text-green-800">Request sent for {submitted.venue} on {submitted.date}.</p>
-          <p className="mt-1 text-sm text-slate-700">It is awaiting approval. Follow it in <Link to="/messages" className="font-semibold text-primary underline">Messages</Link>.</p>
+    <form onSubmit={handleSubmit} noValidate className="space-y-6">
+      {errors.form && <Notice kind="error">{errors.form}</Notice>}
+      <fieldset>
+        <legend className="mb-3 section-title">1. Choose an auditorium <span aria-hidden="true" className="text-red-700">*</span></legend>
+        {errors.venue && <p className="field-error mb-2" role="alert">{errors.venue}</p>}
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {auditoriums.map(a => (
+            <label
+              key={a.name}
+              className={`card flex cursor-pointer gap-3 p-4 transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand-600 ${venue === a.name ? 'border-brand-600 bg-brand-50 ring-1 ring-brand-600' : 'hover:border-slate-300'}`}
+            >
+              <input type="radio" name="venue" value={a.name} checked={venue === a.name} onChange={() => setVenue(a.name)} className="mt-1 h-4 w-4 focus-visible:outline-none" />
+              <span className="min-w-0 text-sm">
+                <span className="block font-semibold text-slate-900">{a.name}</span>
+                {a.location && <span className="block text-slate-600">{a.location}</span>}
+                {a.capacity && <span className="block text-slate-600">{a.capacity} seats</span>}
+                {a.features?.length > 0 && <span className="block text-slate-600">{a.features.join(', ')}</span>}
+              </span>
+            </label>
+          ))}
         </div>
-      )}
+      </fieldset>
 
-      <h2 className="mb-3 text-base font-semibold text-slate-800">Select auditorium</h2>
-      <div role="group" aria-label="Auditorium" className="mb-8 flex flex-wrap gap-4">
-        {AUDITORIUMS.map(a => (
-          <button
-            key={a.name} type="button" aria-pressed={venue?.name === a.name} onClick={() => choose(a)}
-            className={`min-w-[240px] flex-1 rounded-xl border-2 p-5 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${venue?.name === a.name ? 'border-primary bg-beige-50 shadow-md' : 'border-slate-200 bg-white hover:border-primary/40'}`}
-          >
-            <span className="mb-1 block font-bold text-primary">{a.name}</span>
-            <span className="block text-sm text-slate-600">Location: {a.location}</span>
-            <span className="block text-sm text-slate-600">Capacity: {a.capacity}</span>
-            <span className="block text-sm text-slate-600">Features: {a.features.join(', ')}</span>
-          </button>
-        ))}
-      </div>
-
-      {venue && (
-        <form onSubmit={handleSubmit} className="flex flex-col gap-4 rounded-xl bg-white p-6 shadow">
-          <h2 className="text-base font-bold text-primary">Booking details — {venue.name}</h2>
-          {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
-          <p className="text-xs text-slate-500">Fields marked <span className="text-red-600">*</span> are required.</p>
+      <Card title="2. Event details" description={`You can request up to ${formatDate(maxDate)}.`}>
+        <div className="space-y-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <Field label="Date" required><input id="audi-date" type="date" name="date" value={form.date} onChange={change} min={minDate} max={maxDate} required className={INPUT} /></Field>
-            <Field label="Start time" required><input id="audi-start" type="time" name="startTime" value={form.startTime} onChange={change} required className={INPUT} /></Field>
-            <Field label="End time" required><input id="audi-end" type="time" name="endTime" value={form.endTime} onChange={change} required className={INPUT} /></Field>
+            <TextField label="Date" type="date" name="date" required min={minDate} max={maxDate} value={form.date} onChange={change} error={errors.date} />
+            <TextField label="Start time" type="time" name="startTime" required value={form.startTime} onChange={change} error={errors.startTime} />
+            <TextField label="End time" type="time" name="endTime" required value={form.endTime} onChange={change} error={errors.endTime} />
           </div>
-          <Field label="Event name" required><input id="audi-event" name="eventName" value={form.eventName} onChange={change} required maxLength={200} className={INPUT} /></Field>
-          <Field label="Additional information"><textarea id="audi-info" name="additionalInfo" value={form.additionalInfo} onChange={change} rows={3} maxLength={1000} className={`${INPUT} resize-none`} /></Field>
-          <Field label="Supporting PDF (max 2 MB)" required>
-            <input id="audi-pdf" type="file" accept="application/pdf" required onChange={e => setPdf(e.target.files[0] || null)} className="text-sm" />
+          <TextField label="Event name" name="eventName" required maxLength={200} value={form.eventName} onChange={change} error={errors.eventName} />
+          <TextAreaField label="Additional information" name="additionalInfo" maxLength={1000} value={form.additionalInfo} onChange={change} hint="Optional. Anything the administrator should know." />
+          <Field label="Supporting PDF" required error={errors.pdf} hint="PDF only, up to 2 MB.">
+            {field => (
+              <input key={fileKey} type="file" accept="application/pdf" onChange={e => setPdf(e.target.files[0] || null)} className="block w-full text-sm file:mr-3 file:h-9 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:font-semibold file:text-slate-800 hover:file:bg-slate-200" {...field} />
+            )}
           </Field>
-          <Button type="submit" loading={sending}>Submit request</Button>
-        </form>
-      )}
-    </div>
-  )
-}
+        </div>
+      </Card>
 
-/** A label for the single control passed as children (linked by the control's id). */
-function Field({ label, required, children }) {
-  const id = children.props.id
-  return (
-    <div className="flex flex-col gap-1">
-      <label htmlFor={id} className="text-sm font-semibold text-slate-700">
-        {label}{required && <span aria-hidden="true" className="text-red-600"> *</span>}
-      </label>
-      {children}
-    </div>
+      <div className="flex justify-end">
+        <Button type="submit" loading={sending}>Send request</Button>
+      </div>
+    </form>
   )
 }

@@ -5,8 +5,12 @@ import { getErrorMessage } from '../../../lib/errors'
 import { useConfirm, useToast } from '../../../components/ui/feedback'
 import Button from '../../../components/ui/Button'
 import DataTable from '../../../components/ui/DataTable'
+import Dialog from '../../../components/ui/Dialog'
+import Notice from '../../../components/ui/Notice'
+import { SelectField, TextField } from '../../../components/ui/Field'
 import { EmptyState, QueryView } from '../../../components/ui/States'
-import { deleteUser, deleteUsers } from '../api'
+import { MAX_PASSWORD } from '../../account/validation'
+import { deleteUser, deleteUsers, resetUserPassword } from '../api'
 
 const DELETE_EFFECT = 'Their future bookings are released and their open requests withdrawn. Booking history is kept.'
 
@@ -18,6 +22,7 @@ export default function ManageUsers({ query }) {
   const [search, setSearch] = useState('')
   const [selected, setSelected] = useState(() => new Set())
   const [busy, setBusy] = useState(false)
+  const [resetting, setResetting] = useState(null)
 
   const removeOne = async userId => {
     const ok = await confirm({ title: `Delete user ${userId}?`, message: DELETE_EFFECT, confirmLabel: 'Delete user', danger: true })
@@ -70,17 +75,22 @@ export default function ManageUsers({ query }) {
         const columns = [
           {
             key: 'select',
-            label: <input type="checkbox" checked={allChecked} onChange={toggleAll} aria-label="Select all shown users" className="h-4 w-4 accent-red-600" />,
+            label: <input type="checkbox" checked={allChecked} onChange={toggleAll} aria-label="Select all shown users" className="h-4 w-4" />,
             render: u => (u.userId === me.userId ? null : (
-              <input type="checkbox" checked={selected.has(u.userId)} onChange={() => toggle(u.userId)} aria-label={`Select ${u.userId}`} className="h-4 w-4 accent-red-600" />
+              <input type="checkbox" checked={selected.has(u.userId)} onChange={() => toggle(u.userId)} aria-label={`Select ${u.userId}`} className="h-4 w-4" />
             )),
           },
           { key: 'userId', label: 'User ID', className: 'font-medium', render: u => <>{u.userId}{u.userId === me.userId && <span className="ml-1 text-xs text-slate-500">(you)</span>}</> },
           { key: 'role', label: 'Role', render: u => roleLabel(u.role) },
           { key: 'email', label: 'Email', className: 'text-slate-600' },
           {
-            key: 'actions', label: 'Action',
-            render: u => (u.userId === me.userId ? null : <Button size="sm" variant="danger" disabled={busy} onClick={() => removeOne(u.userId)}>Delete</Button>),
+            key: 'actions', label: <span className="sr-only">Actions</span>,
+            render: u => (u.userId === me.userId ? null : (
+              <div className="flex flex-wrap justify-end gap-2">
+                <Button size="sm" variant="secondary" disabled={busy} onClick={() => setResetting(u.userId)} aria-label={`Set new password for ${u.userId}`}>Set password</Button>
+                <Button size="sm" variant="danger" disabled={busy} onClick={() => removeOne(u.userId)} aria-label={`Delete ${u.userId}`}>Delete</Button>
+              </div>
+            )),
           },
         ]
 
@@ -88,27 +98,61 @@ export default function ManageUsers({ query }) {
           <div className="mx-auto flex max-w-4xl flex-col gap-4">
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div className="flex flex-wrap items-end gap-3">
-                <div className="flex flex-col gap-1">
-                  <label htmlFor="user-search" className="text-xs font-semibold text-slate-700">Search</label>
-                  <input id="user-search" type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="User ID or email" className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40" />
-                </div>
-                <div className="flex flex-col gap-1">
-                  <label htmlFor="user-role" className="text-xs font-semibold text-slate-700">Role</label>
-                  <select id="user-role" value={role} onChange={e => setRole(e.target.value)} className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40">
-                    <option value="">All roles</option>
-                    {ALL_ROLES.map(r => <option key={r} value={r}>{roleLabel(r)}</option>)}
-                  </select>
-                </div>
-                <p className="pb-1.5 text-sm text-slate-600">{shown.length} user{shown.length !== 1 ? 's' : ''}</p>
+                <TextField label="Search" type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="User ID or email" className="w-56" />
+                <SelectField label="Role" value={role} onChange={e => setRole(e.target.value)} placeholder="All roles" options={ALL_ROLES.map(r => ({ value: r, label: roleLabel(r) }))} className="w-44" />
+                <p className="pb-2 text-sm text-slate-600" aria-live="polite">{shown.length} user{shown.length !== 1 ? 's' : ''}</p>
               </div>
               {selected.size > 0 && <Button variant="danger" loading={busy} onClick={removeSelected}>Delete selected ({selected.size})</Button>}
             </div>
             {shown.length === 0
               ? <EmptyState title="No users match" />
               : <DataTable columns={columns} rows={shown} rowKey={u => u.userId} caption="Users" rowClassName={u => (selected.has(u.userId) ? '!bg-red-50' : '')} />}
+            {resetting && <ResetPasswordDialog userId={resetting} onClose={() => setResetting(null)} />}
           </div>
         )
       }}
     </QueryView>
+  )
+}
+
+/** Admin sets a new password for another user (Q14). Their other sessions end; no email is sent. */
+function ResetPasswordDialog({ userId, onClose }) {
+  const toast = useToast()
+  const [password, setPassword] = useState('')
+  const [repeat, setRepeat] = useState('')
+  const [errors, setErrors] = useState({})
+  const [saving, setSaving] = useState(false)
+
+  const submit = async e => {
+    e.preventDefault()
+    const problems = {}
+    if (!password) problems.password = 'Enter a new password.'
+    else if (password.length > MAX_PASSWORD) problems.password = `Use at most ${MAX_PASSWORD} characters.`
+    if (password && repeat !== password) problems.repeat = 'The two passwords do not match.'
+    setErrors(problems)
+    if (Object.keys(problems).length) return
+    setSaving(true)
+    try {
+      const res = await resetUserPassword(userId, password)
+      toast.success(res?.message || `New password set for ${userId}.`)
+      onClose()
+    } catch (err) {
+      setErrors({ form: getErrorMessage(err, 'Could not set the password.') })
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Dialog title={`Set a new password for ${userId}`} description="They are signed out everywhere and must use this password next time. Tell them the new password yourself; no email is sent." onClose={onClose}>
+      <form onSubmit={submit} noValidate className="space-y-4">
+        {errors.form && <Notice kind="error">{errors.form}</Notice>}
+        <TextField label="New password" type="password" autoComplete="new-password" required maxLength={MAX_PASSWORD} value={password} onChange={e => setPassword(e.target.value)} error={errors.password} />
+        <TextField label="Repeat new password" type="password" autoComplete="new-password" required value={repeat} onChange={e => setRepeat(e.target.value)} error={errors.repeat} />
+        <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+          <Button variant="secondary" onClick={onClose}>Cancel</Button>
+          <Button type="submit" loading={saving}>Set password</Button>
+        </div>
+      </form>
+    </Dialog>
   )
 }

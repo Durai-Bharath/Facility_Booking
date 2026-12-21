@@ -3,6 +3,7 @@ import { AuthContext } from './auth'
 import { clearSession, isSessionKey, readSession, saveSession } from '../lib/session'
 import { onUnauthorized } from '../lib/apiClient'
 import { login as loginRequest } from '../features/auth/api'
+import { changePassword as changePasswordRequest } from '../features/account/api'
 
 export const SESSION_EXPIRED_NOTICE = 'Your session has expired. Please sign in again.'
 
@@ -30,6 +31,14 @@ export default function AuthProvider({ children }) {
     return next
   }, [])
 
+  // The server signs out every other session of this user; the token it returns keeps this one.
+  const changePassword = useCallback(async (currentPassword, newPassword) => {
+    const data = await changePasswordRequest(currentPassword, newPassword)
+    const current = readSession()
+    if (current) saveSession(data.token, current.user)
+    return data
+  }, [])
+
   useEffect(() => onUnauthorized(() => logout(SESSION_EXPIRED_NOTICE)), [logout])
 
   // Signing in or out in another tab applies here too.
@@ -39,6 +48,6 @@ export default function AuthProvider({ children }) {
     return () => window.removeEventListener('storage', onStorage)
   }, [])
 
-  const value = useMemo(() => ({ user, login, logout, notice }), [user, login, logout, notice])
+  const value = useMemo(() => ({ user, login, logout, notice, changePassword }), [user, login, logout, notice, changePassword])
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

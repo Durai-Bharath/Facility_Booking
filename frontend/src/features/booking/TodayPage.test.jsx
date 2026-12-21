@@ -39,11 +39,12 @@ const cardOf = async n => (await screen.findByRole('heading', { name: `Period ${
 
 describe("Today's periods page", () => {
   it("shows today's eight periods in IST, and locks the one that has started", async () => {
-    renderPage(<TodayPage />, { user: { userId: 'fac1', role: 'faculty' } })
-    expect(await screen.findByRole('heading', { name: /21 Dec,? 2026/ })).toBeInTheDocument()
+    renderPage(<TodayPage />, { user: { userId: 'fac1', role: 'faculty' }, path: '/booking' })
+    expect(await screen.findByRole('heading', { level: 1, name: "Today's Periods" })).toBeInTheDocument()
+    expect(screen.getByText(/21 Dec,? 2026/)).toBeInTheDocument()
     expect(screen.getAllByRole('heading', { name: /^Period \d$/ })).toHaveLength(8)
     expect(within(await cardOf(1)).getByText(/can no longer be changed/)).toBeInTheDocument()
-    expect(within(await cardOf(3)).getByRole('button', { name: 'Book' })).toBeInTheDocument()
+    expect(within(await cardOf(3)).getByRole('button', { name: 'Book room or lab' })).toBeInTheDocument()
   })
 
   it('frees your own booking after confirmation', async () => {
@@ -57,10 +58,11 @@ describe("Today's periods page", () => {
   })
 
   it('is read-only for students', async () => {
-    renderPage(<TodayPage />, { user: { userId: 'stu1', role: 'student' } })
+    renderPage(<TodayPage />, { user: { userId: 'stu1', role: 'student' }, path: '/booking' })
     await cardOf(3)
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
-    expect(screen.getByText('Your timetable for today')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'My Timetable' })).toBeInTheDocument()
+    expect(screen.getByText(/your classes today/)).toBeInTheDocument()
   })
 
   it('says when today is a holiday', async () => {

@@ -26,6 +26,8 @@ export const registerUser = user => api.post('/register', user).then(body)
 export const registerUsers = users => api.post('/register/bulk', { users }).then(body)
 export const deleteUser = userId => api.delete(`/users/${encodeURIComponent(userId)}`).then(body)
 export const deleteUsers = userIds => api.post('/users/bulk-delete', { userIds }).then(body)
+/** Admin sets a new password for another user (Q14); that user's sessions end. */
+export const resetUserPassword = (userId, newPassword) => api.post(`/users/${encodeURIComponent(userId)}/password`, { newPassword }).then(body)
 
 // Enrollment
 export const getEnrollments = () => api.get('/enrollment/all').then(body)

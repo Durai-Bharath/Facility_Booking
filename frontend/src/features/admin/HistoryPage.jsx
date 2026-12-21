@@ -114,8 +114,8 @@ function HallRequestHistory() {
   const requests = useApi(() => filterHallRequests({ hallName: hallName.trim() || undefined, date: date || undefined }), [hallName, date])
 
   const exportCsv = list => downloadCSV(
-    ['User', 'Hall Name', 'Date', 'Start Time', 'End Time', 'Status', 'Requested At'],
-    list.map(r => [r.userId, r.hallName, r.date, r.startTime, r.endTime, r.status, formatStamp(r.bookedAt)]),
+    ['User', 'Hall Name', 'Date', 'Start Time', 'End Time', 'Event', 'Status', 'Requested At'],
+    list.map(r => [r.userId, r.hallName, r.date, r.startTime, r.endTime, r.eventName, r.status, formatStamp(r.bookedAt)]),
     'hall_requests.csv',
   )
   const columns = [
@@ -123,6 +123,7 @@ function HallRequestHistory() {
     { key: 'hallName', label: 'Hall' },
     { key: 'date', label: 'Date', className: 'whitespace-nowrap', render: r => formatDate(r.date) },
     { key: 'time', label: 'Time', className: 'whitespace-nowrap tabular-nums', render: r => `${r.startTime}–${r.endTime}` },
+    { key: 'eventName', label: 'Event' },
     { key: 'status', label: 'Status', render: r => <StatusBadge status={r.status} /> },
     { key: 'bookedAt', label: 'Requested at', className: 'text-xs text-slate-600', render: r => formatStamp(r.bookedAt) },
   ]

@@ -10,7 +10,8 @@ let unauthorizedHandler = null
 
 /**
  * Register what happens when the server rejects the session (401). The AuthProvider uses this to
- * sign out inside the app instead of reloading the page. Returns an unregister function.
+ * sign out inside the app instead of reloading the page. The handler gets the server's error code
+ * (e.g. PASSWORD_CHANGED) so the login page can say why. Returns an unregister function.
  */
 export function onUnauthorized(handler) {
   unauthorizedHandler = handler
@@ -31,7 +32,7 @@ api.interceptors.response.use(
     // A 401 from the login call means wrong credentials, not an expired session: leave it to the form.
     if (err.response?.status === 401 && !err.config?.skipAuthRedirect) {
       clearSession()
-      unauthorizedHandler?.()
+      unauthorizedHandler?.(err.response.data?.code)
     }
     return Promise.reject(err)
   }

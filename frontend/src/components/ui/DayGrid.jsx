@@ -6,7 +6,7 @@ import { PERIOD_TIMES } from '../../constants/periods'
  */
 export default function DayGrid({ caption, facilities, renderCell, rowLabel }) {
   return (
-    <div className="card overflow-x-auto">
+    <div className="card relative overflow-x-auto">
       <table className="w-full min-w-[46rem] table-fixed border-collapse text-sm">
         <caption className="sr-only">{caption}</caption>
         <thead>

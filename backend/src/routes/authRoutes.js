@@ -41,7 +41,7 @@ function createAuthRouter({ loginLimiter }) {
   router.post('/register', auth, adminOnly, validate(schemas.auth.register), async (req, res) => {
     const { userId, password, role, email } = req.body;
     const existing = await User.exists({ userId });
-    if (existing) return res.status(409).json({ error: 'userId already registered', code: 'DUPLICATE' });
+    if (existing) return res.status(409).json({ error: `A user with ID ${userId} already exists.`, code: 'DUPLICATE' });
 
     const hashed = await hashPassword(password);
     await User.create({ userId, password: hashed, role, email });

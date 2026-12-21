@@ -1,0 +1,12 @@
+{
+  "name": "facility-booking-e2e",
+  "private": true,
+  "description": "Browser end-to-end tests: built frontend + real backend + throwaway in-memory MongoDB",
+  "scripts": {
+    "test": "playwright test",
+    "report": "playwright show-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1"
+  }
+}

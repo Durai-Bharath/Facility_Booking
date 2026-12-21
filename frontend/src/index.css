@@ -43,7 +43,8 @@
    rules whose class names do not appear in the source files, and these come from the library's CSS. */
 .react-datepicker { @apply !border-slate-200 !font-sans; }
 .react-datepicker__header { @apply !border-slate-200 !bg-slate-50; }
-.react-datepicker__day--selected,
-.react-datepicker__day--keyboard-selected { @apply !bg-brand-700 !text-white; }
+.react-datepicker__day--selected { @apply !bg-brand-700 !text-white; }
+/* The keyboard cursor (also placed on the 1st after changing month) must not look like a selection. */
+.react-datepicker__day--keyboard-selected:not(.react-datepicker__day--selected) { @apply !bg-transparent !text-inherit ring-1 ring-inset ring-brand-400; }
 .react-datepicker__day:not(.react-datepicker__day--disabled):not(.react-datepicker__day--selected):hover { @apply !bg-brand-100; }
 .react-datepicker__day--disabled { @apply !text-slate-300; }

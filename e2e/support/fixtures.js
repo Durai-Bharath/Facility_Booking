@@ -1,0 +1,51 @@
+const base = require('@playwright/test')
+const { ensureClockEnv, shiftClock } = require('./clock.cjs')
+const { login, PASSWORD, ADMIN } = require('./api')
+
+const test = base.test.extend({
+  // Every page runs on the same shifted clock as the backend.
+  page: async ({ page }, use) => {
+    await page.addInitScript(shiftClock, ensureClockEnv().offsetMs)
+    await use(page)
+  },
+})
+
+/** A second, independent browser (own storage) on the same shifted clock, for multi-user journeys. */
+async function newUserPage(browser) {
+  const context = await browser.newContext({ timezoneId: 'Asia/Kolkata', locale: 'en-IN', viewport: { width: 1366, height: 900 } })
+  await context.addInitScript(shiftClock, ensureClockEnv().offsetMs)
+  return context.newPage()
+}
+
+/** Signs in through the API and stores the session the way the app does, then opens `path`. */
+async function signIn(page, userId, path = '/home') {
+  const password = userId === ADMIN.userId ? ADMIN.password : PASSWORD
+  const { token, role } = await login(userId, password)
+  await page.goto('/')
+  await page.evaluate(([t, u, r]) => {
+    localStorage.setItem('token', t)
+    localStorage.setItem('user', JSON.stringify({ userId: u, role: r }))
+  }, [token, userId, role])
+  await page.goto(path)
+  return token
+}
+
+/** Accepts the app's confirm dialog. */
+async function confirmDialog(page, buttonName) {
+  const dialog = page.getByRole('alertdialog')
+  await base.expect(dialog).toBeVisible()
+  await dialog.getByRole('button', { name: buttonName }).click()
+  await base.expect(dialog).toBeHidden()
+}
+
+/** A toast message (status or alert) containing `text`. */
+function toast(page, text) {
+  return page.locator('[aria-live] [role="status"], [aria-live] [role="alert"]').filter({ hasText: text })
+}
+
+/** The row for period N on Today's Periods / My Timetable. */
+function periodRow(page, n) {
+  return page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: `Period ${n}`, exact: true }) })
+}
+
+module.exports = { test, expect: base.expect, signIn, newUserPage, confirmDialog, toast, periodRow }

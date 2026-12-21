@@ -46,6 +46,15 @@ describe('api client', () => {
     expect(handler).toHaveBeenCalledOnce()
   })
 
+  it("passes the server's reason to the handler", async () => {
+    signIn()
+    const handler = vi.fn()
+    const off = onUnauthorized(handler)
+    await expect(api.get('/allFacilities', { adapter: respondWith(401, { code: 'PASSWORD_CHANGED' }) })).rejects.toThrow()
+    off()
+    expect(handler).toHaveBeenCalledWith('PASSWORD_CHANGED')
+  })
+
   it('leaves a failed login to the form (no sign-out handler)', async () => {
     const handler = vi.fn()
     const off = onUnauthorized(handler)

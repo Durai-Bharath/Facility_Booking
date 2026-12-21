@@ -5,8 +5,8 @@ const { issuedBeforePasswordChange } = require('../lib/passwords');
 
 // Response bodies keep the original `error` strings (the frontend reads them); `code` is added.
 
-function unauthorized(res, error) {
-  return res.status(401).json({ error, code: 'UNAUTHORIZED' });
+function unauthorized(res, error, code = 'UNAUTHORIZED') {
+  return res.status(401).json({ error, code });
 }
 
 /**
@@ -29,9 +29,9 @@ async function auth(req, res, next) {
   if (typeof payload?.userId !== 'string') return unauthorized(res, 'Invalid or expired token');
 
   const user = await User.findOne({ userId: payload.userId }).select('_id userId role passwordChangedAt').lean();
-  if (!user) return unauthorized(res, 'Your account no longer exists');
+  if (!user) return unauthorized(res, 'Your account no longer exists', 'ACCOUNT_REMOVED');
   if (issuedBeforePasswordChange(payload.iat, user.passwordChangedAt)) {
-    return unauthorized(res, 'Your password was changed. Please sign in again.');
+    return unauthorized(res, 'Your password was changed. Please sign in again.', 'PASSWORD_CHANGED');
   }
 
   req.user = { id: user._id, userId: user.userId, role: user.role };

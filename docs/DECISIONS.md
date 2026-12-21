@@ -94,6 +94,10 @@ Details I'll apply unless you say otherwise:
 - **Marking a holiday** uses the normal primary button; it isn't destructive.
 - The two auditoriums created by the migration use the details from the old request page: Vivekananda (Block A, 500 seats, AC, projector, sound system) and Tag (Block B, 300 seats, projector, sound system). Edit them on the Facilities page if these are wrong.
 
+## Clarified during Phase 6
+
+- **Student Rep window** "within 7 days" is today plus the next 6 days (as implemented since before Phase 3, on both server and page). From a Monday, the last weekday a rep can book is Friday. Say if you meant today plus 7.
+
 ## Still open
 
 Nothing blocking. Q9 (timetable clash check) was not selected.

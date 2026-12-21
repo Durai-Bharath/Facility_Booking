@@ -19,7 +19,7 @@ A full-stack web application for booking and managing university facilities: cla
 | Frontend | React 19, Vite 6, Tailwind CSS 3, React Router 7, Axios, react-datepicker, jsPDF (loaded on demand) |
 | Backend | Node.js (≥ 20), Express 5, Mongoose 8, JWT, helmet, express-rate-limit, zod (config and request validation), Multer, PDFKit, Nodemailer |
 | Database | MongoDB (Atlas in production) |
-| Tests | Vitest, Supertest, mongodb-memory-server, React Testing Library |
+| Tests | Vitest, Supertest, mongodb-memory-server, React Testing Library, Playwright (E2E) |
 
 ## Repository layout
 
@@ -53,6 +53,7 @@ frontend/
                        error messages, CSV/PDF helpers
     constants/         roles and period times
     test/              test setup and renderPage() helper
+e2e/                   Playwright end-to-end tests: support/ (servers, shifted clock, API seeding), tests/
 docs/                  audit report, decisions, design system, implementation log, test report, migration guide
 manuals/               per-role user manuals (PDF)
 ```
@@ -135,6 +136,18 @@ npm run lint
 npm run build
 ```
 
+End-to-end tests drive the real app in a browser (Playwright). They build the frontend, start the real backend on a fresh in-memory MongoDB, seed it through the API, and run every journey. Install the backend and frontend dependencies first, then:
+
+```bash
+cd e2e
+npm install
+npx playwright install chromium     # or skip this and use an installed Google Chrome:
+npm test                            # E2E_BROWSER_CHANNEL=chrome npm test
+npm run report                      # HTML report of the last run (traces kept for failures)
+```
+
+The E2E servers use ports 8199 and 4299 (`E2E_BACKEND_PORT`, `E2E_FRONTEND_PORT`), run with `NODE_ENV=test` (no `.env` is read, mail is off) and on a clock shifted to the next Monday 08:00 IST, so time-based rules give the same results whatever day the tests run. Nothing reaches a real database or backend.
+
 Backend tests run with `NODE_ENV=test`. In that mode `backend/.env` is **not** read, and each test file starts its own in-memory MongoDB, so tests can never reach a real database. The first run downloads a MongoDB binary (about 100 MB). Results are recorded in [docs/TEST_REPORT.md](docs/TEST_REPORT.md).
 
 ## How booking data is stored
@@ -187,7 +200,7 @@ The server enforces these permissions (and the UI follows them). The full role-b
 ## Contributing
 
 1. Branch from `main` (`feature/...` or `fix/...`).
-2. Keep changes small; run `npm test` and `npm run lint` in each package you touched, and `npm run build` for the frontend.
+2. Keep changes small; run `npm test` and `npm run lint` in each package you touched, `npm run build` for the frontend, and `npm test` in `e2e/` for changes a user would notice.
 3. Never commit `.env` files or credentials; update `.env.example` when you add a variable.
 4. Update the docs when behaviour or configuration changes.
 

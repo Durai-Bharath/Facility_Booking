@@ -4,7 +4,7 @@
  */
 export default function DataTable({ columns, rows, rowKey, caption, rowClassName }) {
   return (
-    <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-card">
+    <div className="relative overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-card">
       <table className="w-full border-collapse text-sm">
         {caption && <caption className="sr-only">{caption}</caption>}
         <thead>

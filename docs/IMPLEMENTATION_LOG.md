@@ -333,3 +333,41 @@ Logo resized from 500 kB to 13.5 kB; favicon added; unused `vite.svg` removed. P
 ### Deployment
 
 Run `migrate-phase5.js` (after `migrate-phase3.js`) on each existing database, after a backup. Without it the auditorium request page lists no venues.
+
+## Phase 6: End-to-end tests (2026-12-21)
+
+Branch `reengineering/phase-6-e2e`.
+
+### Harness (`e2e/`)
+
+**What:** Playwright 1.66 in its own package. `playwright test` builds the production frontend (backend URL empty, served by `vite preview` with the `/api` proxy), starts the real backend with `NODE_ENV=test` on a fresh `mongodb-memory-server` database, seeds shared data through the API, then runs the journeys one at a time (they share one database). Servers stop when the run ends.
+**Clock:** booking rules depend on IST "now", so the backend process and every browser page run on a clock shifted to the next Monday 08:00 IST (`e2e/support/clock.cjs`). Results don't depend on the day or hour of the run. No application code knows about it.
+**Why not Docker (the audit's plan):** `mongodb-memory-server` is already a backend dependency, starts a real `mongod`, and needs no Docker on a contributor's machine or CI runner.
+**Safety:** `NODE_ENV=test` skips `backend/.env`, mail is off, and a seed check fails the run if the developer's `VITE_BACKEND_URL` ends up in the E2E bundle.
+
+### Journeys (40 tests)
+
+| File | Covers |
+|---|---|
+| `auth.spec.js` | Sign in, sign out, wrong password, empty form, deep link after sign-in, invalid token → login notice; each role's exact menu and every entry opening; pages outside the role redirect home; the server refusing the same operations directly |
+| `booking.spec.js` | Date booking stored and visible to others; two browsers booking one slot (second refused, sees who has it); Student Rep window in the calendar and on the server; today's-period booking with a course reaching its faculty and students; only the booker can free; projector on a timetabled class; cancelling a confirm |
+| `requests.spec.js` | Hall request with PDF → admin accepts → overlapping request auto-rejected → statuses for both requesters → time no longer offered → history; rejection; auditorium request and withdrawal; client-side validation |
+| `admin.spec.js` | Register and duplicate; bulk CSV with a duplicate; deleting a user frees future bookings and keeps history; admin password reset signs the user out with the reason; own password change; new auditorium shown to requesters; stopping bookings hides a facility; enrollment → timetable → week generation → room occupied and student's week updated; holiday closed for booking |
+| `mobile.spec.js` (Pixel 7) | Menu drawer; 15 pages of three roles fit a phone screen |
+
+### Defects found and fixed
+
+| Found by | Problem | Fix |
+|---|---|---|
+| Phone check | Facility Usage scrolled sideways on phones: screen-reader text in empty grid cells (absolutely positioned) escaped the grid's scroll frame | Scroll frames of `DayGrid`, `DataTable` and the timetable grid are positioned (`relative`) |
+| Booking journey | After changing month, the date picker showed the 1st filled in like the selected date (its keyboard cursor had the selected style, Phase 5) | Cursor shown as a thin outline |
+| Password journey | A user signed out by a password change saw "Your session has expired" | 401s carry `PASSWORD_CHANGED` / `ACCOUNT_REMOVED`; the login page explains each |
+| Register journey | Duplicate user ID showed "userId already registered" | "A user with ID X already exists." |
+| Request journey | History's hall requests had no event name, so two requests for one hall looked the same | Event column, also in the CSV |
+| Timetable journey | Every empty slot's button was just "Place CS101" | Named "Place CS101 on Tue period 6" |
+| Facilities journey | Every row's "Stop bookings" button had the same name | Named "Stop bookings for P2" |
+
+### API changes callers can notice
+
+- 401 `code` is `PASSWORD_CHANGED` (token older than a password change) or `ACCOUNT_REMOVED` (user deleted); other 401s stay `UNAUTHORIZED`.
+- `POST /api/register` duplicate: `error` text changed (status 409 and code `DUPLICATE` unchanged).

@@ -210,3 +210,32 @@ New tests:
 
 - Clicking through flows in a real browser (Playwright, Phase 6). The screenshots check rendering and layout only.
 - Screen-reader testing with an actual screen reader.
+
+## Run 6: Phase 6 gate (2026-12-21)
+
+### End-to-end: `cd e2e && E2E_BROWSER_CHANNEL=chrome npm test`
+
+**40 tests, all passed, twice in a row** (1.6 min each) on Google Chrome (installed browser; Playwright's own Chromium was not downloaded on this machine). Real backend, production frontend build, fresh in-memory MongoDB, clock pinned to Monday 28 Dec 2026 08:00 IST. Ports were free afterwards.
+
+| Project | Tests |
+|---|---|
+| seed | 2 (bundle has no configured backend URL; seed through the API) |
+| desktop (1280×720) | 34: auth 15, booking 7 (incl. a real two-browser race), requests 4 (incl. a two-browser approval), admin 8 |
+| mobile (Pixel 7) | 4 (menu drawer; no sideways scrolling on 15 pages) |
+
+The first runs found 7 defects, listed in IMPLEMENTATION_LOG.md Phase 6; all fixed and re-run. Other first-run failures were wrong test assumptions (e.g. the Student Rep window is today plus 6 days), corrected in the tests, not the app.
+
+### Backend: `cd backend && npm test`
+
+**11 files, 457 tests, all passed** (+1: 401 codes for an invalid token and a deleted account). Lint clean.
+
+### Frontend: `cd frontend && npm test`
+
+**27 files, 106 tests, all passed** (+1: the sign-out reason reaches the handler). Lint 0 problems. Build succeeds.
+
+### Not covered
+
+- Email (receipts, free-slot notices): mail is off in every test run, and nothing checks what would be sent.
+- PDF receipt contents (the download button is checked, not the file).
+- Firefox and Safari engines (Chrome only).
+- Screen-reader use with a real screen reader.

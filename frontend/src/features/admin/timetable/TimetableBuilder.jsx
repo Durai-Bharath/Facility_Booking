@@ -117,7 +117,7 @@ function Editor({ facultyId, courses, initialGrid, onSaved }) {
         </div>
       )}
 
-      <div className="overflow-x-auto">
+      <div className="relative overflow-x-auto">
         <table className="w-full min-w-[760px] border-separate border-spacing-1 text-xs">
           <caption className="sr-only">Weekly timetable of {facultyId}</caption>
           <thead>
@@ -164,7 +164,7 @@ function Editor({ facultyId, courses, initialGrid, onSaved }) {
                           </div>
                         </div>
                       ) : picked !== null ? (
-                        <button type="button" onClick={() => place(index, picked)} className="h-full w-full rounded border border-dashed border-brand-300 text-brand-800 hover:bg-brand-50">
+                        <button type="button" onClick={() => place(index, picked)} aria-label={`Place ${courses[picked].courseCode} on ${DAY_SHORT[day]} period ${p.periodNo}`} className="h-full w-full rounded border border-dashed border-brand-300 text-brand-800 hover:bg-brand-50">
                           Place {courses[picked].courseCode}
                         </button>
                       ) : (

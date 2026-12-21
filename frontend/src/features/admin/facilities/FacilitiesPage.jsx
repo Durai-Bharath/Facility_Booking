@@ -153,7 +153,7 @@ function FacilityList({ facilities, onChanged }) {
           {HAS_DETAILS.includes(f.type) && (
             <Button size="sm" variant="ghost" disabled={busyId !== null} onClick={() => setEditing(f)} aria-label={`Edit details of ${f.name}`}>Edit</Button>
           )}
-          <Button size="sm" variant="ghost" loading={busyId === f._id} disabled={busyId !== null} onClick={() => toggle(f)}>
+          <Button size="sm" variant="ghost" loading={busyId === f._id} disabled={busyId !== null} onClick={() => toggle(f)} aria-label={`${f.bookable ? 'Stop' : 'Allow'} bookings for ${f.name}`}>
             {f.bookable ? 'Stop bookings' : 'Allow bookings'}
           </Button>
           <Button size="sm" variant="danger-ghost" disabled={busyId !== null} onClick={() => remove(f)} aria-label={`Delete ${f.name}`}>Delete</Button>

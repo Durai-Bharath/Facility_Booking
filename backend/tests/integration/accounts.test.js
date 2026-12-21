@@ -43,7 +43,7 @@ describe('changing your own password', () => {
 
     await request(app).get('/api/weekperiod-details').set(bearer(res.body.token)).expect(200);
     const stale = await request(app).get('/api/weekperiod-details').set(bearer(other)).expect(401);
-    expect(stale.body.error).toBe('Your password was changed. Please sign in again.');
+    expect(stale.body).toMatchObject({ code: 'PASSWORD_CHANGED', error: 'Your password was changed. Please sign in again.' });
     await login('fac1', 'OldPass1').expect(401);
     await login('fac1', 'NewPass1').expect(200);
   });
@@ -77,5 +77,18 @@ describe('admin password reset', () => {
   it('is admin-only', async () => {
     const fac = (await login('fac1', 'OldPass1')).body.token;
     await request(app).post('/api/users/admin1/password').set(bearer(fac)).send({ newPassword: 'x1' }).expect(403);
+  });
+});
+
+describe('why a session ended (401 codes the frontend explains)', () => {
+  it('a bad token is UNAUTHORIZED; a deleted account is ACCOUNT_REMOVED', async () => {
+    const bad = await request(app).get('/api/weekperiod-details').set(bearer('not-a-token')).expect(401);
+    expect(bad.body.code).toBe('UNAUTHORIZED');
+
+    const admin = (await login('admin1', 'AdminPass1')).body.token;
+    const facSession = (await login('fac1', 'OldPass1')).body.token;
+    await request(app).delete('/api/users/fac1').set(bearer(admin)).expect(200);
+    const gone = await request(app).get('/api/weekperiod-details').set(bearer(facSession)).expect(401);
+    expect(gone.body).toMatchObject({ code: 'ACCOUNT_REMOVED', error: 'Your account no longer exists' });
   });
 });

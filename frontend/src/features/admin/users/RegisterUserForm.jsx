@@ -9,7 +9,7 @@ import { registerUser } from '../api'
 const EMPTY = { userId: '', password: '', role: ROLES.STUDENT, email: '' }
 const FIELDS = [
   { name: 'userId', label: 'User ID', type: 'text', autoComplete: 'off', placeholder: 'e.g. faculty4' },
-  { name: 'password', label: 'Password', type: 'password', autoComplete: 'new-password', placeholder: 'At least 6 characters', minLength: 6 },
+  { name: 'password', label: 'Password', type: 'password', autoComplete: 'new-password', maxLength: 72 },
   { name: 'email', label: 'Email', type: 'email', autoComplete: 'off', placeholder: 'user@ceg.ac.in' },
 ]
 

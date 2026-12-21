@@ -359,3 +359,21 @@ it('test setup creates weektables for every user', async () => {
   await ensureWeektablesForAllUsers();
   expect(await Weektable.countDocuments({ weekStart: currentWeekStart() })).toBeGreaterThanOrEqual(5);
 });
+
+describe('query operators never reach the database (audit H4)', () => {
+  it('a login with {"$ne": null} instead of strings is a validation error, not a match', async () => {
+    const res = await request(app).post('/api/login').send({ userId: { $ne: null }, password: { $ne: null } }).expect(400);
+    expect(res.body.code).toBe('VALIDATION_ERROR');
+    expect(res.body.token).toBeUndefined();
+  });
+
+  it('operators in query strings and other bodies are refused too', async () => {
+    // Express 5 parses query strings flat: "status[$ne]" is just an unknown key, which validation drops.
+    const flat = await request(app).get('/api/hall-requests?status[$ne]=x').set(as('admin')).expect(200);
+    const unfiltered = await request(app).get('/api/hall-requests').set(as('admin')).expect(200);
+    expect(flat.body).toEqual(unfiltered.body);
+    await request(app).post('/api/book-room').set(as('faculty')).send({ periodId: { $gt: '' }, roomName: 'KP101' }).expect(400);
+    await request(app).post('/api/users/bulk-delete').set(as('admin')).send({ userIds: [{ $ne: 'admin' }] }).expect(400);
+    expect(await User.countDocuments()).toBeGreaterThan(1);
+  });
+});

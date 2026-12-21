@@ -2,11 +2,24 @@
 
 A full-stack web application for booking and managing university facilities: classrooms, laboratories, projectors, seminar halls and auditoriums. It also covers faculty timetables, course enrollment and a request/approval workflow for halls and auditoriums.
 
-> **Status:** under re-engineering. See [docs/AUDIT_REPORT.md](docs/AUDIT_REPORT.md) for the audit and roadmap, and [docs/IMPLEMENTATION_LOG.md](docs/IMPLEMENTATION_LOG.md) for what has changed so far, including known open issues.
+> **Status:** re-engineered in phases 0–8 (see [docs/AUDIT_REPORT.md](docs/AUDIT_REPORT.md) and [docs/IMPLEMENTATION_LOG.md](docs/IMPLEMENTATION_LOG.md)). Open items, including steps needed before deploying, are in [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md).
+
+## Documentation
+
+| Topic | Document |
+|---|---|
+| How it is built | [Architecture](docs/ARCHITECTURE.md) · [Design system](docs/DESIGN_SYSTEM.md) |
+| API | [API reference](docs/API.md) (every endpoint, checked by a test) |
+| Data | [Database schema](docs/DATABASE.md) · [Migrations](docs/MIGRATION.md) |
+| Security | [Authentication and authorization](docs/AUTH.md) · [Business decisions and permission matrix](docs/DECISIONS.md) |
+| Running it | [Deployment](docs/DEPLOYMENT.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) |
+| Quality | [Testing guide](docs/TESTING.md) · [Test execution report](docs/TEST_REPORT.md) · [Fixed issues](docs/FIXED_ISSUES.md) · [Known issues](docs/KNOWN_ISSUES.md) |
+| Working on it | [Contributing](CONTRIBUTING.md) · [Implementation log](docs/IMPLEMENTATION_LOG.md) · [Audit report](docs/AUDIT_REPORT.md) |
+| Using it | User manuals, one PDF per role: [Admin](manuals/admin_manual.pdf), [Faculty](manuals/faculty_manual.pdf), [Secretary](manuals/secretary_manual.pdf), [Student Rep](manuals/student_rep_manual.pdf), [Student](manuals/student_manual.pdf). To rebuild them, see [CONTRIBUTING](CONTRIBUTING.md#user-manuals). |
 
 ## Features
 
-- **Facility booking:** rooms, labs and projectors by period, plus seminar hall and auditorium requests (halls and auditoriums are facilities the admin manages, with location, seats and features) with supporting PDFs. A slot can be booked only once (enforced by the database), only for future periods, and within 60 days (7 for Student Reps). All dates use India time (IST).
+- **Facility booking:** rooms, labs and projectors by period, plus seminar hall and auditorium requests (halls and auditoriums are facilities the admin manages, with location, seats and features) with supporting PDFs. A slot can be booked only once (enforced by the database), only for future periods, and within 60 days (today plus the next 6 days for Student Reps). All dates use India time (IST).
 - **Academic management:** faculty timetables, course enrollment, weekly timetables generated per user, holidays and special working Saturdays
 - **User management:** JWT login, admin registration (single and bulk CSV), user deletion, password change (any user) and admin password reset; changing a password signs out the user's other sessions
 - **Home page:** a summary per role (today's periods, your open requests, requests waiting for a decision) with shortcuts
@@ -54,8 +67,8 @@ frontend/
     constants/         roles and period times
     test/              test setup and renderPage() helper
 e2e/                   Playwright end-to-end tests: support/ (servers, shifted clock, API seeding), tests/
-docs/                  audit report, decisions, design system, implementation log, test report, migration guide
-manuals/               per-role user manuals (PDF)
+docs/                  architecture, API, database, auth, deployment, testing, troubleshooting, decisions, reports
+manuals/               per-role user manuals: Markdown sources, screenshots and the generated PDFs
 ```
 
 ## Prerequisites
@@ -146,22 +159,11 @@ npm test                            # E2E_BROWSER_CHANNEL=chrome npm test
 npm run report                      # HTML report of the last run (traces kept for failures)
 ```
 
-The E2E servers use ports 8199 and 4299 (`E2E_BACKEND_PORT`, `E2E_FRONTEND_PORT`), run with `NODE_ENV=test` (no `.env` is read, mail is off) and on a clock shifted to the next Monday 08:00 IST, so time-based rules give the same results whatever day the tests run. Nothing reaches a real database or backend.
-
-Backend tests run with `NODE_ENV=test`. In that mode `backend/.env` is **not** read, and each test file starts its own in-memory MongoDB, so tests can never reach a real database. The first run downloads a MongoDB binary (about 100 MB). Results are recorded in [docs/TEST_REPORT.md](docs/TEST_REPORT.md).
-
-## How booking data is stored
-
-- `reservations` is the single record of who uses which room, lab or projector in which period on which date. Bookings have a unique index per facility, date and period; timetabled classes are stored as `source: 'timetable'` rows (an admin can cancel one date of a class).
-- `weektables` hold each user's Mon–Fri view. They are rebuilt automatically from the timetable, enrollment and reservations, so they are never edited by hand.
-- On startup the server generates views and class reservations for the whole 60-day booking window in the background.
+The tests never touch a real database or backend: how each level is isolated, what it covers and how to add tests are in [docs/TESTING.md](docs/TESTING.md).
 
 ## Deployment
 
-**Upgrading an existing database to this version:** take a backup, then run the Phase 3 and Phase 5 migrations once, in that order. See [docs/MIGRATION.md](docs/MIGRATION.md).
-
-- **Backend (e.g. Render):** set `NODE_ENV=production`, `MONGODB_URI` (or the legacy `MONGODB_PROD_URI`), `JWT_SECRET` (32+ characters) and `CORS_ORIGINS` (your frontend URL). Optional: mail and initial-admin variables. Start command: `npm start` (or `node server.js`). Health check path: `/health`.
-- **Frontend (e.g. Vercel):** build command `npm run build`, output `dist`, and set `VITE_BACKEND_URL` to the backend URL ending in `/api`.
+Render (backend), Vercel (frontend) and MongoDB Atlas, step by step, including the data migrations for an existing database and a smoke check: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ## User roles
 
@@ -170,7 +172,7 @@ Backend tests run with `NODE_ENV=test`. In that mode `backend/.env` is **not** r
 | Admin | Users, facilities, timetables, enrollment, calendar; approves hall and auditorium requests; frees any slot. Does not book. |
 | Secretary | Facility booking, hall and auditorium requests |
 | Faculty | Facility booking (incl. today's periods), hall and auditorium requests |
-| Student Representative | Facility booking (incl. today's periods) within 7 days, hall requests |
+| Student Representative | Facility booking (incl. today's periods) for today and the next 6 days, hall requests |
 | Student | View own timetable |
 
 The server enforces these permissions (and the UI follows them). The full role-by-role matrix is in [docs/DECISIONS.md](docs/DECISIONS.md). Requests always act as the signed-in user, and non-admins only see their own requests, history and profile.
@@ -183,26 +185,11 @@ The server enforces these permissions (and the UI follows them). The full role-b
 
 ## Troubleshooting
 
-| Symptom | Check |
-|---|---|
-| `Invalid configuration:` at startup | The listed variables in `backend/.env`. Each line says what is missing. |
-| `...required in development; the production database is never used outside production` | Set `MONGODB_URI` (or `MONGODB_DEV_URI`) to a development database |
-| Frontend gets network/CORS errors | The backend is running; `VITE_BACKEND_URL` ends in `/api` (or is empty for the dev proxy); the frontend origin is in `CORS_ORIGINS` |
-| `429 Too many failed login attempts` | Wait for the window (default 15 minutes) or restart the backend in development |
-| Logged out unexpectedly ("Your session has expired") | Tokens expire after `JWT_EXPIRES_IN` (default 24h); any 401 from the API signs out and shows this notice on the login page |
-| A page shows "Could not load…" with *Try again* | The API call failed; the message says why (network, permission, validation). The browser console has no extra detail by design. |
-| A menu entry is missing for a role | Menus come from `frontend/src/app/routes.js`; the server's rules are in `backend/src/constants/roles.js` and must match `docs/DECISIONS.md` |
-| A booked room doesn't show in someone's timetable | Views rebuild automatically; an admin saving the timetable or enrollment again forces a rebuild. Check `reservations` for the slot. |
-| "This period has already started" | Bookings are for future periods only, in IST |
-| "Your password was changed. Please sign in again." | The password was changed or reset after this session signed in; sign in with the new password |
-| The auditorium request page lists no venues | Run `migrate-phase5.js`, or add an auditorium on the Facilities page and allow bookings |
+Startup errors, CORS, sign-in messages, booking messages, email and test problems: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 
 ## Contributing
 
-1. Branch from `main` (`feature/...` or `fix/...`).
-2. Keep changes small; run `npm test` and `npm run lint` in each package you touched, `npm run build` for the frontend, and `npm test` in `e2e/` for changes a user would notice.
-3. Never commit `.env` files or credentials; update `.env.example` when you add a variable.
-4. Update the docs when behaviour or configuration changes.
+See [CONTRIBUTING.md](CONTRIBUTING.md): workflow, the rules every change follows, and code style.
 
 ## License
 

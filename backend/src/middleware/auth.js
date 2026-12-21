@@ -22,7 +22,7 @@ async function auth(req, res, next) {
 
   let payload;
   try {
-    payload = jwt.verify(header.slice('Bearer '.length).trim(), req.app.locals.config.jwt.secret);
+    payload = jwt.verify(header.slice('Bearer '.length).trim(), req.app.locals.config.jwt.secret, { algorithms: ['HS256'] });
   } catch {
     return unauthorized(res, 'Invalid or expired token');
   }

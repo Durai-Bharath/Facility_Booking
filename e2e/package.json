@@ -4,7 +4,8 @@
   "description": "Browser end-to-end tests: built frontend + real backend + throwaway in-memory MongoDB",
   "scripts": {
     "test": "playwright test",
-    "report": "playwright show-report"
+    "report": "playwright show-report",
+    "manuals": "playwright test -c playwright.manuals.config.js"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1"

@@ -437,3 +437,50 @@ Result: 41.4 s → 5.6 s (same machine, same data). If two generations run at on
 - `GET /booking-history` and `GET /hall-requests/filter` return at most 100 rows unless `limit` (max 500) is given. Read the total from `X-Total-Count`.
 - Error bodies that had no `code` now have one; `error` texts are unchanged.
 - Backend needs Node ≥ 20.19.
+
+## Phase 8: Documentation and user manuals (2026-12-21)
+
+**Goal:** documentation that matches the code, with checks that keep it matching, and user manuals for the new screens.
+
+### Documentation
+
+| Document | Contents |
+|---|---|
+| [README.md](../README.md) | Shorter; links every doc below. Setup and env tables kept. |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | Layers, services, startup, errors, consistency, frontend structure, booking data flow |
+| [API.md](API.md) | All 59 endpoints: who may call them, input, responses, errors, paging |
+| [DATABASE.md](DATABASE.md) | Collections, fields, indexes, relationships, what deleting does |
+| [AUTH.md](AUTH.md) | Sign-in, tokens, the permission table, data scoping, limitations |
+| [DEPLOYMENT.md](DEPLOYMENT.md) | Atlas, Render, Vercel, env variables, migration order, smoke check, rollback |
+| [TESTING.md](TESTING.md) | The three suites, isolation, how to write a test, what isn't covered |
+| [TROUBLESHOOTING.md](TROUBLESHOOTING.md) | Startup, login, booking, E2E and deployment problems |
+| [FIXED_ISSUES.md](FIXED_ISSUES.md) | Every audit finding with its status, the phase that fixed it and the test that proves it |
+| [KNOWN_ISSUES.md](KNOWN_ISSUES.md) | What is still open, including two decisions needed (K5, K6) |
+| [CONTRIBUTING.md](../CONTRIBUTING.md) | Workflow, rules, code style, rebuilding the manuals |
+
+**Keeping the docs true:** `routeInventory.test.js` fails if a route is added without a permission-matrix row or an `API.md` section, or if either lists a route that doesn't exist. To make routes listable, `app.js` now builds them in `apiRouters(config)`; the mounted paths are unchanged.
+
+### User manuals
+
+The five PDFs in `manuals/` were text-only, described old screens and rules, and had no source. They are now generated:
+- Markdown sources in `manuals/src/`, with sections shared between roles in `_*.md`.
+- `e2e/manuals/1-screenshots.manual.js` takes 28 screenshots of the real app, run on a seeded throwaway database.
+- `e2e/manuals/2-pdf.manual.js` prints each manual to A4 PDF with Chrome. It uses no new dependency.
+- `cd e2e && npm run manuals` rebuilds everything.
+
+### Small fixes found while documenting
+
+| Change | Why | Verified by |
+|---|---|---|
+| JWT signing and checking pinned to HS256 | The library would otherwise accept any HMAC algorithm in a token header | New test in `accounts.test.js` |
+| Student Rep window message now reads "today and the next 6 days" | It said "7 days", but the rule (unchanged since before Phase 0) is today plus 6 | Updated tests in `booking.test.js`, `requests.test.js`, `booking.spec.js` |
+| Admin free-slot and hall-withdraw replies say "The user is being emailed" only when mail is set up and the user has an email | They claimed an email even when none was sent | Read in code; mail is off in tests |
+| Register-user form: removed the 6-character minimum | The server accepts 1–72 characters, and the Account and Set-password forms don't require 6, so the three disagreed. No minimum was agreed (see KNOWN_ISSUES K9) | Frontend tests, E2E |
+| `frontend/vercel.json` with a rewrite to `index.html` | Direct links such as `/halls` gave 404 on Vercel | Not testable here (KNOWN_ISSUES K4) |
+| Stale comments fixed in `Period.js`, `Timetable.js`, `userRoutes.js`; `Facility.free` and `bookedBy` marked deprecated | The comments were wrong. Those two fields have been unused since Phase 3 and are kept so old documents stay valid | Review; `Period.js` and `Timetable.js` also converted from CRLF to LF |
+
+### API changes a caller could notice
+
+- Student Rep window error text: now "Student reps can book only for today and the next 6 days".
+- `POST /api/admin/free-slot-period` and `/free-slot-hall`: the success message no longer mentions email when none is sent.
+- Tokens signed with HS384 or HS512 are refused.

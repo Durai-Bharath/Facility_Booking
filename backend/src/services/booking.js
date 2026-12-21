@@ -31,7 +31,7 @@ function assertBookable(role, date, startTime, now = new Date()) {
   if (time.daysFromToday(date, now) > limit) {
     throw AppError.badRequest(
       role === 'student_rep'
-        ? 'Student reps can only book within 7 days from today'
+        ? 'Student reps can book only for today and the next 6 days'
         : `Bookings can be made at most ${limit} days ahead`,
     );
   }

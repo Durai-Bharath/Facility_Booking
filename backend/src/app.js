@@ -30,6 +30,24 @@ function corsOptions(allowedOrigins) {
   };
 }
 
+/** Every API router and the path it is mounted at, under /api. */
+function apiRouters(config) {
+  return [
+    ['', createAuthRouter({ loginLimiter: createLoginLimiter(config.loginRateLimit) })],
+    ['', userRoutes],
+    ['', timetableRoutes],
+    ['', bookingHistoryRoutes],
+    ['', availabilityRoutes],
+    ['', bookRoutes],
+    ['', facilityRoutes],
+    ['', hallRoutes],
+    ['', audiRoutes],
+    ['/enrollment', enrollmentRoutes],
+    ['/faculty', facultyRoutes],
+    ['/admin', adminRoutes],
+  ];
+}
+
 /**
  * Build the Express application. Does not connect to the database or listen on a port,
  * so tests can drive it directly with Supertest.
@@ -50,20 +68,13 @@ function createApp(config) {
     res.status(database === 'connected' ? 200 : 503).json({ status: database === 'connected' ? 'ok' : 'degraded', database });
   });
 
-  // All existing API paths are preserved exactly.
+  // All existing API paths are preserved exactly. The table is also read by the tests that keep
+  // docs/API.md and the permission matrix complete (tests/integration/routeInventory.test.js).
   const api = express.Router();
-  api.use(createAuthRouter({ loginLimiter: createLoginLimiter(config.loginRateLimit) }));
-  api.use(userRoutes);
-  api.use(timetableRoutes);
-  api.use(bookingHistoryRoutes);
-  api.use(availabilityRoutes);
-  api.use(bookRoutes);
-  api.use(facilityRoutes);
-  api.use(hallRoutes);
-  api.use(audiRoutes);
-  api.use('/enrollment', enrollmentRoutes);
-  api.use('/faculty', facultyRoutes);
-  api.use('/admin', adminRoutes);
+  for (const [prefix, router] of apiRouters(config)) {
+    if (prefix) api.use(prefix, router);
+    else api.use(router);
+  }
   app.use('/api', api);
 
   app.use(notFound);
@@ -71,4 +82,4 @@ function createApp(config) {
   return app;
 }
 
-module.exports = { createApp };
+module.exports = { createApp, apiRouters };

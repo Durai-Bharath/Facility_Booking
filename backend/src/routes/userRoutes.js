@@ -23,7 +23,6 @@ router.get('/users', auth, adminOnly, async (req, res) => {
   res.json(users);
 });
 
-// Delete a user (admin only, not themselves). History is kept; future bookings and requests are released (Q10).
 // Admin sets a new password for another user (Q14). Their existing sessions stop working.
 router.post('/users/:userId/password', auth, adminOnly, validate(schemas.users.resetPassword), async (req, res) => {
   const { userId } = req.params;
@@ -38,6 +37,7 @@ router.post('/users/:userId/password', auth, adminOnly, validate(schemas.users.r
   return res.json({ message: `New password set for ${userId}. They are signed out everywhere.` });
 });
 
+// Delete a user (admin only, not themselves). History is kept; future bookings and requests are released (Q10).
 router.delete('/users/:userId', auth, adminOnly, validate(schemas.users.byId), async (req, res) => {
   const { userId } = req.params;
   if (userId === req.user.userId) return res.status(400).json({ error: 'Cannot delete your own account', code: 'BAD_REQUEST' });

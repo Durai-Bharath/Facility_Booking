@@ -85,7 +85,7 @@ describe('request windows (Q4)', () => {
   it('limits requests to 60 days ahead, or 7 days for Student Reps, and to the future', async () => {
     expect((await requestHall('fac1', { date: '2027-02-19' })).status).toBe(200);
     expect((await requestHall('fac1', { date: '2027-02-22' })).status).toBe(400);
-    expect((await requestHall('rep1', { date: '2026-12-28' })).body.error).toMatch(/7 days/);
+    expect((await requestHall('rep1', { date: '2026-12-28' })).body.error).toMatch(/today and the next 6 days/);
     expect((await requestAudi('sec1', { date: '2027-02-22' })).status).toBe(400);
     expect((await requestHall('fac1', { date: '2026-12-21', startTime: '07:00', endTime: '08:30' })).body.error).toMatch(/already started/);
     expect((await requestHall('fac1', { date: '2026-12-21', startTime: '09:00', endTime: '10:00' })).status).toBe(200);

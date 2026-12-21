@@ -4,7 +4,9 @@
  */
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import request from 'supertest';
-import { startTestDatabase, clearDatabase, buildTestApp, createUser, freezeTime, unfreezeTime } from '../helpers/testApp.js';
+import { startTestDatabase, clearDatabase, buildTestApp, createUser, freezeTime, unfreezeTime, cjsRequire, TEST_JWT_SECRET } from '../helpers/testApp.js';
+
+const jwt = cjsRequire('jsonwebtoken');
 
 let stopDatabase;
 let app;
@@ -90,5 +92,13 @@ describe('why a session ended (401 codes the frontend explains)', () => {
     await request(app).delete('/api/users/fac1').set(bearer(admin)).expect(200);
     const gone = await request(app).get('/api/weekperiod-details').set(bearer(facSession)).expect(401);
     expect(gone.body).toMatchObject({ code: 'ACCOUNT_REMOVED', error: 'Your account no longer exists' });
+  });
+
+  it('only HS256 tokens are accepted, even when signed with the right secret', async () => {
+    const forged = jwt.sign({ userId: 'admin1', role: 'admin' }, TEST_JWT_SECRET, { algorithm: 'HS512' });
+    const res = await request(app).get('/api/users').set(bearer(forged)).expect(401);
+    expect(res.body.code).toBe('UNAUTHORIZED');
+    const genuine = (await login('admin1', 'AdminPass1')).body.token;
+    expect(JSON.parse(Buffer.from(genuine.split('.')[0], 'base64url')).alg).toBe('HS256');
   });
 });

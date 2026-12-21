@@ -277,3 +277,26 @@ Lint 0 problems. Build succeeds; entry chunk 313.5 kB (104.4 kB gzip), up from 2
 
 - Timings on Atlas itself. The measurements above are in-memory, so they understate network cost, which the batching reduces most.
 - Email, PDF receipt contents, Firefox and Safari, and real screen readers (unchanged from Run 6).
+
+## Run 8: Phase 8 gate (2026-12-21)
+
+### Backend: `cd backend && npm test`
+
+**15 files, 490 tests, all passed** (+7):
+- `routeInventory.test.js` (new, 4 tests): every Express route has a row in the permission matrix (except the public `POST /api/login`), every matrix row is a real route, and the `###` headings in `docs/API.md` match the routes exactly.
+- Tokens signed with any algorithm other than HS256 are refused, even with the right secret.
+- Query operators (`{ $ne: … }`, `status[$ne]`) never reach the database: login, list filters, booking and bulk delete.
+
+The first run found 2 failures: two tests matched the old Student Rep message ("7 days"). The message was reworded on purpose ("today and the next 6 days"; the rule is unchanged), so I updated the tests. Lint clean.
+
+### Frontend: `cd frontend && npm test`
+
+**29 files, 111 tests, all passed.** Lint 0 problems. Build succeeds.
+
+### End-to-end: `cd e2e && E2E_BROWSER_CHANNEL=chrome npm test`
+
+The first run had 1 failure, for the same reworded message (1 failed, 4 serial tests after it did not run). After the fix: **40 passed, two runs in a row.** Ports 8199 and 4299 were free afterwards.
+
+### User manuals: `cd e2e && E2E_BROWSER_CHANNEL=chrome npm run manuals`
+
+**9 passed.** The run seeds a throwaway database, takes 28 screenshots as each role, and prints 5 PDFs: admin 12 pages, faculty 11, student rep 10, secretary 9, student 5. I checked sample pages as images.

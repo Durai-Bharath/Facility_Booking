@@ -171,7 +171,8 @@ router.post('/free-slot-period', auth, adminOnly, validate(schemas.admin.freeSlo
       text: `Booking cancelled:\nFacility: ${facilityName}\nDate: ${date}\nPeriod: ${periodNo}\n\nThe booking has been freed by the admin.`,
     }).catch((err) => logger.warn(`Slot-freed email failed: ${err.message}`));
   }
-  res.json({ message: users.length ? 'Slot freed and user notified.' : 'Slot freed.' });
+  const emailed = mailConfig.enabled && users.some((u) => u.email);
+  res.json({ message: emailed ? 'Slot freed. The user is being emailed.' : 'Slot freed.' });
 });
 
 // ─── Admin frees a hall slot and notifies the user ───────────────────────────
@@ -185,14 +186,15 @@ router.post('/free-slot-hall', auth, adminOnly, validate(schemas.admin.freeSlotH
   );
   if (!hallReq) return res.status(404).json({ error: 'No matching accepted hall booking found', code: 'NOT_FOUND' });
   const user = await User.findOne({ userId }).lean();
-  if (user?.email) {
+  const emailed = Boolean(req.app.locals.config.mail.enabled && user?.email);
+  if (emailed) {
     sendMail(req.app.locals.config.mail, {
       to: user.email,
       subject: 'Hall Slot Cancelled by Admin',
       text: `Hall: ${hallName}\nDate: ${date}\nTime: ${startTime} - ${endTime}\nEvent: ${hallReq.eventName}\n\nBooking has been withdrawn by the admin.`,
     }).catch((err) => logger.warn(`Hall-withdrawn email failed: ${err.message}`));
   }
-  return res.json({ message: 'Hall booking withdrawn and user notified.' });
+  return res.json({ message: emailed ? 'Hall booking withdrawn. The user is being emailed.' : 'Hall booking withdrawn.' });
 });
 
 module.exports = router;

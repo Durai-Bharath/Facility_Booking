@@ -1,0 +1,68 @@
+# Troubleshooting
+
+## Starting the backend
+
+| Symptom | Cause and fix |
+|---|---|
+| `Invalid configuration:` and the server exits | Each following line names a variable and the problem. Fix them in `backend/.env` (or the host's environment). |
+| `…required in development; the production database is never used outside production` | Set `MONGODB_URI` (or `MONGODB_DEV_URI`) to a development database. |
+| `Refusing to use the production database (MONGODB_PROD_URI) while NODE_ENV=development` | Your development URI is the production one. Use a separate database. |
+| `MongoServerSelectionError` / it hangs at connecting | The database isn't reachable. Check that `mongod` or Docker is running, or the Atlas network access list and user password. |
+| `EADDRINUSE :8080` | Another process uses the port. Stop it, or set `PORT`. |
+| An unexpected Node version error | The backend needs Node 20.19 or later (`node -v`). |
+
+## Frontend and API
+
+| Symptom | Cause and fix |
+|---|---|
+| Network or CORS errors in the browser | Is the backend running? `VITE_BACKEND_URL` must end in `/api`, or be empty to use the dev proxy. The frontend's origin must be in `CORS_ORIGINS`. |
+| Reloading a page on the deployed site gives 404 | The host lacks the SPA fallback (`frontend/vercel.json` on Vercel; see [DEPLOYMENT.md](DEPLOYMENT.md) §3). |
+| The deployed frontend still calls the old backend | `VITE_BACKEND_URL` is built into the bundle: change it and rebuild or redeploy. |
+| A page shows "Could not load…" with *Try again* | The API call failed. The message gives the reason (network, permission, validation), and the server log has details for `500`s. |
+
+## Signing in
+
+| Symptom | Cause and fix |
+|---|---|
+| "Invalid userId or password" | Check both. User ids are case-sensitive. An admin can set a new password on the Users page. |
+| `429 Too many failed login attempts` | 10 failures for that user from that address within 15 minutes. Wait, or restart the backend in development. |
+| "Your session has expired" | Tokens last `JWT_EXPIRES_IN` (default 24 h). Sign in again. Changing `JWT_SECRET` also expires every session. |
+| "Your password was changed. Please sign in again." | The password was changed or reset after this session signed in. |
+| "Your account no longer exists" | An admin deleted the account. |
+| No admin can sign in on a new database | Set `ADMIN_USERID`, `ADMIN_PASSWORD` and `ADMIN_EMAIL` and restart. The admin is created only when no admin exists. |
+
+## Booking and requests
+
+| Message or symptom | Meaning |
+|---|---|
+| "This period has already started" / "This date is in the past" | Only future periods can be booked, in India time (IST). |
+| "Bookings can be made at most 60 days ahead" / "Student reps can book only for today and the next 6 days" | The role's booking window. |
+| "… is a holiday" / "… is not a working day" | Weekends, and holidays on the calendar. A special Saturday must be added on Timetable & Calendar. |
+| "KP101 is already booked for this period" | Someone else got it first, or a class holds the room. The page reloads with the current state. |
+| "You already have a room or lab in this period" | One room or lab, plus one projector, per period. |
+| "You can only free bookings you made yourself" | Timetabled classes and other people's bookings are freed by an admin (Facility Usage page). |
+| "Hall already booked for this time slot" | An accepted request overlaps. Pick another time. |
+| The auditorium request page lists no venues | Run `migrate-phase5.js`, or add an auditorium on Facilities and allow bookings. |
+| A booked room doesn't show in a student's timetable | Week views rebuild automatically. Saving that faculty member's enrollment again forces a rebuild. Check that the student is enrolled with that faculty member, since course groups are per faculty. |
+| Weeks beyond about 60 days show nothing | Weeks are generated 60 days ahead at startup. Use "Generate week timetables" on Timetable & Calendar for later dates. |
+
+## Email
+
+| Symptom | Cause and fix |
+|---|---|
+| No receipt or notice arrives | Mail is on only when both `MAIL_USER` and `MAIL_PASS` are set. The server log has `Email "…" could not be sent: <reason>` when sending fails. Gmail needs an App Password, not the account password. |
+
+## Tests
+
+| Symptom | Cause and fix |
+|---|---|
+| The first backend test run is slow, or fails downloading MongoDB | `mongodb-memory-server` downloads a MongoDB binary once (about 100 MB). Retry with network access. |
+| E2E: `Executable doesn't exist` | Run `npx playwright install chromium`, or use an installed Chrome with `E2E_BROWSER_CHANNEL=chrome npm test`. |
+| E2E: port 8199 or 4299 in use | A previous run is still going, or another app uses the port. Stop it, or set `E2E_BACKEND_PORT` / `E2E_FRONTEND_PORT`. |
+| E2E: "configured VITE_BACKEND_URL found in the E2E bundle" | The build picked up `frontend/.env`. The E2E config sets `VITE_BACKEND_URL=` itself, so check that nothing else overrides it. |
+
+## Where to look
+
+- **Backend log:** every unexpected error is logged with its stack. Set `LOG_LEVEL=debug` for more.
+- **Permissions:** `backend/src/constants/roles.js` (server), `frontend/src/app/routes.js` (menus) and [DECISIONS.md](DECISIONS.md) (what was agreed).
+- **Data:** the `reservations` collection is the truth for who holds a slot ([DATABASE.md](DATABASE.md)).

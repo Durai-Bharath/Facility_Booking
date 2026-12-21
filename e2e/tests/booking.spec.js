@@ -61,7 +61,7 @@ test.describe('Facility Booking (by date)', () => {
     const rep = await tokenOf('rep1')
     const r = await call(rep, 'POST', '/faculty/facilities/book', { date: day(7), slot: 1, facility: 'KP102', type: 'room' })
     expect(r.status).toBe(400)
-    expect(r.data.error).toMatch(/7 days/)
+    expect(r.data.error).toMatch(/today and the next 6 days/)
   })
 })
 

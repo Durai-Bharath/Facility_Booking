@@ -1,0 +1,64 @@
+# Authentication and authorization
+
+The server decides who may do what. The frontend hides pages a role can't use, but that's a convenience: every rule below is enforced by the API, and `backend/tests/integration/authorization.test.js` calls every endpoint as every role to prove it.
+
+## Signing in
+
+1. `POST /api/login` with `{ userId, password }`. The password is checked against a bcrypt hash (10 rounds). An unknown user and a wrong password give the same answer (`401 INVALID_CREDENTIALS`), so the response doesn't reveal which user ids exist.
+2. Failed attempts are limited to 10 per user id and client address every 15 minutes (`LOGIN_RATE_LIMIT_*`); after that the server answers `429`. Counting per user id means one person's typos don't lock out a whole campus behind one shared IP. Successful logins don't count. Behind a proxy such as Render's, `TRUST_PROXY` (default `1` in production) makes the real client address visible.
+3. The server returns a JWT signed with `JWT_SECRET` (HS256 only; at least 32 characters, checked at startup) that holds `userId` and `role` and expires after `JWT_EXPIRES_IN` (default `24h`).
+
+The frontend keeps the token and `{ userId, role }` in `localStorage` (`frontend/src/lib/session.js`) and sends `Authorization: Bearer <token>` on every call (`frontend/src/lib/apiClient.js`). Signing out clears both.
+
+## Every request
+
+`auth` middleware (`backend/src/middleware/auth.js`):
+
+1. Verifies the token's signature and expiry. A missing, bad or expired token gives `401 UNAUTHORIZED`.
+2. Loads the user from the database. The role used for permission checks is the **current** one in the database, not the one in the token, so a role change or a deletion takes effect at once. A deleted user gets `401 ACCOUNT_REMOVED`.
+3. Rejects tokens issued before the user's `passwordChangedAt` (`401 PASSWORD_CHANGED`). Changing or resetting a password therefore signs out every other session. The session that made the change receives a fresh token.
+
+On any 401 the frontend clears the session and shows the login page with the reason ("Your session has expired", "Your password was changed…", "Your account no longer exists…"). A 401 from the login form itself is shown as a wrong password instead.
+
+## Roles and permissions
+
+Permissions are named in one place, `backend/src/constants/roles.js`, and routes check them with `requirePermission('<name>')` or `adminOnly`:
+
+| Permission | Roles | Used for |
+|---|---|---|
+| `viewAvailability` | admin, secretary, faculty, student rep | Which facilities are taken, and by whom |
+| `bookByDate` | secretary, faculty, student rep | The date-based Facility Booking page |
+| `bookTodayPeriods` | faculty, student rep | The Today's Periods page (book and free) |
+| `requestHall` | secretary, faculty, student rep | Submitting and withdrawing hall requests |
+| `requestAuditorium` | secretary, faculty | Submitting and withdrawing auditorium requests |
+| `viewRequestsAndHistory` | admin, secretary, faculty, student rep | Request lists, request PDFs, booking history |
+| `manage` (`adminOnly`) | admin | Users, facilities, timetables, enrollment, calendar, approvals, overrides |
+
+The full role-by-feature table, and the decisions behind it, are in [DECISIONS.md](DECISIONS.md). Students can sign in, see their own timetable, the shared calendar and their courses, and change their password.
+
+## Whose data
+
+Holding a permission isn't enough. Each endpoint also limits **which records** a caller can reach:
+
+- **Acting user from the token.** Bookings, requests, frees and password changes always act for the signed-in user. A `userId` in the body is dropped by validation (mass-assignment protection).
+- **Reads scoped to yourself.** Non-admins get only their own week view, courses, requests, request PDFs and booking history, whatever `?userId=` they send (`scopedUserId`). Profiles: only your own (`403` otherwise). Emails are visible to admins only.
+- **Not found looks the same as not yours.** A request PDF or withdrawal for someone else's request answers `404`, exactly as for an id that doesn't exist.
+- **Freeing.** A user frees only bookings they made themselves (Q3). Timetabled classes and other people's bookings can be freed only by an admin, through the admin overrides.
+- **Shared availability.** Everyone who can book sees who holds a taken slot (user id, or the faculty member for a class). That's agreed behaviour (Q5): it shows names, never documents or emails.
+
+## Other protections
+
+- **Input validation** on every body, query and route parameter (zod schemas in `backend/src/validators/schemas.js`). Unknown keys are dropped. Searches escape regular-expression characters, so a search can't become an expensive or injected pattern.
+- **Uploads:** a single PDF, checked by MIME type, at most 2 MB, kept in memory and stored in the database. JSON bodies are limited to 1 MB.
+- **Headers:** `helmet` defaults, including no `X-Powered-By`, `nosniff`, a frame-ancestors policy and HSTS.
+- **CORS:** only the origins in `CORS_ORIGINS` (required in production). Requests without an `Origin` header (server-to-server, health checks) aren't CORS requests and pass.
+- **Errors:** unexpected errors are logged and answered with a generic `500 INTERNAL_ERROR`. Stack traces and database messages never reach the client.
+- **Secrets:** they live only in environment variables, which are checked at startup. The server refuses to start in development or test when its database URI equals the production one. Logs never print connection strings (only the host) or passwords.
+
+## Known limitations
+
+- **Tokens in `localStorage`.** Script injected into the page (XSS) could read them. React escapes everything it renders, and the app never inserts raw HTML, which keeps that risk low. Moving to `httpOnly` cookies would also need CSRF protection and a different CORS setup: a possible later change, not done here.
+- **Signing out doesn't revoke a token on the server.** A copied token stays valid until it expires (24 h), unless the password is changed or the user is deleted.
+- **No account lockout** beyond the per-address rate limit, and no password strength rules beyond 1–72 characters. These were left out because no requirement asked for them.
+
+These are also listed in [KNOWN_ISSUES.md](KNOWN_ISSUES.md).

@@ -17,7 +17,7 @@ function issuedBeforePasswordChange(iat, passwordChangedAt) {
 }
 
 function signToken(user, jwtConfig) {
-  return jwt.sign({ userId: user.userId, role: user.role }, jwtConfig.secret, { expiresIn: jwtConfig.expiresIn });
+  return jwt.sign({ userId: user.userId, role: user.role }, jwtConfig.secret, { algorithm: 'HS256', expiresIn: jwtConfig.expiresIn });
 }
 
 module.exports = { hashPassword, changedNow, issuedBeforePasswordChange, signToken, BCRYPT_ROUNDS };

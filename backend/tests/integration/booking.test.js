@@ -165,7 +165,7 @@ describe('booking windows and campus time (Q4, Q15)', () => {
     expect((await bookByDate('rep1', { date: '2026-12-25', slot: 0, facility: 'R102' })).status).toBe(200);
     const repTooFar = await bookByDate('rep1', { date: '2026-12-28', slot: 0, facility: 'R102' });
     expect(repTooFar.status).toBe(400);
-    expect(repTooFar.body.error).toMatch(/7 days/);
+    expect(repTooFar.body.error).toMatch(/today and the next 6 days/);
   });
 
   it('only books periods that have not started (Q4b)', async () => {

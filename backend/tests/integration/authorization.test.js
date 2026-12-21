@@ -73,6 +73,8 @@ const MATRIX = [
   ['post', '/api/admin/generate-weektables', [A]],
   ['post', '/api/admin/free-slot-period', [A]],
   ['post', '/api/admin/free-slot-hall', [A]],
+  ['get', '/api/hall-requests/0123456789abcdef01234567/pdf', [A, S, F, R]],
+  ['get', '/api/audi-requests/0123456789abcdef01234567/pdf', [A, S, F, R]],
 ];
 
 let stopDatabase;

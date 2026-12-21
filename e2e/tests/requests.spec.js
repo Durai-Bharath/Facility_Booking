@@ -29,6 +29,13 @@ test.describe('Hall requests and approval', () => {
     const admin = await newUserPage(browser)
     await signIn(admin, 'e2eadmin', '/requests')
     await expect(tableRow(admin, 'Robotics club')).toBeVisible()
+    // The uploaded PDF is fetched only when opened, and opens in a new tab.
+    const [pdfTab] = await Promise.all([
+      admin.context().waitForEvent('page'),
+      admin.getByRole('button', { name: 'View PDF for Guest lecture' }).click(),
+    ])
+    await expect(pdfTab).toHaveURL(/^blob:/)
+    await pdfTab.close()
     await admin.getByRole('button', { name: 'Accept Guest lecture by fac1' }).click()
     await confirmDialog(admin, 'Accept')
     await expect(toast(admin, 'Request accepted.')).toBeVisible()
@@ -58,6 +65,7 @@ test.describe('Hall requests and approval', () => {
     await expect(tableRow(admin, 'Guest lecture')).toContainText('fac1')
     await expect(tableRow(admin, 'Guest lecture')).toContainText('Accepted')
     await expect(tableRow(admin, 'Robotics club')).toContainText('Rejected')
+    await expect(admin.getByText(/^Showing \d+ of \d+ requests$/)).toBeVisible()
     await admin.context().close()
     await rep.context().close()
   })

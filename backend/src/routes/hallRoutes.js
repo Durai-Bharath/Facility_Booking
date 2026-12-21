@@ -6,7 +6,9 @@ const User = require('../models/User');
 const Facility = require('../models/Facility');
 const { auth, adminOnly, requirePermission, isAdmin } = require('../middleware/auth');
 const { validate } = require('../middleware/validate');
-const { serializeRequest } = require('../lib/serializeRequest');
+const { serializeRequest, WITHOUT_PDF_BYTES } = require('../lib/serializeRequest');
+const { sendRequestPdf } = require('../lib/requestPdf');
+const { findPage } = require('../lib/paging');
 const { escapeRegex } = require('../lib/escapeRegex');
 const schemas = require('../validators/schemas');
 const requests = require('../services/requests');
@@ -35,13 +37,13 @@ router.post(
   validate(schemas.requests.createHall),
   async (req, res) => {
     const { hallName, date, startTime, endTime, eventName } = req.body;
-    if (!req.file) return res.status(400).json({ error: 'Supporting PDF is required' });
+    if (!req.file) return res.status(400).json({ error: 'Supporting PDF is required', code: 'BAD_REQUEST' });
 
     const hall = await Facility.exists({ name: hallName, type: 'hall', bookable: true });
-    if (!hall) return res.status(404).json({ error: `No bookable hall named "${hallName}"` });
+    if (!hall) return res.status(404).json({ error: `No bookable hall named "${hallName}"`, code: 'NOT_FOUND' });
 
     const holiday = await HolidayDay.findOne({ date });
-    if (holiday) return res.status(400).json({ error: `${date} is a holiday${holiday.label ? `: ${holiday.label}` : ''}` });
+    if (holiday) return res.status(400).json({ error: `${date} is a holiday${holiday.label ? `: ${holiday.label}` : ''}`, code: 'BAD_REQUEST' });
     await requests.assertCanRequest(HallRequest, 'hall', req.user, req.body);
 
     await HallRequest.create({
@@ -69,8 +71,8 @@ router.get(
     if (status) filter.status = status;
     const userId = isAdmin(req) ? req.query.userId : req.user.userId;
     if (userId) filter.userId = userId;
-    const requests = await HallRequest.find(filter).sort({ bookedAt: -1 });
-    return res.json(requests.map((r) => serializeRequest(r, { includePdf: true })));
+    const requests = await HallRequest.find(filter).select(WITHOUT_PDF_BYTES).sort({ bookedAt: -1 }).lean();
+    return res.json(requests.map(serializeRequest));
   },
 );
 
@@ -85,8 +87,13 @@ router.get(
     if (!isAdmin(req)) filter.userId = req.user.userId;
     if (req.query.hallName) filter.hallName = { $regex: escapeRegex(req.query.hallName), $options: 'i' };
     if (req.query.date) filter.date = req.query.date;
-    const requests = await HallRequest.find(filter).sort({ bookedAt: -1 });
-    return res.json(requests.map((r) => serializeRequest(r, { includePdf: false })));
+    const requests = await findPage(
+      res,
+      HallRequest.find(filter).select(WITHOUT_PDF_BYTES).sort({ bookedAt: -1, _id: -1 }).lean(),
+      HallRequest.countDocuments(filter),
+      req.query,
+    );
+    return res.json(requests.map(serializeRequest));
   },
 );
 
@@ -121,6 +128,15 @@ router.post(
   },
 );
 
+// The supporting PDF of one request: the admin's, or the requester's own.
+router.get(
+  '/hall-requests/:id/pdf',
+  auth,
+  requirePermission('viewRequestsAndHistory'),
+  validate(schemas.requests.pdf),
+  sendRequestPdf(HallRequest, 'Hall'),
+);
+
 // Accepted bookings for a hall on a date (availability). Supporting documents are never included.
 router.get(
   '/hall-requests/slots',
@@ -129,8 +145,8 @@ router.get(
   validate(schemas.requests.hallSlots),
   async (req, res) => {
     const { hallName, date } = req.query;
-    const bookings = await HallRequest.find({ hallName, date, status: 'accepted' });
-    return res.json(bookings.map((r) => serializeRequest(r, { includePdf: false })));
+    const bookings = await HallRequest.find({ hallName, date, status: 'accepted' }).select(WITHOUT_PDF_BYTES).lean();
+    return res.json(bookings.map(serializeRequest));
   },
 );
 

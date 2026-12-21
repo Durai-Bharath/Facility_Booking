@@ -47,11 +47,11 @@ async function decide(Model, kind, id, status) {
     if (!['pending', 'accepted'].includes(current.status)) {
       throw AppError.conflict(`Only pending or accepted requests can be withdrawn (this one is ${current.status})`);
     }
-    return Model.findByIdAndUpdate(id, { status }, { new: true }).select('-pdf');
+    return Model.findByIdAndUpdate(id, { status }, { returnDocument: 'after' }).select('-pdf');
   }
   if (current.status !== 'pending') throw AppError.conflict(`This request has already been ${current.status}`);
   if (status === 'rejected') {
-    const updated = await Model.findOneAndUpdate({ _id: id, status: 'pending' }, { status }, { new: true }).select('-pdf');
+    const updated = await Model.findOneAndUpdate({ _id: id, status: 'pending' }, { status }, { returnDocument: 'after' }).select('-pdf');
     if (!updated) throw AppError.conflict('This request was decided by someone else just now');
     return updated;
   }
@@ -59,7 +59,7 @@ async function decide(Model, kind, id, status) {
   return withLock(`${kind}:${current[field]}:${current.date}`, async () => {
     const clash = await Model.exists({ _id: { $ne: id }, [field]: current[field], status: 'accepted', ...overlapping(current) });
     if (clash) throw AppError.conflict(`${label} is already booked for an overlapping time`);
-    const accepted = await Model.findOneAndUpdate({ _id: id, status: 'pending' }, { status: 'accepted' }, { new: true }).select('-pdf');
+    const accepted = await Model.findOneAndUpdate({ _id: id, status: 'pending' }, { status: 'accepted' }, { returnDocument: 'after' }).select('-pdf');
     if (!accepted) throw AppError.conflict('This request was decided by someone else just now');
     await Model.updateMany(
       { _id: { $ne: id }, [field]: current[field], status: 'pending', ...overlapping(current) },
@@ -85,7 +85,7 @@ async function withdrawOwn(Model, id, user) {
   const updated = await Model.findOneAndUpdate(
     { _id: id, status: current.status },
     { status: 'withdrawn' },
-    { new: true },
+    { returnDocument: 'after' },
   ).select('-pdf');
   if (!updated) throw AppError.conflict('This request changed just now; please reload');
   return updated;

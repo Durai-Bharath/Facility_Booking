@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { ROLE_LABELS, ROLES, roleLabel } from '../../constants/roles'
 import { getErrorMessage } from '../../lib/errors'
 import { formatDate } from '../../lib/campusTime'
-import { openBase64Pdf } from '../../lib/download'
+import { openPdf } from '../../lib/download'
 import { useApi } from '../../hooks/useApi'
 import { useConfirm, useToast } from '../../components/ui/feedback'
 import Button from '../../components/ui/Button'
@@ -11,7 +11,7 @@ import FilterChips from '../../components/ui/FilterChips'
 import Card from '../../components/ui/Card'
 import PageHeader from '../../components/layout/PageHeader'
 import { EmptyState, QueryView } from '../../components/ui/States'
-import { decideRequest, getRequests, getUsers } from './api'
+import { decideRequest, getRequestPdf, getRequests, getUsers } from './api'
 
 const HALL_ROLE_FILTERS = ['all', ROLES.FACULTY, ROLES.STUDENT_REP, ROLES.SECRETARY]
 
@@ -87,6 +87,14 @@ function RequestTable({ type, requests, roles, onChanged }) {
     }
   }
 
+  const viewPdf = async req => {
+    try {
+      await openPdf(() => getRequestPdf(type, req._id))
+    } catch (err) {
+      toast.error(getErrorMessage(err, 'Could not open the document.'))
+    }
+  }
+
   const columns = [
     { key: 'place', label: type === 'hall' ? 'Hall' : 'Auditorium', render: r => (type === 'hall' ? r.hallName : r.venue) },
     { key: 'userId', label: 'User' },
@@ -96,8 +104,8 @@ function RequestTable({ type, requests, roles, onChanged }) {
     { key: 'time', label: 'Time', className: 'whitespace-nowrap tabular-nums', render: r => `${r.startTime}–${r.endTime}` },
     {
       key: 'pdf', label: 'Document',
-      render: r => (r.pdf?.data
-        ? <Button size="sm" variant="ghost" onClick={() => openBase64Pdf(r.pdf.data)} aria-label={`View PDF for ${r.eventName}`}>View PDF</Button>
+      render: r => (r.hasPdf
+        ? <Button size="sm" variant="ghost" onClick={() => viewPdf(r)} aria-label={`View PDF for ${r.eventName}`}>View PDF</Button>
         : <span className="text-xs text-slate-500">No file</span>),
     },
     {

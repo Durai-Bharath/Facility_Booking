@@ -14,7 +14,7 @@ const schedule = require('../services/schedule');
 router.get('/weekperiod-details', auth, validate(schemas.timetable.weekPeriods), async (req, res) => {
   const userId = scopedUserId(req, req.query.userId);
   const user = await User.findOne({ userId });
-  if (!user) return res.status(404).json({ error: 'User not found' });
+  if (!user) return res.status(404).json({ error: 'User not found', code: 'NOT_FOUND' });
 
   const weekStart = time.toStoredDate(time.currentMonday());
   let weektable = await Weektable.findOne({ userId: user.userId, weekStart });
@@ -38,7 +38,7 @@ router.post('/timetable', auth, adminOnly, validate(schemas.timetable.replace), 
   const timetable = await Timetable.findOneAndUpdate(
     { userId },
     { userId, periods: periodDocs.map((p) => p._id) },
-    { upsert: true, new: true },
+    { upsert: true, returnDocument: 'after' },
   );
   if (previous) await Period.deleteMany({ _id: { $in: previous.periods } });
 

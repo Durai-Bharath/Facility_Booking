@@ -4,7 +4,8 @@ const AuditoriumRequest = require('../models/AuditoriumRequest');
 const { auth, adminOnly, requirePermission, isAdmin } = require('../middleware/auth');
 const { singlePdf } = require('../middleware/upload');
 const { validate } = require('../middleware/validate');
-const { serializeRequest } = require('../lib/serializeRequest');
+const { serializeRequest, WITHOUT_PDF_BYTES } = require('../lib/serializeRequest');
+const { sendRequestPdf } = require('../lib/requestPdf');
 const schemas = require('../validators/schemas');
 const requests = require('../services/requests');
 
@@ -16,7 +17,7 @@ router.post(
   singlePdf('pdf'),
   validate(schemas.requests.createAuditorium),
   async (req, res) => {
-    if (!req.file) return res.status(400).json({ error: 'Supporting PDF is required' });
+    if (!req.file) return res.status(400).json({ error: 'Supporting PDF is required', code: 'BAD_REQUEST' });
     const { date, startTime, endTime, eventName, venue, additionalInfo } = req.body;
     await requests.assertCanRequest(AuditoriumRequest, 'auditorium', req.user, req.body);
     await AuditoriumRequest.create({
@@ -45,9 +46,18 @@ router.get(
     if (status) filter.status = status;
     const userId = isAdmin(req) ? req.query.userId : req.user.userId;
     if (userId) filter.userId = userId;
-    const requests = await AuditoriumRequest.find(filter).sort({ bookedAt: -1 });
-    return res.json(requests.map((r) => serializeRequest(r, { includePdf: true })));
+    const requests = await AuditoriumRequest.find(filter).select(WITHOUT_PDF_BYTES).sort({ bookedAt: -1 }).lean();
+    return res.json(requests.map(serializeRequest));
   },
+);
+
+// The supporting PDF of one request: the admin's, or the requester's own.
+router.get(
+  '/audi-requests/:id/pdf',
+  auth,
+  requirePermission('viewRequestsAndHistory'),
+  validate(schemas.requests.pdf),
+  sendRequestPdf(AuditoriumRequest, 'Auditorium'),
 );
 
 router.post(

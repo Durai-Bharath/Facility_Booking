@@ -24,7 +24,7 @@ export default [
       ...js.configs.recommended.rules,
       ...reactHooks.configs.recommended.rules,
       // useApi(fetcher, deps) takes a deps array like useEffect; check it the same way.
-      'react-hooks/exhaustive-deps': ['warn', { additionalHooks: '^useApi$' }],
+      'react-hooks/exhaustive-deps': ['warn', { additionalHooks: '^(useApi|usePagedApi)$' }],
       'no-unused-vars': ['error', { varsIgnorePattern: '^[A-Z_]' }],
       'react-refresh/only-export-components': [
         'warn',

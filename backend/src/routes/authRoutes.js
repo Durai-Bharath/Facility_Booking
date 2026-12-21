@@ -5,6 +5,7 @@ const { auth, adminOnly } = require('../middleware/auth');
 const schedule = require('../services/schedule');
 const { validate } = require('../middleware/validate');
 const schemas = require('../validators/schemas');
+const logger = require('../lib/logger');
 const { changedNow, hashPassword, signToken } = require('../lib/passwords');
 
 /** Login and (admin) registration. `loginLimiter` throttles failed login attempts. */
@@ -14,10 +15,10 @@ function createAuthRouter({ loginLimiter }) {
   router.post('/login', loginLimiter, validate(schemas.auth.login), async (req, res) => {
     const { userId, password } = req.body;
     const user = await User.findOne({ userId });
-    if (!user) return res.status(401).json({ error: 'Invalid userId or password' });
+    if (!user) return res.status(401).json({ error: 'Invalid userId or password', code: 'INVALID_CREDENTIALS' });
 
     const match = await bcrypt.compare(password, user.password);
-    if (!match) return res.status(401).json({ error: 'Invalid userId or password' });
+    if (!match) return res.status(401).json({ error: 'Invalid userId or password', code: 'INVALID_CREDENTIALS' });
 
     const token = signToken(user, req.app.locals.config.jwt);
     return res.json({ success: true, token, userId: user.userId, role: user.role });
@@ -74,7 +75,9 @@ function createAuthRouter({ loginLimiter }) {
         }
         await User.create({ userId, password: await hashPassword(password), role, email });
         results.created.push(userId);
-      } catch {
+      } catch (err) {
+        // One bad row must not stop the batch; the reason goes to the log, not to the client.
+        logger.error(`Bulk register: could not create ${userId}: ${err.message}`);
         results.failed.push({ userId, reason: 'Could not create user' });
       }
     }

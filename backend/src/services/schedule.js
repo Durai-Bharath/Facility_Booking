@@ -228,29 +228,47 @@ async function dayPeriod(ctx, userId, dateStr, patternDay, periodNo) {
   return periods[periodNo - 1];
 }
 
+/** Week views are written in batches of this many users: one database call per batch, not per user. */
+const VIEW_WRITE_BATCH = 500;
+
 /** Rebuild and store the Mon–Fri views of these users for these weeks. */
 async function rebuildViews(userIds, mondays, ctx = createContext()) {
   for (const monday of mondays) {
     const dates = WEEKDAYS.map((d) => time.dateInWeek(monday, d));
     const reservations = await loadViewReservations(dates);
     const weekStart = time.toStoredDate(monday);
-    for (const userId of userIds) {
-      const periods = [];
-      for (const day of WEEKDAYS) {
-        periods.push(...(await buildDayPeriods(ctx, userId, dates[day - 1], day, reservations)));
+    for (let i = 0; i < userIds.length; i += VIEW_WRITE_BATCH) {
+      const views = [];
+      for (const userId of userIds.slice(i, i + VIEW_WRITE_BATCH)) {
+        const periods = [];
+        for (const day of WEEKDAYS) {
+          periods.push(...(await buildDayPeriods(ctx, userId, dates[day - 1], day, reservations)));
+        }
+        views.push({ userId, periods });
       }
-      await upsertWeektable(userId, weekStart, periods);
+      await upsertWeektables(weekStart, views);
     }
   }
 }
 
-async function upsertWeektable(userId, weekStart, periods) {
-  const write = () => Weektable.updateOne({ userId, weekStart }, { $set: { periods } }, { upsert: true });
+/**
+ * Writes through the driver, skipping Mongoose's per-field casting: the views are built complete by
+ * buildDayPeriods (every schema field, right types), and casting 40 periods per view was most of the
+ * time spent generating weeks (docs/IMPLEMENTATION_LOG.md, Phase 7).
+ */
+async function upsertWeektables(weekStart, views) {
+  const write = () => Weektable.collection.bulkWrite(
+    views.map(({ userId, periods }) => ({
+      updateOne: { filter: { userId, weekStart }, update: { $set: { periods } }, upsert: true },
+    })),
+    { ordered: false },
+  );
   try {
     await write();
   } catch (err) {
-    if (err.code !== 11000) throw err;
-    await write(); // a concurrent upsert created it first; now it's an update
+    // A concurrent rebuild inserted some of these views first; the same upserts are now updates.
+    if (err.code !== 11000 && !err.writeErrors?.every((e) => e.code === 11000)) throw err;
+    await write();
   }
 }
 

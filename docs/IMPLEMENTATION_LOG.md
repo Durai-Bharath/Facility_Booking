@@ -371,3 +371,69 @@ Branch `reengineering/phase-6-e2e`.
 
 - 401 `code` is `PASSWORD_CHANGED` (token older than a password change) or `ACCOUNT_REMOVED` (user deleted); other 401s stay `UNAUTHORIZED`.
 - `POST /api/register` duplicate: `error` text changed (status 409 and code `DUPLICATE` unchanged).
+
+## Phase 7: Dependencies, performance and remaining security gaps (2026-12-21)
+
+Roadmap items M8 (lists carried every PDF; no paging; missing indexes), H12 (vulnerable packages) and L2 (silent error handlers).
+
+### Dependencies
+
+| Package | Before | After | Why / what changed in our code |
+|---|---|---|---|
+| express | 5.1.0 | 5.3.0 | Security fixes in its dependencies. No code change. |
+| mongoose | 8.16 | 9.13.6 (driver 7.9.1) | Driver advisories. Mongoose 9 deprecates `new: true`: all 9 uses became `returnDocument: 'after'`. Node ≥ 20.19 is now required (`engines`). |
+| nodemailer | 8.0.10 | 10.6.10 | Advisories. Breaking changes (stricter TLS for remote attachments; Node ≥ 20) do not affect us: attachments are in-memory buffers. Checked with a JSON transport. |
+| multer | 2.0.1 | 2.5.0 | Advisories. No code change. |
+| axios | 1.10 | 1.22.0 | Advisories. No code change. |
+| react-router-dom | 7.6.2 | 7.18.8 | Advisories. No code change. |
+
+`npm audit --omit=dev` (what is deployed): 0 vulnerabilities in backend and frontend. Left: 2 moderate advisories in `minimatch` inside `nodemon` (backend dev tool only; `npm audit fix --force` would downgrade nodemon to an old major).
+
+### Supporting PDFs are no longer sent with every list (M8)
+
+- `GET /hall-requests`, `/hall-requests/filter`, `/hall-requests/slots` and `/audi-requests` no longer read or send the PDF. Each request has `hasPdf: true|false` instead of `pdf`. With 1,250 pending requests holding 300 kB files, the admin list went from about 375 MB to 292 kB.
+- New `GET /hall-requests/:id/pdf` and `GET /audi-requests/:id/pdf` send the file (`application/pdf`, `Cache-Control: private, no-store`). The admin gets any request's file, and other roles only their own. Someone else's request answers 404, exactly like a missing one, so ids can't be probed.
+- Admin "View PDF" opens a tab when clicked (so pop-up blockers allow it) and loads the file into it. If the download fails, the tab closes and an error message is shown.
+
+### Paging (M8)
+
+- `GET /booking-history` and `GET /hall-requests/filter` take `limit` (1–500, default 100) and `skip`, return newest first with a stable order, and send the total match count in `X-Total-Count`. CORS exposes that header to the frontend. `GET /booking-history` also takes `facilityType`, so the type filter runs on the server; before, it only filtered the rows already loaded.
+- History page: "Showing N of M" with a **Show more** button. **Download CSV** still exports every matching row: it fetches them 500 at a time.
+
+### Indexes and query review
+
+Method: a throwaway in-memory database seeded at production scale (2,021 users, 66 facilities, 30,000 reservations, 24,000 week views, 60,000 history rows, 6,000 requests with 300 kB PDFs). The script recorded every query the API ran while the main endpoints were called, then ran `explain()` on each with its real sort, skip and limit.
+
+| Query (endpoint) | Before | After (new index) |
+|---|---|---|
+| History, admin, newest first (`/booking-history`) | read all 60,001 rows and sorted in memory | index walk, 100 read: `{date:-1,_id:-1}` |
+| History by facility type | full scan + sort; count read 60,001 rows | `{'facility.type':1,date:-1,_id:-1}` |
+| History by date | full scan + sort | `{date:-1,_id:-1}` |
+| Pending hall / auditorium requests (`/requests` page) | full scan + sort | `{status:1,bookedAt:-1}` |
+| Hall request history (`/hall-requests/filter`) | full scan + sort | `{bookedAt:-1,_id:-1}` |
+| Accepted halls / auditoriums on a date (`/admin/usage-status`) | full scan | `{date:1,status:1}` |
+
+Left as they are: full scans of `facilities` (66 rows), `enrollments` (100) and the admin's full user list, which is meant to return every user. Mongoose builds missing indexes when the app starts (`autoIndex` is on), and `scripts/migrate-phase3.js` also syncs them.
+
+### Week generation
+
+`ensureWeeks` (at startup, and from the admin's "Generate weeks") saved every user's week view with its own database call. For 2,021 users and the 60-day window (18,189 views) that took 20,412 calls and 41.4 s, even on an in-memory database; on Atlas every call adds network time. Two changes:
+
+- Views are saved 500 at a time with one `bulkWrite` per batch, which brings it down to 2,268 calls.
+- The writes go through the driver and skip Mongoose's per-field casting, which was most of the remaining time. `buildDayPeriods` already builds every field with the right types, and a test checks that a stored view passes schema validation.
+
+Result: 41.4 s → 5.6 s (same machine, same data). If two generations run at once, both finish with one view per user per week (tested).
+
+### Error handling (L2)
+
+- The 5 remaining `try { … } catch { res.status(500) … }` blocks (facility and enrollment lists) are gone. Those errors now reach the central handler, which logs them and answers `{ error, code: 'INTERNAL_ERROR' }`.
+- Bulk registration still reports a row it can't create as failed and carries on, but now logs the reason.
+- Every error response now carries a `code`. 17 responses that lacked one get the same code `AppError` gives that status (`BAD_REQUEST`, `NOT_FOUND`, …). A wrong login password gets `INVALID_CREDENTIALS`.
+- Security sweep of responses: user data is always sent as an explicit list of fields (never the password hash), PDFs only through the owner-checked endpoint, and no catch-all handler is left that hides errors.
+
+### API changes callers can notice
+
+- Request lists: `pdf` is replaced by `hasPdf`. The file comes from `GET /{hall,audi}-requests/:id/pdf`.
+- `GET /booking-history` and `GET /hall-requests/filter` return at most 100 rows unless `limit` (max 500) is given. Read the total from `X-Total-Count`.
+- Error bodies that had no `code` now have one; `error` texts are unchanged.
+- Backend needs Node ≥ 20.19.

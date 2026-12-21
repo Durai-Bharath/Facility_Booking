@@ -43,6 +43,13 @@ const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'must be a time in HH
 /** Weekday period id "<periodNo 1-8>-<day 1-5>". */
 const periodId = z.string().regex(/^[1-8]-[1-5]$/, 'must look like "<period 1-8>-<day 1-5>", e.g. "3-2"');
 
+/** Paging for long lists: ?limit= (1–500, default 100) and ?skip=. The total is sent as X-Total-Count. */
+const MAX_PAGE_SIZE = 500;
+const paging = {
+  limit: z.coerce.number().int().min(1).max(MAX_PAGE_SIZE).default(100),
+  skip: z.coerce.number().int().min(0).default(0),
+};
+
 const objectId = z.string().regex(/^[a-f\d]{24}$/i, 'is not a valid id');
 
 /** Existing user ids (lookups, references). */
@@ -75,6 +82,8 @@ module.exports = {
   newUserId,
   role,
   facilityType,
+  paging,
+  MAX_PAGE_SIZE,
   bookableFacilityType,
   endAfterStart,
   endAfterStartIssue,

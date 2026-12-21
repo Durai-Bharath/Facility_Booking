@@ -239,3 +239,41 @@ The first runs found 7 defects, listed in IMPLEMENTATION_LOG.md Phase 6; all fix
 - PDF receipt contents (the download button is checked, not the file).
 - Firefox and Safari engines (Chrome only).
 - Screen-reader use with a real screen reader.
+
+## Run 7: Phase 7 gate (2026-12-21)
+
+### Backend: `cd backend && npm test`
+
+**14 files, 483 tests, all passed** (+26):
+- PDF endpoints: admin and owner download, other user and missing id give the same 404, bad id 400, and lists carry `hasPdf` and no file.
+- The two new endpoints in the role matrix.
+- Paging: sizes, total, order, type filter, limits, and the CORS-exposed header.
+- Concurrent week generation.
+
+Lint clean.
+
+### Frontend: `cd frontend && npm test`
+
+**29 files, 111 tests, all passed** (+5):
+- Paging helpers.
+- History page: Show more, server-side type filter, and a CSV export that collects every page.
+
+Lint 0 problems. Build succeeds; entry chunk 313.5 kB (104.4 kB gzip), up from 294 kB after the axios and router upgrades.
+
+### End-to-end: `cd e2e && E2E_BROWSER_CHANNEL=chrome npm test`
+
+**40 tests, all passed, in three full runs.** The third run came after the last code change. The hall-request journey now also opens the uploaded PDF from the admin's Requests page and checks the "Showing N of M" line on History.
+
+### Performance measurements (throwaway in-memory MongoDB, production-sized seed)
+
+- `explain()` of every query the main endpoints run: 16 used a full scan or an in-memory sort before the new indexes; 5 after, all on small collections or lists meant to be complete (IMPLEMENTATION_LOG.md Phase 7).
+- Week generation for 2,021 users × 60 days: 41.4 s and 20,412 database calls before; 5.6 s and 2,268 after.
+
+### Dependency audit
+
+`npm audit --omit=dev`: 0 vulnerabilities in backend and frontend; e2e 0. Two moderate dev-only advisories remain (`minimatch` in `nodemon`).
+
+### Not covered
+
+- Timings on Atlas itself. The measurements above are in-memory, so they understate network cost, which the batching reduces most.
+- Email, PDF receipt contents, Firefox and Safari, and real screen readers (unchanged from Run 6).

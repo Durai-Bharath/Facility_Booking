@@ -16,6 +16,9 @@ const audiReqSchema = new mongoose.Schema({
 });
 audiReqSchema.index({ venue: 1, date: 1, status: 1 });
 audiReqSchema.index({ userId: 1, bookedAt: -1 });
+// Admin list (pending) and the usage page (accepted on a date).
+audiReqSchema.index({ status: 1, bookedAt: -1 });
+audiReqSchema.index({ date: 1, status: 1 });
 
 const AuditoriumRequest = mongoose.model('AuditoriumRequest', audiReqSchema);
 AuditoriumRequest.STATUSES = REQUEST_STATUSES;

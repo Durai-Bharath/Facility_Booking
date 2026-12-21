@@ -6,21 +6,13 @@ const { validate } = require('../middleware/validate');
 const schemas = require('../validators/schemas');
 
 router.get('/allFacilities', auth, async (req, res) => {
-  try {
-    const facilities = await Facility.find({ bookable: true });
-    res.json(facilities);
-  } catch {
-    res.status(500).json({ error: 'Failed to fetch facilities' });
-  }
+  const facilities = await Facility.find({ bookable: true });
+  res.json(facilities);
 });
 
 router.get('/facilities/projectors', auth, async (req, res) => {
-  try {
-    const projectors = await Facility.find({ type: 'projector', bookable: true }).select('name type -_id');
-    res.json(projectors);
-  } catch {
-    res.status(500).json({ error: 'Internal server error' });
-  }
+  const projectors = await Facility.find({ type: 'projector', bookable: true }).select('name type -_id');
+  res.json(projectors);
 });
 
 // Auditoriums that can be requested, with the details shown on the request page (Q13).
@@ -34,12 +26,8 @@ router.get('/facilities/auditoriums', auth, async (req, res) => {
 
 // Every facility, including non-bookable ones (admin facilities page)
 router.get('/Facilities', auth, adminOnly, async (req, res) => {
-  try {
-    const all = await Facility.find();
-    res.json(all);
-  } catch {
-    res.status(500).json({ error: 'Failed to fetch facilities' });
-  }
+  const all = await Facility.find();
+  res.json(all);
 });
 
 router.post('/facilities', auth, adminOnly, validate(schemas.facilities.create), async (req, res) => {
@@ -53,14 +41,14 @@ router.put('/facilities/:id', auth, adminOnly, validate(schemas.facilities.updat
   const changes = Object.fromEntries(
     ['bookable', 'location', 'capacity', 'features'].filter((k) => req.body[k] !== undefined).map((k) => [k, req.body[k]]),
   );
-  const updated = await Facility.findByIdAndUpdate(req.params.id, changes, { new: true });
-  if (!updated) return res.status(404).json({ error: 'Facility not found' });
+  const updated = await Facility.findByIdAndUpdate(req.params.id, changes, { returnDocument: 'after' });
+  if (!updated) return res.status(404).json({ error: 'Facility not found', code: 'NOT_FOUND' });
   res.json(updated);
 });
 
 router.delete('/facilities/:id', auth, adminOnly, validate(schemas.facilities.remove), async (req, res) => {
   const deleted = await Facility.findByIdAndDelete(req.params.id);
-  if (!deleted) return res.status(404).json({ error: 'Facility not found' });
+  if (!deleted) return res.status(404).json({ error: 'Facility not found', code: 'NOT_FOUND' });
   res.json({ message: 'Facility deleted successfully' });
 });
 

@@ -16,6 +16,7 @@ const {
   newUserId,
   role,
   facilityType,
+  paging,
   bookableFacilityType,
   endAfterStart,
   endAfterStartIssue,
@@ -94,7 +95,7 @@ const timetable = {
 };
 
 const history = {
-  list: { query: z.object({ facilityName: optionalText(), date: date.optional() }) },
+  list: { query: z.object({ facilityName: optionalText(), facilityType: facilityType.optional(), date: date.optional(), ...paging }) },
 };
 
 // ── Bookings ─────────────────────────────────────────────────────────────────
@@ -147,7 +148,7 @@ const requests = {
   listHall: {
     query: z.object({ status: z.enum(hallStatuses).optional(), userId: userId.optional() }),
   },
-  filterHall: { query: z.object({ hallName: optionalText(), date: date.optional() }) },
+  filterHall: { query: z.object({ hallName: optionalText(), date: date.optional(), ...paging }) },
   hallSlots: { query: z.object({ hallName: text(), date }) },
   setHallStatus: {
     params: z.object({ id: objectId }),
@@ -173,6 +174,7 @@ const requests = {
     body: z.object({ status: z.enum(['accepted', 'rejected', 'withdrawn'], { error: 'must be accepted, rejected or withdrawn' }) }),
   },
   withdraw: { params: z.object({ id: objectId }) },
+  pdf: { params: z.object({ id: objectId }) },
 };
 
 // ── Enrollment ───────────────────────────────────────────────────────────────

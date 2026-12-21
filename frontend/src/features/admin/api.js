@@ -1,14 +1,19 @@
 import api from '../../lib/apiClient'
+import { pageFrom } from '../../lib/paging'
 
 const body = res => res.data
 
 // Requests
 export const getRequests = (type, params) => api.get(type === 'hall' ? '/hall-requests' : '/audi-requests', { params }).then(body)
 export const decideRequest = (type, id, status) => api.post(`/${type === 'hall' ? 'hall' : 'audi'}-requests/${id}/status`, { status }).then(body)
-export const filterHallRequests = params => api.get('/hall-requests/filter', { params }).then(body)
+/** A request's supporting PDF as a Blob (fetched only when someone opens it). */
+export const getRequestPdf = (type, id) => api.get(`/${type === 'hall' ? 'hall' : 'audi'}-requests/${id}/pdf`, { responseType: 'blob' }).then(body)
+/** One page of hall-request history: { items, total }. */
+export const filterHallRequests = params => api.get('/hall-requests/filter', { params }).then(pageFrom)
 
 // History
-export const getBookingHistory = params => api.get('/booking-history', { params }).then(body)
+/** One page of booking history: { items, total }. */
+export const getBookingHistory = params => api.get('/booking-history', { params }).then(pageFrom)
 
 // Usage dashboard
 export const adminFreePeriod = payload => api.post('/admin/free-slot-period', payload).then(body)

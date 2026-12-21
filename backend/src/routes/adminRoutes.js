@@ -108,12 +108,12 @@ router.get('/special-days', auth, async (req, res) => {
 router.post('/special-days', auth, adminOnly, validate(schemas.admin.addSpecialDay), async (req, res) => {
   const { date, followsDay, label } = req.body;
   if (time.dayOfWeek(date) !== 6) {
-    return res.status(400).json({ error: 'Only Saturdays can be special working days' });
+    return res.status(400).json({ error: 'Only Saturdays can be special working days', code: 'BAD_REQUEST' });
   }
   const doc = await SpecialWorkingDay.findOneAndUpdate(
     { date },
     { date, followsDay: followsDay ?? null, label: label || '' },
-    { upsert: true, new: true, setDefaultsOnInsert: true },
+    { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true },
   );
   if (date >= time.todayStr()) {
     await schedule.syncTimetableReservations(await schedule.facultiesWithTimetables(), [date]);
@@ -181,9 +181,9 @@ router.post('/free-slot-hall', auth, adminOnly, validate(schemas.admin.freeSlotH
   const hallReq = await HallRequest.findOneAndUpdate(
     { userId, hallName, date, startTime: { $lte: startTime }, endTime: { $gte: endTime }, status: 'accepted' },
     { $set: { status: 'withdrawn' } },
-    { new: true },
+    { returnDocument: 'after' },
   );
-  if (!hallReq) return res.status(404).json({ error: 'No matching accepted hall booking found' });
+  if (!hallReq) return res.status(404).json({ error: 'No matching accepted hall booking found', code: 'NOT_FOUND' });
   const user = await User.findOne({ userId }).lean();
   if (user?.email) {
     sendMail(req.app.locals.config.mail, {

@@ -54,35 +54,27 @@ router.get('/courses', auth, validate(schemas.enrollment.courses), async (req, r
 
 // GET all enrollment docs (admin)
 router.get('/all', auth, adminOnly, async (req, res) => {
-  try {
-    res.json(await Enrollment.find({}));
-  } catch {
-    res.status(500).json({ error: 'Error fetching enrollments' });
-  }
+  res.json(await Enrollment.find({}));
 });
 
 // GET propagation groups — one entry per (faculty, course) pair that has members
 router.get('/course-groups', auth, adminOnly, async (req, res) => {
-  try {
-    const docs = await Enrollment.find({});
-    const groups = [];
-    for (const doc of docs) {
-      for (const c of doc.courses) {
-        groups.push({
-          facultyId: doc.facultyId,
-          staffName: doc.staffName,
-          courseCode: c.courseCode,
-          courseName: c.courseName,
-          lab: c.lab,
-          studentReps: c.studentReps,
-          students: c.students,
-        });
-      }
+  const docs = await Enrollment.find({});
+  const groups = [];
+  for (const doc of docs) {
+    for (const c of doc.courses) {
+      groups.push({
+        facultyId: doc.facultyId,
+        staffName: doc.staffName,
+        courseCode: c.courseCode,
+        courseName: c.courseName,
+        lab: c.lab,
+        studentReps: c.studentReps,
+        students: c.students,
+      });
     }
-    res.json(groups);
-  } catch {
-    res.status(500).json({ error: 'Error fetching course groups' });
   }
+  res.json(groups);
 });
 
 // POST create or fully replace a faculty's enrollment
@@ -93,7 +85,7 @@ router.post('/', auth, adminOnly, validate(schemas.enrollment.upsert), async (re
   const doc = await Enrollment.findOneAndUpdate(
     { facultyId },
     { facultyId, staffName, courses },
-    { upsert: true, new: true }
+    { upsert: true, returnDocument: 'after' }
   );
 
   // Everyone added or removed (and the faculty) gets an updated view
@@ -108,9 +100,9 @@ router.patch('/:facultyId/courses/:courseCode', auth, adminOnly, validate(schema
   const { facultyId, courseCode } = req.params;
   const { addStudents, removeStudents, addReps, removeReps } = req.body;
   const doc = await Enrollment.findOne({ facultyId });
-  if (!doc) return res.status(404).json({ error: 'Enrollment not found' });
+  if (!doc) return res.status(404).json({ error: 'Enrollment not found', code: 'NOT_FOUND' });
   const course = doc.courses.find(c => c.courseCode === courseCode);
-  if (!course) return res.status(404).json({ error: 'Course not found' });
+  if (!course) return res.status(404).json({ error: 'Course not found', code: 'NOT_FOUND' });
 
   addReps.forEach(id => { if (!course.studentReps.includes(id)) course.studentReps.push(id); });
   course.studentReps = course.studentReps.filter(id => !removeReps.includes(id));
@@ -129,7 +121,7 @@ router.patch('/:facultyId/courses/:courseCode', auth, adminOnly, validate(schema
 router.delete('/:facultyId', auth, adminOnly, validate(schemas.enrollment.remove), async (req, res) => {
   const facultyId = req.params.facultyId;
   const enrollment = await Enrollment.findOne({ facultyId });
-  if (!enrollment) return res.status(404).json({ error: 'Enrollment not found' });
+  if (!enrollment) return res.status(404).json({ error: 'Enrollment not found', code: 'NOT_FOUND' });
 
   const timetable = await Timetable.findOne({ userId: facultyId });
   if (timetable) {

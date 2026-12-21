@@ -5,14 +5,26 @@ export function downloadCSV(header, rows, filename) {
   saveBlob(new Blob([csv], { type: 'text/csv' }), filename)
 }
 
-/** Open a base64-encoded PDF (as the request endpoints return it) in a new tab. */
-export function openBase64Pdf(base64Data) {
-  const binary = atob(base64Data)
-  const bytes = new Uint8Array(binary.length)
-  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i)
-  const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }))
-  window.open(url, '_blank', 'noopener')
-  setTimeout(() => URL.revokeObjectURL(url), 60_000)
+/**
+ * Open a PDF that has to be fetched first. The tab is opened at once (inside the click, so pop-up
+ * blockers allow it) and pointed at the file when it arrives; on failure it is closed again.
+ */
+export async function openPdf(fetchBlob) {
+  const tab = window.open('', '_blank')
+  try {
+    const blob = await fetchBlob()
+    const url = URL.createObjectURL(new Blob([blob], { type: 'application/pdf' }))
+    if (tab) {
+      tab.opener = null
+      tab.location.href = url
+    } else {
+      window.open(url, '_blank', 'noopener')
+    }
+    setTimeout(() => URL.revokeObjectURL(url), 60_000)
+  } catch (err) {
+    tab?.close()
+    throw err
+  }
 }
 
 function saveBlob(blob, filename) {

@@ -17,7 +17,7 @@ A full-stack web application for booking and managing university facilities: cla
 | Layer | Technology |
 |---|---|
 | Frontend | React 19, Vite 6, Tailwind CSS 3, React Router 7, Axios, react-datepicker, jsPDF (loaded on demand) |
-| Backend | Node.js (≥ 20), Express 5, Mongoose 8, JWT, helmet, express-rate-limit, zod (config and request validation), Multer, PDFKit, Nodemailer |
+| Backend | Node.js (≥ 20.19), Express 5, Mongoose 9, JWT, helmet, express-rate-limit, zod (config and request validation), Multer, PDFKit, Nodemailer |
 | Database | MongoDB (Atlas in production) |
 | Tests | Vitest, Supertest, mongodb-memory-server, React Testing Library, Playwright (E2E) |
 
@@ -60,7 +60,7 @@ manuals/               per-role user manuals (PDF)
 
 ## Prerequisites
 
-- Node.js 20 or later, and npm
+- Node.js 20.19 or later, and npm
 - A MongoDB database for development: a local `mongod`, Docker (`docker run -d -p 27017:27017 mongo:7`), or a separate Atlas database. **Never use the production database for development.**
 
 ## Setup

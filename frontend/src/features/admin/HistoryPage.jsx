@@ -1,8 +1,12 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { formatDate } from '../../lib/campusTime'
 import { WEEKDAY_NAMES, parsePeriodId } from '../../constants/periods'
 import { downloadCSV } from '../../lib/download'
 import { useApi } from '../../hooks/useApi'
+import { usePagedApi } from '../../hooks/usePagedApi'
+import { fetchAllPages } from '../../lib/paging'
+import { getErrorMessage } from '../../lib/errors'
+import { useToast } from '../../components/ui/feedback'
 import Button from '../../components/ui/Button'
 import DataTable from '../../components/ui/DataTable'
 import StatusBadge from '../../components/ui/StatusBadge'
@@ -37,6 +41,35 @@ export default function HistoryPage() {
   )
 }
 
+/** "Showing N of M" and a button for the next page. */
+function MoreRows({ query, noun }) {
+  const { data, hasMore, loadMore, loadingMore, moreError } = query
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-3 text-sm text-slate-600">
+      <span aria-live="polite">Showing {data.items.length} of {data.total} {noun}</span>
+      {hasMore && <Button size="sm" variant="secondary" loading={loadingMore} onClick={loadMore}>Show more</Button>}
+      {moreError && <span role="alert" className="text-red-700">{getErrorMessage(moreError, 'Could not load more.')}</span>}
+    </div>
+  )
+}
+
+/** Downloads every row matching the filters (not just the loaded pages) as CSV. */
+function useCsvExport(fetchPage, filters, toCsv) {
+  const toast = useToast()
+  const [exporting, setExporting] = useState(false)
+  const run = async () => {
+    setExporting(true)
+    try {
+      toCsv(await fetchAllPages(fetchPage, filters))
+    } catch (err) {
+      toast.error(getErrorMessage(err, 'Could not download the CSV.'))
+    } finally {
+      setExporting(false)
+    }
+  }
+  return { exporting, run }
+}
+
 function Filters({ children, actions }) {
   return (
     <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
@@ -51,18 +84,18 @@ function BookingHistory() {
   const [name, setName] = useState('')
   const [date, setDate] = useState('')
   const facilities = useApi(() => getAllFacilities().then(list => list.filter(f => TYPE_LABELS[f.type])), [])
-  const history = useApi(() => getBookingHistory({ facilityName: name || undefined, date: date || undefined }), [name, date])
+  const filters = useMemo(() => ({ facilityType: type || undefined, facilityName: name || undefined, date: date || undefined }), [type, name, date])
+  const history = usePagedApi(page => getBookingHistory({ ...filters, ...page }), [filters])
   const names = (facilities.data || []).filter(f => !type || f.type === type)
 
-  const rowsOf = list => (type ? list.filter(r => r.facility?.type === type) : list)
-  const exportCsv = list => downloadCSV(
+  const csv = useCsvExport(getBookingHistory, filters, list => downloadCSV(
     ['User', 'Period ID', 'Day', 'Period', 'Facility', 'Type', 'Usage Date', 'Status', 'Logged At'],
-    rowsOf(list).map(r => {
+    list.map(r => {
       const p = periodInfo(r.periodId)
       return [userOf(r), r.periodId, p.day, p.periodNo, r.facility?.name, r.facility?.type, r.usageDate, r.facility?.free === false ? 'Booked' : 'Freed', formatStamp(r.date)]
     }),
     'booking_history.csv',
-  )
+  ))
 
   const columns = [
     { key: 'userId', label: 'User', render: userOf },
@@ -82,7 +115,7 @@ function BookingHistory() {
         actions={(
           <>
             <Button variant="secondary" onClick={() => { setType(''); setName(''); setDate('') }}>Clear filters</Button>
-            {history.data && rowsOf(history.data).length > 0 && <Button onClick={() => exportCsv(history.data)}>Download CSV</Button>}
+            {history.data?.total > 0 && <Button loading={csv.exporting} onClick={csv.run}>Download CSV</Button>}
           </>
         )}
       >
@@ -94,13 +127,13 @@ function BookingHistory() {
         query={history}
         loadingMessage="Loading booking history..."
         errorTitle="Could not load booking history"
-        isEmpty={list => rowsOf(list).length === 0}
+        isEmpty={page => page.items.length === 0}
         empty={<EmptyState title="No booking history matches these filters" />}
       >
-        {list => (
+        {page => (
           <>
-            <p className="mb-2 text-sm text-slate-600" aria-live="polite">{rowsOf(list).length} record{rowsOf(list).length === 1 ? '' : 's'}</p>
-            <DataTable columns={columns} rows={rowsOf(list)} rowKey={(r, i) => r._id || i} caption="Booking history" />
+            <DataTable columns={columns} rows={page.items} rowKey={(r, i) => r._id || i} caption="Booking history" />
+            <MoreRows query={history} noun="records" />
           </>
         )}
       </QueryView>
@@ -111,13 +144,14 @@ function BookingHistory() {
 function HallRequestHistory() {
   const [hallName, setHallName] = useState('')
   const [date, setDate] = useState('')
-  const requests = useApi(() => filterHallRequests({ hallName: hallName.trim() || undefined, date: date || undefined }), [hallName, date])
+  const filters = useMemo(() => ({ hallName: hallName.trim() || undefined, date: date || undefined }), [hallName, date])
+  const requests = usePagedApi(page => filterHallRequests({ ...filters, ...page }), [filters])
 
-  const exportCsv = list => downloadCSV(
+  const csv = useCsvExport(filterHallRequests, filters, list => downloadCSV(
     ['User', 'Hall Name', 'Date', 'Start Time', 'End Time', 'Event', 'Status', 'Requested At'],
     list.map(r => [r.userId, r.hallName, r.date, r.startTime, r.endTime, r.eventName, r.status, formatStamp(r.bookedAt)]),
     'hall_requests.csv',
-  )
+  ))
   const columns = [
     { key: 'userId', label: 'User' },
     { key: 'hallName', label: 'Hall' },
@@ -134,7 +168,7 @@ function HallRequestHistory() {
         actions={(
           <>
             <Button variant="secondary" onClick={() => { setHallName(''); setDate('') }}>Clear filters</Button>
-            {requests.data?.length > 0 && <Button onClick={() => exportCsv(requests.data)}>Download CSV</Button>}
+            {requests.data?.total > 0 && <Button loading={csv.exporting} onClick={csv.run}>Download CSV</Button>}
           </>
         )}
       >
@@ -145,10 +179,15 @@ function HallRequestHistory() {
         query={requests}
         loadingMessage="Loading hall requests..."
         errorTitle="Could not load hall requests"
-        isEmpty={list => list.length === 0}
+        isEmpty={page => page.items.length === 0}
         empty={<EmptyState title="No hall requests match these filters" />}
       >
-        {list => <DataTable columns={columns} rows={list} rowKey={r => r._id} caption="Hall requests" />}
+        {page => (
+          <>
+            <DataTable columns={columns} rows={page.items} rowKey={r => r._id} caption="Hall requests" />
+            <MoreRows query={requests} noun="requests" />
+          </>
+        )}
       </QueryView>
     </section>
   )

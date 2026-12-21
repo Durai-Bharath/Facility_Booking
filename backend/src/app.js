@@ -25,6 +25,8 @@ function corsOptions(allowedOrigins) {
       // Requests without an Origin header (curl, server-to-server, health checks) are not CORS requests.
       callback(null, !origin || allowedOrigins.includes(origin));
     },
+    // Paged lists report their total here; the browser hides it from a cross-origin frontend unless exposed.
+    exposedHeaders: ['X-Total-Count'],
   };
 }
 

@@ -28,7 +28,7 @@ Every issue from the audit ([AUDIT_REPORT.md](AUDIT_REPORT.md) §4), with what w
 | H7 | Deleted users and changed roles kept access for 24 h | ✔ | `auth` loads the user and their current role on every request; a password change signs out other sessions. (Phases 2, 5) | `accounts.test.js` (401 codes) |
 | H8 | Multi-step writes weren't atomic | ◐ | Bookings undo themselves if the follow-up steps fail. A timetable save inserts the new periods before deleting the old ones. User deletion removes the user record last, so a retry finishes the job. There are no database transactions (see KNOWN_ISSUES). (Phase 3) | `booking.test.js` |
 | H9 | Home page showed fake numbers and dead buttons | ✔ | A per-role summary from real data, plus shortcuts (Q11). (Phases 4–5) | `HomePage.test.jsx`; E2E menus |
-| H10 | No automated tests | ✔ | 497 backend, 111 frontend and 41 end-to-end tests. (Phases 1–7) | [TEST_REPORT.md](TEST_REPORT.md) |
+| H10 | No automated tests | ✔ | 498 backend, 111 frontend and 41 end-to-end tests. (Phases 1–7) | [TEST_REPORT.md](TEST_REPORT.md) |
 | H11 | Lint crashed | ✔ | ESLint fixed for the frontend and added for the backend; both report 0 problems. (Phases 1, 4) | Each gate |
 | H12 | Vulnerable dependencies | ✔ | Upgrades; `npm audit --omit=dev` reports 0 in both packages. (Phase 7) | Run 7 audit |
 | H13 | No helmet, open CORS, no login rate limit | ✔ | helmet, a CORS allow-list, and a failed-login limit per user and address. (Phase 1) | `app.test.js` (headers, CORS, login limit) |
@@ -71,6 +71,7 @@ Every issue from the audit ([AUDIT_REPORT.md](AUDIT_REPORT.md) §4), with what w
 
 | Found in | Issue | Fix |
 |---|---|---|
+| Live API check on the dev database | Deleting a faculty member, then a rep who had booked for that faculty's course, re-created 11 weeks of views for the deleted faculty member | Views are rebuilt only for users that still exist (`rebuildViews` in `services/schedule.js`); test in `booking.test.js` |
 | Phase 6 (E2E) | Facility Usage scrolled sideways on phones | Hidden text kept inside its scroll area |
 | Phase 6 | The calendar looked as if the 1st was selected after changing month | Styling of the keyboard-focus day |
 | Phase 6 | Users signed out by a password change were told "session expired" | 401 codes with a specific message |

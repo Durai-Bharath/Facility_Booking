@@ -181,6 +181,18 @@ The server enforces these permissions (and the UI follows them). The full role-b
 
 `backend/scripts/migrate-phase3.js` upgrades data from before Phase 3, and `backend/scripts/migrate-phase5.js` creates the auditorium facilities (see [docs/MIGRATION.md](docs/MIGRATION.md)). Both are dry runs by default.
 
+`backend/scripts/api-smoke.js` checks every endpoint against a **running** backend and its real database. It signs in as the `ADMIN_*` account, creates its own `zt_*` users and `ZT *` facilities, runs every role's workflows plus every role against every endpoint, then deletes what it created and confirms nothing tagged is left. Start the server with mail off, then run the script:
+
+```bash
+cd backend && MAIL_USER= MAIL_PASS= npm run dev
+```
+
+```bash
+cd backend && node scripts/api-smoke.js http://localhost:8080
+```
+
+It refuses a production configuration unless `--allow-production` is passed.
+
 `backend/scripts/drop-enrollments.js` drops the `enrollments` collection. It is a dry run unless `--confirm` is passed, and refuses production unless `--allow-production` is also passed. Take a backup (`mongodump`) first.
 
 ## Troubleshooting

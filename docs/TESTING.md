@@ -4,11 +4,13 @@ Four levels, each with one tool, and none of them can touch a real database. The
 
 | Level | Run | Count (Phase 8) |
 |---|---|---|
-| Backend unit + API integration | `cd backend && npm test` | 497 |
+| Backend unit + API integration | `cd backend && npm test` | 498 |
 | Frontend unit + component | `cd frontend && npm test` | 111 |
 | End-to-end (browser) | `cd e2e && npm test` | 41 |
 | Lint | `npm run lint` in `backend/` and `frontend/` | 0 problems |
 | Production build | `cd frontend && npm run build` | – |
+
+**Live check against a real database:** `backend/scripts/api-smoke.js` (see the [README](../README.md#maintenance-scripts)) runs 118 checks covering all 59 endpoints against a running server. It cleans up after itself. Use it after a database reset or a deployment.
 
 ## Isolation: why tests never reach real data
 

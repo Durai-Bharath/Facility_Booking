@@ -232,7 +232,12 @@ async function dayPeriod(ctx, userId, dateStr, patternDay, periodNo) {
 const VIEW_WRITE_BATCH = 500;
 
 /** Rebuild and store the Mon–Fri views of these users for these weeks. */
-async function rebuildViews(userIds, mondays, ctx = createContext()) {
+async function rebuildViews(requestedIds, mondays, ctx = createContext()) {
+  // Only users that still exist: course groups and bookings can name someone already deleted, and
+  // a view written for them would never be cleaned up.
+  const existing = new Set(await User.distinct('userId', { userId: { $in: requestedIds } }));
+  const userIds = requestedIds.filter((id) => existing.has(id));
+  if (!userIds.length) return;
   for (const monday of mondays) {
     const dates = WEEKDAYS.map((d) => time.dateInWeek(monday, d));
     const reservations = await loadViewReservations(dates);

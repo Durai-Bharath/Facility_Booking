@@ -494,3 +494,11 @@ The five PDFs in `manuals/` were text-only, described old screens and rules, and
 | The Facilities page Delete confirmation explains the rule; the admin manual is updated and rebuilt | The confirmation said bookings were not cancelled, which no longer applies | E2E; manual regenerated |
 
 API change a caller could notice: `DELETE /api/facilities/:id` can now answer 409.
+
+### Live API check on the dev database (2026-12-22)
+
+| Change | Why | Verified by |
+|---|---|---|
+| `backend/scripts/api-smoke.js`: every endpoint, every role, against a running server; cleans up after itself | So a database reset or a deployment can be checked against the real stack, not only in-memory tests | 118/118 on the dev cluster, twice |
+| `rebuildViews` skips users that no longer exist | Deleting a faculty member, then a rep who had booked for their course, re-created the deleted faculty member's week views | `booking.test.js` "never rebuilds week views for a user who is already deleted" |
+| `frontend/.env` (local, not committed): `VITE_BACKEND_URL` commented out | It sent the local frontend to the deployed backend, which runs the original code. That caused all four reported errors | Requests through `localhost:5173/api` reach the local backend |

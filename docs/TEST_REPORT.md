@@ -307,3 +307,13 @@ The first run had 1 failure, for the same reworded message (1 failed, 4 serial t
 - Frontend: **111 tests, all passed.** Lint 0 problems. Build succeeds.
 - End-to-end: **41 passed, two runs in a row** (+1 admin journey: deleting KP101, which the timetable uses, is refused with the reason; a new unused room is deleted). Ports were free afterwards.
 - Manuals rebuilt: 9 passed.
+
+## Run 10: live API check on the dev database (2026-12-22)
+
+Reported: other users' bookings visible, "Missing fields" when booking, errors loading today's periods and the generated weeks. **Cause:** `frontend/.env` set `VITE_BACKEND_URL` to the deployed backend, which still runs the original code. Its `/health` returns plain text, its errors have no `code`, and its booking endpoint answers "Missing fields". Nothing in the new code caused these. The line is now commented out, so local development goes through the Vite proxy to `localhost:8080`.
+
+**Live check:** I started the new backend on port 8090 against the freshly restarted dev cluster (empty except for the startup admin), with mail off, and ran `scripts/api-smoke.js`.
+- First runs: failures in my script (wrong expected status and response shape for request creation; a body sent on GET). After fixing the script: **118/118 checks, 59/59 endpoints**, including every role against every endpoint (403) and every endpoint without a token (401).
+- **Bug found:** after clean-up, 11 week views remained for a deleted test user. Fixed in `services/schedule.js`. New regression test (fails without the fix, passes with it). Backend **498 passed**, lint clean.
+- After the fix: **118/118 twice in a row**, nothing tagged left. Two early runs had stopped before their clean-up and left 80 test timetable periods; I removed them (all had only the test course codes) and the script now cleans that case.
+- The dev database now holds what the server creates on first start: the `admin` account and its 11 week views.

@@ -323,4 +323,19 @@ describe('deleting a user (Q10)', () => {
     const requests = await HallRequest.find().sort({ date: 1 }).lean();
     expect(requests.map((r) => r.status)).toEqual(['accepted', 'withdrawn']);
   });
+
+  it('never rebuilds week views for a user who is already deleted', async () => {
+    // Found by the live API check: deleting the faculty, then a rep who booked for that faculty's
+    // course, rebuilt the course group's views, including the deleted faculty's.
+    await enroll('fac1', [{ courseCode: 'CS1', courseName: 'C', lab: false, studentReps: ['rep1'], students: ['stu1'] }]);
+    await bookByDate('rep1', { date: WED, slot: 5, facility: 'R101' }).expect(200);
+    await request(app).post('/api/book-room').set(as('rep1')).send({ periodId: '4-3', roomName: 'R102', courseCode: 'CS1', facultyId: 'fac1' }).expect(200);
+
+    await request(app).delete('/api/users/fac1').set(as('admin1')).expect(200);
+    expect(await Weektable.countDocuments({ userId: 'fac1' })).toBe(0);
+    await request(app).delete('/api/users/rep1').set(as('admin1')).expect(200);
+
+    expect(await Weektable.countDocuments({ userId: { $in: ['fac1', 'rep1'] } })).toBe(0);
+    expect(await Weektable.countDocuments({ userId: 'stu1' })).toBeGreaterThan(0);
+  });
 });

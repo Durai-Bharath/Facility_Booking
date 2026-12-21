@@ -307,6 +307,8 @@ Phases 0–1 change no business behaviour and can start as soon as you approve. 
 
 ## 9. Business questions needing your decision
 
+> **Update 2026-12-21:** Q1, Q2, Q3 and Q5 have been answered. See [DECISIONS.md](DECISIONS.md) for the agreed rules and the resulting permission matrix.
+
 | # | Question | Why it matters | Current code |
 |---|---|---|---|
 | Q1 | **Who approves hall and auditorium requests: Admin, Secretary, or both?** | The README and code disagree | Admin only |

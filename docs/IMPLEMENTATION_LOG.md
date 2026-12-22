@@ -538,3 +538,7 @@ New `src/notifications/` module, called by the routes after each event listed in
 ### Password reset by email (2026-12-22)
 
 "Forgot password?" on the sign-in page emails a one-time link; `/reset-password` sets the new password. Rules in [AUTH.md](AUTH.md#forgotten-passwords). Verified by six tests in `notifications.test.js`, three in `auth.test.jsx` and an E2E journey that follows the link from a captured email.
+
+### Guide for your own server (2026-12-22)
+
+[DEPLOYMENT_LOCAL.md](DEPLOYMENT_LOCAL.md), with `deploy/nginx/facility-booking.conf` and `deploy/systemd/facility-booking.service`. New optional `HOST` setting, so the backend can listen on the local machine only. The files were tested with Nginx 1.27, a password-protected MongoDB 7 and the backend in a systemd sandbox; see Run 16 in [TEST_REPORT.md](TEST_REPORT.md).

@@ -23,6 +23,7 @@ const envSchema = z.object({
     z.enum(['development', 'test', 'production']),
   ),
   PORT: optionalInt(8080),
+  HOST: optionalString,
   MONGODB_URI: optionalString,
   MONGODB_DEV_URI: optionalString,
   MONGODB_PROD_URI: optionalString,
@@ -110,6 +111,7 @@ function buildConfig(rawEnv) {
     isProduction: env.NODE_ENV === 'production',
     isTest: env.NODE_ENV === 'test',
     port: env.PORT,
+    host: env.HOST, // undefined: every network interface
     mongoUri,
     jwt: Object.freeze({ secret: env.JWT_SECRET, expiresIn: env.JWT_EXPIRES_IN || '24h' }),
     corsOrigins: Object.freeze(corsOrigins),

@@ -1,5 +1,7 @@
 # Deployment
 
+> For your own server with Nginx and a local MongoDB, follow [DEPLOYMENT_LOCAL.md](DEPLOYMENT_LOCAL.md) instead.
+
 The usual setup is the backend on **Render** (a Node web service), the frontend on **Vercel** (static files) and the database on **MongoDB Atlas**. Any Node host and any static host will do; the requirements are below.
 
 ## 1. Database (MongoDB Atlas)

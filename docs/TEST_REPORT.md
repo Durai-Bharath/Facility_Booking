@@ -349,3 +349,10 @@ Reported: other users' bookings visible, "Missing fields" when booking, errors l
 - End-to-end: **45 tests, all passed**, in isolated groups. One follows the reset link from a captured email. Manuals rebuilt: 9 passed.
 - Live check on a throwaway database: **339/339 checks, 57/57 endpoints.**
 - Real mailbox: with the new App Password in `backend/.env`, the sign-in works and Gmail accepted one test message, sent from the mailbox to itself.
+
+## Run 16: own-server deployment files (2026-12-22)
+
+- Backend **433 passed** (+1, the `HOST` setting). Lint clean.
+- The Nginx site (only ports and name changed) in an Nginx 1.27 container, the production build, MongoDB 7 with password checking and the app's limited user, and the backend in production mode under systemd with a read-only system: health, sign-in, reloading inner pages, caching and security headers, compression, a 1.9 MB PDF accepted, a 2.5 MB PDF refused with the app's own message, the backend listening on 127.0.0.1 only, backup and restore as the app user, and restart after a forced kill. All worked, and everything was removed afterwards.
+- The download addresses for MongoDB 8.0 and Node 24 answer.
+- **Not run:** the installation commands themselves on a clean Ubuntu server, MongoDB 8.0 from its package, `ufw`, Certbot and the HTTPS variant.

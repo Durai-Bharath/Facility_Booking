@@ -15,7 +15,7 @@ async function start() {
   await seedInitialAdmin(config.initialAdmin);
 
   const app = createApp(config);
-  const server = app.listen(config.port, () => logger.info(`Server running on port ${config.port}`));
+  const server = app.listen(config.port, config.host, () => logger.info(`Server running on ${config.host ? `${config.host}:` : 'port '}${config.port}`));
   app.locals.notify.check(); // logs its own result; nothing waits for it
 
   let shuttingDown = false;

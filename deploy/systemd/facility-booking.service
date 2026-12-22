@@ -1,0 +1,26 @@
+# Runs the backend as a service. Install as /etc/systemd/system/facility-booking.service
+# (docs/DEPLOYMENT_LOCAL.md). Settings come from /opt/facility-booking/backend/.env.
+
+[Unit]
+Description=Facility Booking backend
+After=network-online.target mongod.service
+Wants=network-online.target mongod.service
+
+[Service]
+Type=simple
+User=facility
+Group=facility
+WorkingDirectory=/opt/facility-booking/backend
+ExecStart=/usr/bin/node src/server.js
+Restart=always
+RestartSec=5
+TimeoutStopSec=15
+
+# The backend writes no files, so it gets a read-only system.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

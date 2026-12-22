@@ -12,7 +12,7 @@ A full-stack web application for booking and managing university facilities: cla
 | API | [API reference](docs/API.md) (every endpoint, checked by a test) |
 | Data | [Database schema](docs/DATABASE.md) · [Migrations](docs/MIGRATION.md) |
 | Security | [Authentication and authorization](docs/AUTH.md) · [Business decisions and permission matrix](docs/DECISIONS.md) |
-| Running it | [Deployment](docs/DEPLOYMENT.md) · [Email notifications](docs/NOTIFICATIONS.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) |
+| Running it | [Deployment on Render, Vercel and Atlas](docs/DEPLOYMENT.md) · [Deployment on your own server](docs/DEPLOYMENT_LOCAL.md) (Nginx, MongoDB) · [Email notifications](docs/NOTIFICATIONS.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) |
 | Quality | [Testing guide](docs/TESTING.md) · [Test execution report](docs/TEST_REPORT.md) · [Fixed issues](docs/FIXED_ISSUES.md) · [Known issues](docs/KNOWN_ISSUES.md) · [Dev test data](docs/TEST_DATA.md) |
 | Working on it | [Contributing](CONTRIBUTING.md) · [Implementation log](docs/IMPLEMENTATION_LOG.md) · [Audit report](docs/AUDIT_REPORT.md) |
 | Using it | User manuals, one PDF per role: [Admin](manuals/admin_manual.pdf), [Faculty](manuals/faculty_manual.pdf), [CSEA](manuals/csea_manual.pdf), [Student Rep](manuals/student_rep_manual.pdf). To rebuild them, see [CONTRIBUTING](CONTRIBUTING.md#user-manuals). |
@@ -69,6 +69,7 @@ frontend/
     constants/         roles and period times
     test/              test setup and renderPage() helper
 e2e/                   Playwright end-to-end tests: support/ (servers, shifted clock, API seeding), tests/
+deploy/                Nginx site and systemd service for your own server
 docs/                  architecture, API, database, auth, deployment, testing, troubleshooting, decisions, reports
 manuals/               per-role user manuals: Markdown sources, screenshots and the generated PDFs
 ```
@@ -103,6 +104,7 @@ All variables are described in [`backend/.env.example`](backend/.env.example). T
 | `JWT_SECRET` | yes | At least 32 characters |
 | `CORS_ORIGINS` | production | Comma-separated frontend origins. Defaults to `http://localhost:5173` in development. |
 | `PORT` | no | Default `8080` |
+| `HOST` | no | Address to listen on; default all. `127.0.0.1` behind Nginx on the same machine. |
 | `TRUST_PROXY` | no | Number of proxies in front of the app. Defaults to `1` in production. |
 | `MAIL_USER`, `MAIL_PASS` | no | Gmail address and [App Password](docs/NOTIFICATIONS.md#setting-it-up) (not the account password). Email is off when either is empty. |
 | `ADMIN_USERID`, `ADMIN_PASSWORD`, `ADMIN_EMAIL` | no | Creates the first admin when no admin exists. All three or none. There is no default password. |
@@ -165,7 +167,7 @@ The tests never touch a real database or backend: how each level is isolated, wh
 
 ## Deployment
 
-Render (backend), Vercel (frontend) and MongoDB Atlas, step by step, including the data migrations for an existing database and a smoke check: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+Render (backend), Vercel (frontend) and MongoDB Atlas, step by step, including the data migrations for an existing database and a smoke check: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). On your own Ubuntu server with Nginx and MongoDB: [docs/DEPLOYMENT_LOCAL.md](docs/DEPLOYMENT_LOCAL.md).
 
 ## User roles
 

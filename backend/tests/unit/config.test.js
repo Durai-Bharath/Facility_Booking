@@ -94,6 +94,12 @@ describe('buildConfig', () => {
     expect(config.trustProxy).toBe(false);
   });
 
+  it('listens on every interface unless HOST is set', () => {
+    const base = { JWT_SECRET: SECRET, MONGODB_DEV_URI: DEV_URI };
+    expect(buildConfig({ ...base, HOST: '' }).host).toBeUndefined();
+    expect(buildConfig({ ...base, HOST: '127.0.0.1' }).host).toBe('127.0.0.1');
+  });
+
   it('rejects an invalid NODE_ENV', () => {
     expect(errorOf(() => buildConfig({ NODE_ENV: 'staging', JWT_SECRET: SECRET })).message).toMatch(/NODE_ENV/);
   });

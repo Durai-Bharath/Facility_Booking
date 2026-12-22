@@ -348,3 +348,4 @@ Reported: other users' bookings visible, "Missing fields" when booking, errors l
 - Backend **432 passed**, frontend **112 passed**, lint clean in both.
 - End-to-end: **45 tests, all passed**, in isolated groups. One follows the reset link from a captured email. Manuals rebuilt: 9 passed.
 - Live check on a throwaway database: **339/339 checks, 57/57 endpoints.**
+- Real mailbox: with the new App Password in `backend/.env`, the sign-in works and Gmail accepted one test message, sent from the mailbox to itself.

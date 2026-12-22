@@ -10,7 +10,6 @@ What is still open after the re-engineering, ordered by how much it matters. Eac
 | K2 | **The data migration hasn't been run on Atlas production.** The current code expects classes, semesters and the new roles. | Back up, then run `migrate-class-timetables.js` as described in [MIGRATION.md](MIGRATION.md), as a dry run first. |
 | K3 | **Hosting settings.** The backend needs Node ≥ 20.19, `NODE_ENV=production` and `CORS_ORIGINS`. The frontend needs `VITE_BACKEND_URL`. | See [DEPLOYMENT.md](DEPLOYMENT.md). |
 | K4 | **The Vercel rewrite is untested.** `frontend/vercel.json` sends every path to the app so that reloading `/history` works. Without a Vercel project it couldn't be tried. | After deploying, open any page except `/` and reload it. |
-| K16 | **Email needs a Gmail App Password.** The password in `backend/.env` is refused by Gmail, so notifications are built but not sent. | Create one and restart the backend: [NOTIFICATIONS.md](NOTIFICATIONS.md#setting-it-up). |
 
 ## Needs a business decision
 
@@ -46,7 +45,7 @@ These follow decisions in [DECISIONS.md](DECISIONS.md) and are working as intend
 
 | Area | Why |
 |---|---|
-| Delivery of real emails | Who is emailed, the content and the retries are tested with the mail server replaced. Gmail refused the password in `backend/.env` on 2026-12-22, because it isn't an App Password, so no real message has been sent yet. |
+| Delivery of each kind of email | Who is emailed, the content and the retries are tested with the mail server replaced. One real test message was accepted by Gmail on 2026-12-22. How each message looks in different mail programs, and whether it lands in spam, is unchecked. |
 | What's inside the PDF receipts | Tests check that the download happens, not the layout. |
 | Firefox and Safari | The E2E suite runs on Chrome. The app uses no browser-specific APIs. |
 | A real screen reader | Labels, roles and focus are covered by tests, but no one has used the app with NVDA or VoiceOver. |

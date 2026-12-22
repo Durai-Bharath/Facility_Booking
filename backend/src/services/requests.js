@@ -28,28 +28,37 @@ async function assertHallFree(request) {
   if (clash) throw AppError.conflict('Hall already booked for this time slot');
 }
 
-function rejectOverlappingPending(request) {
-  return HallRequest.updateMany({ _id: { $ne: request._id }, status: 'pending', ...overlapping(request) }, { status: 'rejected' });
+/** Rejects the pending requests a newly accepted one overlaps, and returns them. */
+async function rejectOverlappingPending(request) {
+  const pending = await HallRequest.find({ _id: { $ne: request._id }, status: 'pending', ...overlapping(request) }).select('-pdf').lean();
+  const rejected = [];
+  for (const { _id } of pending) {
+    const updated = await HallRequest.findOneAndUpdate({ _id, status: 'pending' }, { status: 'rejected' }, { returnDocument: 'after' }).select('-pdf').lean();
+    if (updated) rejected.push(updated);
+  }
+  return rejected;
 }
 
 const booksDirectly = (user) => user.role === ROLES.FACULTY;
 
-/** Create a hall booking (faculty: accepted at once) or a pending request (CSEA, student reps). */
+/**
+ * Create a hall booking (faculty: accepted at once) or a pending request (CSEA, student reps).
+ * Returns { request, overlapped }: overlapped are the pending requests this booking rejected.
+ */
 async function submit(user, fields) {
   assertBookable(user.role, fields.date, fields.startTime);
   if (!booksDirectly(user)) {
     await assertHallFree(fields);
-    return HallRequest.create({ ...fields, userId: user.userId, status: 'pending' });
+    return { request: await HallRequest.create({ ...fields, userId: user.userId, status: 'pending' }), overlapped: [] };
   }
   return hallLock(fields, async () => {
     await assertHallFree(fields);
     const booking = await HallRequest.create({ ...fields, userId: user.userId, status: 'accepted' });
-    await rejectOverlappingPending(booking);
-    return booking;
+    return { request: booking, overlapped: await rejectOverlappingPending(booking) };
   });
 }
 
-/** Admin decision. Accepting needs the request to still be pending and nothing overlapping accepted. */
+/** Admin decision. Accepting needs the request to still be pending and nothing overlapping accepted. Returns the same as submit(). */
 async function decide(id, status) {
   const current = await HallRequest.findById(id).select('-pdf').lean();
   if (!current) throw AppError.notFound('Request not found');
@@ -58,7 +67,7 @@ async function decide(id, status) {
     if (!['pending', 'accepted'].includes(current.status)) {
       throw AppError.conflict(`Only pending or accepted requests can be withdrawn (this one is ${current.status})`);
     }
-    return HallRequest.findByIdAndUpdate(id, { status }, { returnDocument: 'after' }).select('-pdf');
+    return { request: await HallRequest.findByIdAndUpdate(id, { status }, { returnDocument: 'after' }).select('-pdf'), overlapped: [] };
   }
   if (current.status !== 'pending') throw AppError.conflict(`This request has already been ${current.status}`);
 
@@ -67,12 +76,11 @@ async function decide(id, status) {
     if (!updated) throw AppError.conflict('This request was decided by someone else just now');
     return updated;
   };
-  if (status === 'rejected') return settle();
+  if (status === 'rejected') return { request: await settle(), overlapped: [] };
   return hallLock(current, async () => {
     await assertHallFree(current);
-    const accepted = await settle();
-    await rejectOverlappingPending(current);
-    return accepted;
+    const request = await settle();
+    return { request, overlapped: await rejectOverlappingPending(current) };
   });
 }
 

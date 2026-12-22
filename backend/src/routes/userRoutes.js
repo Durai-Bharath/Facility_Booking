@@ -56,6 +56,7 @@ router.post('/users/:userId/password', auth, adminOnly, validate(schemas.users.r
   user.password = await hashPassword(req.body.newPassword);
   user.passwordChangedAt = changedNow();
   await user.save();
+  await req.app.locals.notify.passwordReset(userId);
   return res.json({ message: `New password set for ${userId}. They are signed out everywhere.` });
 });
 

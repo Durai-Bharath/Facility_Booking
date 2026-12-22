@@ -37,11 +37,13 @@ function createAuthRouter({ loginLimiter }) {
     user.password = await hashPassword(newPassword);
     user.passwordChangedAt = changedNow();
     await user.save();
+    await req.app.locals.notify.passwordChanged(user.userId);
     return res.json({ message: 'Password changed', token: signToken(user, req.app.locals.config.jwt) });
   });
 
   router.post('/register', auth, adminOnly, validate(schemas.auth.register), async (req, res) => {
     await createUser(req.body);
+    await req.app.locals.notify.accountCreated(req.body.userId);
     return res.status(201).json({ message: 'User registered successfully' });
   });
 
@@ -66,6 +68,7 @@ function createAuthRouter({ loginLimiter }) {
       try {
         await createUser(parsed.data);
         results.created.push(userId);
+        await req.app.locals.notify.accountCreated(userId);
       } catch (err) {
         // One bad row must not stop the batch; unexpected reasons go to the log, not to the client.
         if (!(err instanceof AppError)) logger.error(`Bulk register: could not create ${userId}: ${err.message}`);

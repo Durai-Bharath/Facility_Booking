@@ -202,7 +202,7 @@ async function freeClass(user, id, date) {
     throw err;
   }
   await recordHistory(user, historyOf(cls, date, true));
-  return cls;
+  return (await describeEntries([cls]))[0];
 }
 
 /** Takes the room back for a class freed on one date, unless someone has booked it since. */
@@ -216,7 +216,7 @@ async function restoreClass(user, id, date) {
     await ClassCancellation.deleteOne({ entryId: id, date });
   });
   await recordHistory(user, historyOf(cls, date, false));
-  return cls;
+  return (await describeEntries([cls]))[0];
 }
 
 /** Upcoming dates of a weekly class, each 'on', 'freed' or 'booked', for the "free a date" list. */

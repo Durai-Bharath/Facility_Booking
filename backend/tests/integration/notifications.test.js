@@ -1,0 +1,182 @@
+/** Who is emailed about what (docs/NOTIFICATIONS.md). The mail server is replaced; nothing is sent. */
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
+import request from 'supertest';
+import { startTestDatabase, clearDatabase, buildTestApp, makeTestConfig, createCampus, createUser, cjsRequire, freezeTime, unfreezeTime } from '../helpers/testApp.js';
+
+const { createMailer, isDeliverable } = cjsRequire('../../src/lib/mailer');
+const { createNotifier } = cjsRequire('../../src/notifications');
+const { templates, render } = cjsRequire('../../src/notifications/templates');
+const logger = cjsRequire('../../src/lib/logger');
+const User = cjsRequire('../../src/models/User');
+
+const WED = '2026-12-23';
+const MAIL = { MAIL_USER: 'sender@campus.edu', MAIL_PASS: 'app-password' };
+const PDF = Buffer.from('%PDF-1.4\n%EOF\n');
+
+let stopDatabase;
+let app;
+let campus;
+let sendMail;
+let mailer;
+
+beforeAll(async () => { stopDatabase = await startTestDatabase(); });
+afterAll(async () => { unfreezeTime(); await stopDatabase?.(); });
+beforeEach(async () => {
+  freezeTime('2026-12-21T08:00:00+05:30');
+  await clearDatabase();
+  app = buildTestApp();
+  campus = await createCampus(app, request);
+  for (const { userId } of await User.find()) await User.updateOne({ userId }, { email: `${userId}@campus.edu` });
+  const config = makeTestConfig(MAIL);
+  sendMail = vi.fn().mockResolvedValue({});
+  mailer = createMailer(config.mail, { transport: { sendMail }, retryDelayMs: 0 });
+  app.locals.notify = createNotifier(config, { mailer });
+});
+
+const call = (userId, method, path, body) => {
+  const req = request(app)[method](`/api${path}`).set(campus.as(userId));
+  return body ? req.send(body) : req;
+};
+/** Everything sent since the last call, as "recipient: subject". */
+async function sent() {
+  await mailer.idle();
+  const list = sendMail.mock.calls.map(([m]) => m);
+  sendMail.mockClear();
+  return Object.assign(list.map((m) => `${m.to.split('@')[0]}: ${m.subject.split(':')[0]}`).sort(), { messages: list });
+}
+const hall = (userId, fields = {}) => {
+  const req = request(app).post('/api/hall-request').set(campus.as(userId))
+    .field({ hallName: 'H1', date: WED, startTime: '10:00', endTime: '11:00', eventName: 'Talk', ...fields });
+  return (userId.startsWith('fac') ? req : req.attach('pdf', PDF, { filename: 'a.pdf', contentType: 'application/pdf' })).expect(200);
+};
+const pendingId = async (eventName) => (await call('admin1', 'get', '/hall-requests')).body.find((r) => r.eventName === eventName)._id;
+const decide = async (eventName, status) => call('admin1', 'post', `/hall-requests/${await pendingId(eventName)}/status`, { status }).expect(200);
+const addClass = async () => (await call('repP1', 'post', '/timetable/entries', {
+  semesterId: campus.semester._id, day: 3, periodNo: 4, courseCode: 'CS101', facultyId: 'fac1', facilityName: 'R1',
+}).expect(201)).body.entry._id;
+
+describe('halls', () => {
+  it('a request goes to the admins; the decision goes to the requester', async () => {
+    await hall('csea1');
+    const asked = await sent();
+    expect(asked).toEqual(expect.arrayContaining(['admin1: Hall request waiting']));
+    expect(asked).toHaveLength(1);
+    expect(asked.messages[0].text).toMatch(/Requested by: csea1/);
+    await decide('Talk', 'accepted');
+    const accepted = await sent();
+    expect([...accepted]).toEqual(['csea1: Hall booking confirmed']);
+    expect(accepted.messages[0].attachments[0].content.subarray(0, 4).toString()).toBe('%PDF');
+
+    await hall('repP1', { startTime: '12:00', endTime: '13:00', eventName: 'Quiz' });
+    await sent();
+    await decide('Quiz', 'rejected');
+    expect([...(await sent())]).toEqual(['repP1: Hall request rejected']);
+  });
+
+  it('a faculty booking confirms to them and tells everyone it displaced', async () => {
+    await hall('csea1');
+    await hall('repP1', { startTime: '10:30', endTime: '11:30', eventName: 'Quiz' });
+    await sent();
+    await hall('fac1', { eventName: 'Lecture' });
+    const result = await sent();
+    expect([...result]).toEqual(['csea1: Hall request rejected', 'fac1: Hall booking confirmed', 'repP1: Hall request rejected']);
+    expect(result.messages.find((m) => m.to.startsWith('csea1')).text).toMatch(/booked by someone else/);
+
+    const { message } = (await call('admin1', 'post', '/admin/free-slot-hall', { hallName: 'H1', date: WED, startTime: '10:00', endTime: '11:00', userId: 'fac1' }).expect(200)).body;
+    expect(message).toMatch(/being emailed/);
+    expect([...(await sent())]).toEqual(['fac1: Hall booking cancelled']);
+  });
+});
+
+describe('classes and bookings', () => {
+  it('freeing or restoring a class tells its faculty member and reps, not the person who did it', async () => {
+    const id = await addClass();
+    expect([...(await sent())]).toEqual([]);
+    await call('fac1', 'post', `/timetable/entries/${id}/free`, { date: WED }).expect(200);
+    const freed = await sent();
+    expect([...freed]).toEqual(['repP1: Class freed', 'repP2: Class freed']);
+    expect(freed.messages[0].text).toContain('Dr. John Doe freed this class');
+    expect(freed.messages[0].text).toContain('Course: CS101 DBMS');
+    expect(freed.messages[0].text).toContain('Period: 4 (11:25–12:15)');
+    await call('repP1', 'post', `/timetable/entries/${id}/restore`, { date: WED }).expect(200);
+    expect([...(await sent())]).toEqual(['fac1: Class is back on', 'repP2: Class is back on']);
+  });
+
+  it('a booking freed by the admin tells the booker; one freed by the booker tells nobody', async () => {
+    const book = async () => (await call('csea1', 'post', '/bookings', { date: WED, periodNo: 1, facilityName: 'R1', type: 'room' }).expect(201)).body.id;
+    await call('csea1', 'delete', `/bookings/${await book()}`).expect(200);
+    expect([...(await sent())]).toEqual([]);
+    await call('admin1', 'delete', `/bookings/${await book()}`).expect(200);
+    expect([...(await sent())]).toEqual(['csea1: Booking cancelled']);
+  });
+
+  it('a holiday tells the people with bookings that day, one message each', async () => {
+    for (const periodNo of [1, 2]) await call('csea1', 'post', '/bookings', { date: WED, periodNo, facilityName: 'R1', type: 'room' }).expect(201);
+    await hall('fac1');
+    await sent();
+    await call('admin1', 'post', '/admin/holidays', { dates: [WED, '2026-12-24'], label: 'Founders Day' }).expect(200);
+    const result = await sent();
+    expect(result).toHaveLength(2);
+    const csea = result.messages.find((m) => m.to.startsWith('csea1'));
+    expect(csea.subject).toMatch(/^Holiday on Wed, 23 Dec/);
+    expect(csea.text).toMatch(/Founders Day[\s\S]*Period 1[\s\S]*Period 2[\s\S]*not been cancelled/);
+  });
+});
+
+describe('accounts', () => {
+  it('tells new users and warns about password changes, never with a password', async () => {
+    const user = { userId: 'new1', password: 'Secret-9', role: 'csea', email: 'new1@campus.edu' };
+    await call('admin1', 'post', '/register', user).expect(201);
+    await call('admin1', 'post', '/register/bulk', { users: [{ ...user, userId: 'new2', email: 'new2@campus.edu' }, { ...user, userId: 'new3', email: 'bad' }] }).expect(200);
+    await call('admin1', 'post', '/users/new1/password', { newPassword: 'Secret-10' }).expect(200);
+    await call('fac1', 'post', '/account/password', { currentPassword: 'Passw0rd!', newPassword: 'Secret-11' }).expect(200);
+    const result = await sent();
+    expect([...result]).toEqual(['fac1: Your password was changed', 'new1: Your Facility Booking account', 'new1: Your password was reset', 'new2: Your Facility Booking account']);
+    expect(JSON.stringify(result.messages)).not.toMatch(/Secret-|Passw0rd/);
+  });
+});
+
+describe('sending', () => {
+  it('a refused sign-in is reported once, never retried, and never fails the action', async () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+    sendMail.mockRejectedValue(Object.assign(new Error('535'), { code: 'EAUTH', responseCode: 535 }));
+    await hall('csea1');
+    await mailer.idle();
+    await hall('csea1', { eventName: 'Two', startTime: '14:00', endTime: '15:00' });
+    await mailer.idle();
+    expect(sendMail).toHaveBeenCalledTimes(1);
+    expect(mailer.enabled).toBe(false);
+    expect(warn.mock.calls[0][0]).toMatch(/App Password/);
+    expect(warn.mock.calls[0][0]).not.toContain(MAIL.MAIL_PASS);
+    warn.mockRestore();
+  });
+
+  it('tries again after a dropped connection', async () => {
+    sendMail.mockRejectedValueOnce(Object.assign(new Error('reset'), { code: 'ECONNECTION' }));
+    await hall('csea1');
+    await mailer.idle();
+    expect(sendMail).toHaveBeenCalledTimes(2);
+  });
+
+  it('sends one message per person, so addresses are never shared', async () => {
+    await createUser({ userId: 'admin2', role: 'admin', email: 'admin2@campus.edu' });
+    await hall('csea1');
+    const { messages } = await sent();
+    expect(messages.map((m) => m.to).sort()).toEqual(['admin1@campus.edu', 'admin2@campus.edu']);
+    expect(messages.every((m) => !m.cc && !m.bcc)).toBe(true);
+  });
+
+  it('skips addresses reserved for examples, and everything while mail is off', async () => {
+    expect(['a@example.com', 'a@x.example.org', 'a@example.test', 'a@campus.test', ''].map(isDeliverable)).toEqual([false, false, false, false, false]);
+    expect(['a@ceg.ac.in', 'a@gmail.com', 'a@latest.com', 'a@myexample.com'].map(isDeliverable)).toEqual([true, true, true, true]);
+    const off = createMailer({ enabled: false });
+    expect(off.send({ to: 'a@campus.edu', subject: 's' })).toBe(false);
+  });
+
+  it('escapes what people typed in the HTML body', () => {
+    const { html, text } = render(templates.hallRejected({ eventName: '<img src=x onerror=1>', hallName: 'H1', date: WED, startTime: '10:00', endTime: '11:00' }), 'https://app.example');
+    expect(html).not.toContain('<img');
+    expect(html).toContain('&lt;img');
+    expect(text).toContain('<img src=x onerror=1>');
+  });
+});

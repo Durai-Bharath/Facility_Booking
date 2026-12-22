@@ -5,6 +5,7 @@ const helmet = require('helmet');
 const { createLoginLimiter } = require('./middleware/rateLimit');
 const { errorHandler, notFound } = require('./middleware/errorHandler');
 const { isDatabaseConnected } = require('./db');
+const { createNotifier } = require('./notifications');
 
 const { createAuthRouter } = require('./routes/authRoutes');
 const userRoutes = require('./routes/userRoutes');
@@ -49,6 +50,7 @@ function apiRouters(config) {
 function createApp(config) {
   const app = express();
   app.locals.config = config;
+  app.locals.notify = createNotifier(config);
 
   app.disable('x-powered-by');
   if (config.trustProxy) app.set('trust proxy', config.trustProxy);

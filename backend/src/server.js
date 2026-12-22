@@ -16,6 +16,7 @@ async function start() {
 
   const app = createApp(config);
   const server = app.listen(config.port, () => logger.info(`Server running on port ${config.port}`));
+  app.locals.notify.check(); // logs its own result; nothing waits for it
 
   let shuttingDown = false;
   const shutdown = (signal) => {

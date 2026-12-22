@@ -22,6 +22,7 @@ app.js            helmet → CORS allow-list → JSON (1 MB) → /health → /ap
   services/       the business rules (below)
   models/         Mongoose schemas and indexes ([DATABASE.md](DATABASE.md))
   lib/            AppError, logger, mailer, receipt PDF, campusTime (IST), named locks, paging, request PDFs
+  notifications/  who is emailed about what, and the wording ([NOTIFICATIONS.md](NOTIFICATIONS.md))
   config/         reads and validates environment variables once; the server exits with a list of problems
   constants/      roles and the permission map
 ```

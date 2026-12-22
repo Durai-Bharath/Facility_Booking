@@ -99,6 +99,10 @@ Add a classroom, laboratory, projector or seminar hall. Rooms, labs and halls ne
 
 ![Managing users](images/admin-manage-users.jpg)
 
+## Emails
+
+When mail is set up, you get an email for every new hall request. People are emailed when you decide their request, cancel their booking, free one of their classes, mark a day with their booking as a holiday, or create their account or reset their password. New users get their user ID by email, but never a password: give it to them yourself.
+
 ## Good practice
 
 - To retire a facility, choose **Stop bookings** first; delete it once nothing uses it any more.

@@ -1,6 +1,5 @@
 const express = require('express');
 const router = express.Router();
-const User = require('../models/User');
 const HallRequest = require('../models/HallRequest');
 const Reservation = require('../models/Reservation');
 const Semester = require('../models/Semester');
@@ -9,8 +8,6 @@ const HolidayDay = require('../models/HolidayDay');
 const { auth, adminOnly, requirePermission } = require('../middleware/auth');
 const { validate } = require('../middleware/validate');
 const schemas = require('../validators/schemas');
-const { sendMail } = require('../lib/mailer');
-const logger = require('../lib/logger');
 const time = require('../lib/campusTime');
 const schedule = require('../services/schedule');
 const booking = require('../services/booking');
@@ -41,6 +38,7 @@ router.post('/holidays', auth, adminOnly, validate(schemas.admin.addHolidays), a
       updateOne: { filter: { date }, update: { $set: { date, label: label || '' } }, upsert: true },
     })),
   );
+  await req.app.locals.notify.holidaysAdded(dates, label);
   res.json({ added: dates, skipped: [] });
 });
 
@@ -103,15 +101,7 @@ router.post('/free-slot-hall', auth, adminOnly, validate(schemas.admin.freeSlotH
     { returnDocument: 'after' },
   );
   if (!hallReq) return res.status(404).json({ error: 'No matching accepted hall booking found', code: 'NOT_FOUND' });
-  const user = await User.findOne({ userId }).lean();
-  const emailed = Boolean(req.app.locals.config.mail.enabled && user?.email);
-  if (emailed) {
-    sendMail(req.app.locals.config.mail, {
-      to: user.email,
-      subject: 'Hall Slot Cancelled by Admin',
-      text: `Hall: ${hallName}\nDate: ${date}\nTime: ${startTime} - ${endTime}\nEvent: ${hallReq.eventName}\n\nBooking has been withdrawn by the admin.`,
-    }).catch((err) => logger.warn(`Hall-withdrawn email failed: ${err.message}`));
-  }
+  const emailed = await req.app.locals.notify.hallWithdrawn(hallReq);
   return res.json({ message: emailed ? 'Hall booking withdrawn. The user is being emailed.' : 'Hall booking withdrawn.' });
 });
 

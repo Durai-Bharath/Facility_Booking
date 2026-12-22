@@ -52,7 +52,8 @@
 
 | Symptom | Cause and fix |
 |---|---|
-| No receipt or notice arrives | Mail is on only when both `MAIL_USER` and `MAIL_PASS` are set. The server log has `Email "…" could not be sent: <reason>` when sending fails. Gmail needs an App Password, not the account password. |
+| No email arrives | Look for `Email is on` or `Email will not be sent: …` in the server log at startup. Then check that the user has a real address: `@example.com` and similar are skipped. |
+| "the mailbox refused the sign-in" | `MAIL_PASS` isn't an App Password. Create one as described in [NOTIFICATIONS.md](NOTIFICATIONS.md#setting-it-up), then restart the backend. |
 
 ## Tests
 

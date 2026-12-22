@@ -12,7 +12,7 @@ A full-stack web application for booking and managing university facilities: cla
 | API | [API reference](docs/API.md) (every endpoint, checked by a test) |
 | Data | [Database schema](docs/DATABASE.md) · [Migrations](docs/MIGRATION.md) |
 | Security | [Authentication and authorization](docs/AUTH.md) · [Business decisions and permission matrix](docs/DECISIONS.md) |
-| Running it | [Deployment](docs/DEPLOYMENT.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) |
+| Running it | [Deployment](docs/DEPLOYMENT.md) · [Email notifications](docs/NOTIFICATIONS.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) |
 | Quality | [Testing guide](docs/TESTING.md) · [Test execution report](docs/TEST_REPORT.md) · [Fixed issues](docs/FIXED_ISSUES.md) · [Known issues](docs/KNOWN_ISSUES.md) · [Dev test data](docs/TEST_DATA.md) |
 | Working on it | [Contributing](CONTRIBUTING.md) · [Implementation log](docs/IMPLEMENTATION_LOG.md) · [Audit report](docs/AUDIT_REPORT.md) |
 | Using it | User manuals, one PDF per role: [Admin](manuals/admin_manual.pdf), [Faculty](manuals/faculty_manual.pdf), [CSEA](manuals/csea_manual.pdf), [Student Rep](manuals/student_rep_manual.pdf). To rebuild them, see [CONTRIBUTING](CONTRIBUTING.md#user-manuals). |
@@ -24,6 +24,7 @@ A full-stack web application for booking and managing university facilities: cla
 - **Halls:** faculty book directly; CSEA and student reps send a request with a PDF, which the admin accepts or rejects. Accepted bookings get a PDF receipt.
 - **Academic setup:** semesters, programs with years and batches, courses, holidays and special working Saturdays
 - **Users:** JWT login, registration one by one or from CSV, several student reps per class, password change and admin reset
+- **Email notifications:** hall requests and decisions, freed classes and bookings, holidays on booked dates, account and password changes ([who gets what](docs/NOTIFICATIONS.md))
 - **Home page:** a summary per role with shortcuts · **History:** every booking and hall request, with CSV export
 
 ## Tech stack
@@ -103,7 +104,7 @@ All variables are described in [`backend/.env.example`](backend/.env.example). T
 | `CORS_ORIGINS` | production | Comma-separated frontend origins. Defaults to `http://localhost:5173` in development. |
 | `PORT` | no | Default `8080` |
 | `TRUST_PROXY` | no | Number of proxies in front of the app. Defaults to `1` in production. |
-| `MAIL_USER`, `MAIL_PASS` | no | Gmail address and App Password. Email is disabled when either is empty. |
+| `MAIL_USER`, `MAIL_PASS` | no | Gmail address and [App Password](docs/NOTIFICATIONS.md#setting-it-up) (not the account password). Email is off when either is empty. |
 | `ADMIN_USERID`, `ADMIN_PASSWORD`, `ADMIN_EMAIL` | no | Creates the first admin when no admin exists. All three or none. There is no default password. |
 | `LOGIN_RATE_LIMIT_MAX`, `LOGIN_RATE_LIMIT_WINDOW_MINUTES` | no | Failed logins allowed per IP + userId (default 10 per 15 minutes) |
 | `LOG_LEVEL` | no | `silent`, `error`, `warn`, `info` (default), `debug` |

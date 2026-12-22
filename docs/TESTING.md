@@ -4,7 +4,7 @@ Four levels, each with one tool, and none of them can touch a real database. The
 
 | Level | Run | Count (22 Dec 2026) |
 |---|---|---|
-| Backend unit + API integration | `cd backend && npm test` | 415 |
+| Backend unit + API integration | `cd backend && npm test` | 426 |
 | Frontend unit + component | `cd frontend && npm test` | 109 |
 | End-to-end (browser) | `cd e2e && npm test` | 43 |
 | Lint | `npm run lint` in `backend/` and `frontend/` | 0 problems |
@@ -29,6 +29,7 @@ Four levels, each with one tool, and none of them can touch a real database. The
   - `booking.test.js`: one booking per slot (including simultaneous bookings and a booking racing a new class), windows, freeing, who sees what, special Saturdays, holidays.
   - `timetable.test.js`: who may edit which class, room and faculty clashes, electives, freeing and restoring one date, classes added over bookings.
   - `academic.test.js`: programs, courses, semesters, registering and editing users, facility capacity and renaming.
+  - `notifications.test.js`: who is emailed about each event, wording, retries, mail off. The mail server is replaced.
   - `requests.test.js`: halls: direct faculty bookings, requests, simultaneous approvals and bookings.
   - `accounts.test.js`: password change and reset, 401 reasons, the token algorithm.
   - `facilityDelete.test.js`: a facility still in use (bookings, weekly classes, open requests) can't be deleted (K6).

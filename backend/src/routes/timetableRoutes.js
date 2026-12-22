@@ -1,10 +1,9 @@
 /** Class timetables: admins work on any class, student reps on their own (services/timetable.js). */
 const express = require('express');
 const router = express.Router();
-const { auth, requirePermission, isAdmin } = require('../middleware/auth');
+const { auth, requirePermission } = require('../middleware/auth');
 const { validate } = require('../middleware/validate');
 const schemas = require('../validators/schemas');
-const { notifyFreed } = require('../lib/notify');
 const timetable = require('../services/timetable');
 
 const S = schemas.timetable;
@@ -44,14 +43,15 @@ router.get('/timetable/entries/:id/dates', canEdit, validate(S.byId), async (req
 router.post('/timetable/entries/:id/free', canFree, validate(S.onDate), async (req, res) => {
   const { date } = req.body;
   const cls = await timetable.freeClass(req.user, req.params.id, date);
-  const emailed = isAdmin(req)
-    && (await notifyFreed(req, { $or: [{ userId: cls.facultyId }, { classKey: cls.classKey }] }, { ...cls, date }));
-  res.json({ message: `${cls.facilityName} is free on ${date}.${emailed ? ' The people affected are being emailed.' : ''}` });
+  const emailed = await req.app.locals.notify.classFreed({ ...cls, date }, req.user);
+  res.json({ message: `${cls.facilityName} is free on ${date}.${emailed ? ' The class\'s faculty member and reps are being emailed.' : ''}` });
 });
 
 router.post('/timetable/entries/:id/restore', canFree, validate(S.onDate), async (req, res) => {
-  const cls = await timetable.restoreClass(req.user, req.params.id, req.body.date);
-  res.json({ message: `${cls.facilityName} is reserved for the class again on ${req.body.date}.` });
+  const { date } = req.body;
+  const cls = await timetable.restoreClass(req.user, req.params.id, date);
+  await req.app.locals.notify.classRestored({ ...cls, date }, req.user);
+  res.json({ message: `${cls.facilityName} is reserved for the class again on ${date}.` });
 });
 
 module.exports = router;

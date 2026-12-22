@@ -1,0 +1,121 @@
+/**
+ * Who is told about what (docs/NOTIFICATIONS.md). One method per event; routes call them after the
+ * action succeeded, through app.locals.notify. Each resolves to whether anyone is being emailed. They
+ * never throw: a notification problem is logged, and the action it is about still counts.
+ *
+ * Every recipient gets a separate message, so nobody sees another person's address. Nobody is told
+ * about something they did themselves, except for confirmations and security notices.
+ */
+const HallRequest = require('../models/HallRequest');
+const Reservation = require('../models/Reservation');
+const User = require('../models/User');
+const logger = require('../lib/logger');
+const { createMailer } = require('../lib/mailer');
+const { buildHallReceiptPdf } = require('../lib/receiptPdf');
+const { todayStr } = require('../lib/campusTime');
+const { ROLES } = require('../constants/roles');
+const { templates, render, formatPeriod } = require('./templates');
+
+const ROLE_LABELS = { [ROLES.ADMIN]: 'Admin', [ROLES.CSEA]: 'CSEA', [ROLES.FACULTY]: 'Faculty', [ROLES.STUDENT_REP]: 'Student Rep' };
+
+const nameOf = (user) => user?.name || user?.userId || '';
+
+function createNotifier(config, { mailer = createMailer(config.mail) } = {}) {
+  const [appUrl] = config.corsOrigins;
+
+  const usersMatching = (filter) => User.find(filter).select('userId name email role').lean();
+
+  function sendTo(users, content, extra = {}) {
+    const message = render(content, appUrl);
+    return users.map((user) => mailer.send({ to: user.email, ...message, ...extra })).some(Boolean);
+  }
+  const sendToUser = async (userId, content, extra) => sendTo(await usersMatching({ userId }), content, extra);
+
+  /** Wraps an event: does nothing while email is off, and turns any failure into a log line. */
+  const event = (name, handler) => async (...args) => {
+    if (!mailer.enabled) return false;
+    try {
+      return await handler(...args);
+    } catch (err) {
+      logger.error(`Notification ${name} failed`, err);
+      return false;
+    }
+  };
+
+  /** The class's faculty member and reps, without the person who acted. */
+  const classMembers = (cls, actorId) => usersMatching({
+    $or: [{ userId: cls.facultyId }, { classKey: cls.classKey }],
+    userId: { $ne: actorId },
+  });
+
+  const events = {
+    // ── Halls ──
+    /** A request waits for a decision → every admin. */
+    async hallRequested(request) {
+      const [requester] = await usersMatching({ userId: request.userId });
+      const label = [nameOf(requester), requester?.name && `(${request.userId})`].filter(Boolean).join(' ') || request.userId;
+      return sendTo(await usersMatching({ role: ROLES.ADMIN }), templates.hallRequested(request, label));
+    },
+    /** Booked directly by faculty, or accepted by an admin → the booker, with the receipt. */
+    async hallConfirmed(request) {
+      const attachments = [{ filename: 'HallBookingReceipt.pdf', content: await buildHallReceiptPdf(request), contentType: 'application/pdf' }];
+      return sendToUser(request.userId, templates.hallConfirmed(request), { attachments });
+    },
+    hallRejected: (request) => sendToUser(request.userId, templates.hallRejected(request)),
+    /** Pending requests rejected because their time was booked → each requester. */
+    async hallsOverlapped(requests) {
+      const sent = await Promise.all(requests.map((r) => sendToUser(r.userId, templates.hallOverlapped(r))));
+      return sent.some(Boolean);
+    },
+    hallWithdrawn: (request) => sendToUser(request.userId, templates.hallWithdrawn(request)),
+
+    // ── Classes and bookings ──
+    /** An admin cancelled someone's booking → the person who made it. */
+    bookingFreed: (booking) => sendToUser(booking.bookedBy, templates.bookingFreed(booking)),
+    /** A class was freed for one date, or restored → its faculty member and reps. */
+    async classFreed(cls, actor) {
+      const [by] = await usersMatching({ userId: actor.userId });
+      return sendTo(await classMembers(cls, actor.userId), templates.classFreed(cls, nameOf(by)));
+    },
+    async classRestored(cls, actor) {
+      const [by] = await usersMatching({ userId: actor.userId });
+      return sendTo(await classMembers(cls, actor.userId), templates.classRestored(cls, nameOf(by)));
+    },
+    /** Dates became holidays → everyone with a booking or open hall request on one of them. */
+    async holidaysAdded(dates, label) {
+      const upcoming = dates.filter((d) => d >= todayStr());
+      const [bookings, halls] = await Promise.all([
+        Reservation.find({ date: { $in: upcoming } }).sort({ periodNo: 1 }).lean(),
+        HallRequest.find({ date: { $in: upcoming }, status: { $in: ['pending', 'accepted'] } }).select('-pdf').lean(),
+      ]);
+      const byPersonAndDate = new Map();
+      const add = (userId, date, item) => {
+        const key = JSON.stringify([userId, date]);
+        byPersonAndDate.set(key, [...(byPersonAndDate.get(key) || []), item]);
+      };
+      bookings.forEach((b) => add(b.bookedBy, b.date, [b.facilityName, `Period ${formatPeriod(b.periodNo)}`]));
+      halls.forEach((h) => add(h.userId, h.date, [h.hallName, `${h.startTime}–${h.endTime}, ${h.eventName}`]));
+      const sent = await Promise.all([...byPersonAndDate].map(([key, items]) => {
+        const [userId, date] = JSON.parse(key);
+        return sendToUser(userId, templates.holidayOnBooking(date, label, items));
+      }));
+      return sent.some(Boolean);
+    },
+
+    // ── Accounts ── (never a password: email is not a safe place for one)
+    async accountCreated(userId) {
+      const users = await usersMatching({ userId });
+      return users.length > 0 && sendTo(users, templates.accountCreated(users[0], ROLE_LABELS[users[0].role]));
+    },
+    passwordChanged: (userId) => sendToUser(userId, templates.passwordChanged({ userId })),
+    passwordReset: (userId) => sendToUser(userId, templates.passwordReset({ userId })),
+  };
+
+  return {
+    ...Object.fromEntries(Object.entries(events).map(([name, handler]) => [name, event(name, handler)])),
+    /** Checks the mailbox sign-in at startup. */
+    check: () => mailer.check(),
+  };
+}
+
+module.exports = { createNotifier };

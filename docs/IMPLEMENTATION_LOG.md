@@ -530,3 +530,7 @@ Ten requested changes. The decisions, including details I chose, are in [DECISIO
 The page opens on today and has a date picker with previous and next day; the date is kept in the address. It is now in every role's menu: admin and CSEA choose a class, and CSEA see their own bookings until they do. `GET /my-day` accepts `classKey` for those two roles. Links from a period open Classrooms or Projectors on the same date. Verified by `booking.test.js`, `TodayPage.test.jsx` and an E2E journey over all four roles.
 
 **Later the same day:** renamed **Daily Timetable**, since it shows any date, and limited to faculty and student reps again (page and `GET /my-day`). The class picker for admin and CSEA is gone.
+
+## Email notifications (2026-12-22)
+
+New `src/notifications/` module, called by the routes after each event listed in [NOTIFICATIONS.md](NOTIFICATIONS.md). It replaces the three separate emails that existed (receipt, freed slot, hall cancelled) and adds the rest. Sending moved to a background queue with retries, and the mailbox sign-in is checked at startup. Freed classes now notify the faculty member and reps whoever freed them, not only when an admin did. Verified by `notifications.test.js` (11 tests); real delivery waits for a Gmail App Password (K16).

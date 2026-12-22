@@ -12,3 +12,7 @@
 | … is already taken in this period by … | Another class has that room or faculty member at that time. |
 | Hall already booked for this time slot | Another booking overlaps; choose another time. |
 | Could not load … (with Try again) | The connection failed. Choose **Try again**; if it keeps happening, tell your administrator. |
+
+## Emails you may get
+
+The system emails you when something changes that you didn't do yourself: a decision on your hall request, a booking the administrator cancelled, one of your classes freed or restored, a holiday on a day you have a booking, or a change to your account or password. Passwords are never sent by email.

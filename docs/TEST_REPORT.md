@@ -336,3 +336,9 @@ Reported: other users' bookings visible, "Missing fields" when booking, errors l
 
 - Backend **415 passed**, frontend **109 passed**, lint clean in both.
 - End-to-end: **43 tests, all passed**, in isolated groups side by side (each also repeats the 2 seed tests). Manuals rebuilt: 9 passed.
+
+## Run 14: email notifications (2026-12-22)
+
+- Backend **426 passed** (11 new in `notifications.test.js`), frontend **109 passed**, lint clean in both.
+- End-to-end: **43 tests, all passed**, in isolated groups with mail off. Manuals rebuilt: 9 passed.
+- Real mailbox: the sign-in was tried with the settings in `backend/.env`. **Gmail refused it (535)**: the password isn't an App Password. No real email has been sent.

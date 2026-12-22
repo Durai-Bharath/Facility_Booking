@@ -5,7 +5,6 @@ const { auth, requirePermission, isAdmin } = require('../middleware/auth');
 const { validate } = require('../middleware/validate');
 const schemas = require('../validators/schemas');
 const booking = require('../services/booking');
-const { notifyFreed } = require('../lib/notify');
 
 router.post('/bookings', auth, requirePermission('book'), validate(schemas.booking.create), async (req, res) => {
   const created = await booking.book(req.user, req.body);
@@ -15,7 +14,7 @@ router.post('/bookings', auth, requirePermission('book'), validate(schemas.booki
 // Free a booking: the booker's own, or any for an admin (the booker is then emailed).
 router.delete('/bookings/:id', auth, requirePermission('releaseBooking'), validate(schemas.booking.byId), async (req, res) => {
   const freed = await booking.release(req.user, req.params.id);
-  const emailed = isAdmin(req) && (await notifyFreed(req, { userId: freed.bookedBy }, freed));
+  const emailed = isAdmin(req) && freed.bookedBy !== req.user.userId && (await req.app.locals.notify.bookingFreed(freed));
   res.json({ message: emailed ? 'Booking freed. The user is being emailed.' : 'Booking freed.' });
 });
 

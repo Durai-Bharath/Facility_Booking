@@ -2,7 +2,6 @@ const express = require('express');
 const router = express.Router();
 const HallRequest = require('../models/HallRequest');
 const HolidayDay = require('../models/HolidayDay');
-const User = require('../models/User');
 const Facility = require('../models/Facility');
 const { auth, adminOnly, requirePermission, isAdmin } = require('../middleware/auth');
 const { validate } = require('../middleware/validate');
@@ -13,27 +12,12 @@ const { escapeRegex } = require('../lib/escapeRegex');
 const schemas = require('../validators/schemas');
 const requests = require('../services/requests');
 const { singlePdf } = require('../middleware/upload');
-const { sendMail } = require('../lib/mailer');
-const { buildHallReceiptPdf } = require('../lib/receiptPdf');
-const logger = require('../lib/logger');
 
-async function sendReceiptEmail(mailConfig, toEmail, booking) {
-  if (!mailConfig.enabled) return;
-  const pdfBuffer = await buildHallReceiptPdf(booking);
-  await sendMail(mailConfig, {
-    to: toEmail,
-    subject: `Hall Booking Confirmed — ${booking.hallName} on ${booking.date}`,
-    text: `Your booking for ${booking.hallName} on ${booking.date} (${booking.startTime}–${booking.endTime}) has been confirmed. Please find the receipt attached.`,
-    attachments: [{ filename: 'HallBookingReceipt.pdf', content: pdfBuffer, contentType: 'application/pdf' }],
-  });
-}
-
-/** Emails the receipt of an accepted booking in the background. */
-function emailReceipt(req, booking) {
-  const mailConfig = req.app.locals.config.mail;
-  User.findOne({ userId: booking.userId })
-    .then((user) => (user?.email ? sendReceiptEmail(mailConfig, user.email, booking) : undefined))
-    .catch((err) => logger.warn(`Receipt email for hall request ${booking._id} failed: ${err.message}`));
+/** Tells the requester the decision, and everyone whose overlapping request it rejected. */
+async function notifyOutcome(notify, { request, overlapped }) {
+  const outcome = { accepted: notify.hallConfirmed, rejected: notify.hallRejected, withdrawn: notify.hallWithdrawn }[request.status];
+  await outcome(request);
+  await notify.hallsOverlapped(overlapped);
 }
 
 // Book a hall. Faculty book directly (status 'accepted'); CSEA and student reps send a request with a
@@ -56,12 +40,14 @@ router.post(
     const holiday = await HolidayDay.findOne({ date });
     if (holiday) return res.status(400).json({ error: `${date} is a holiday${holiday.label ? `: ${holiday.label}` : ''}`, code: 'BAD_REQUEST' });
 
-    const created = await requests.submit(req.user, {
+    const result = await requests.submit(req.user, {
       ...req.body,
       ...(req.file && { pdf: { data: req.file.buffer, contentType: req.file.mimetype } }),
     });
-    if (created.status === 'accepted') emailReceipt(req, created);
-    return res.json({ success: true, status: created.status });
+    const { notify } = req.app.locals;
+    if (result.request.status === 'pending') await notify.hallRequested(result.request);
+    else await notifyOutcome(notify, result);
+    return res.json({ success: true, status: result.request.status });
   },
 );
 
@@ -104,15 +90,15 @@ router.get(
 );
 
 // Admin decision on a hall request (accept / reject / withdraw).
-// Accepting re-checks overlaps under a lock, rejects overlapping pending requests and emails a receipt.
+// Accepting re-checks overlaps under a lock, rejects overlapping pending requests. Everyone affected is notified.
 router.post(
   '/hall-requests/:id/status',
   auth,
   adminOnly,
   validate(schemas.requests.setHallStatus),
   async (req, res) => {
-    const target = await requests.decide(req.params.id, req.body.status);
-    if (target.status === 'accepted') emailReceipt(req, target);
+    const result = await requests.decide(req.params.id, req.body.status);
+    await notifyOutcome(req.app.locals.notify, result);
     return res.json({ success: true });
   },
 );

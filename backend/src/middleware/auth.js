@@ -14,7 +14,7 @@ function unauthorized(res, error, code = 'UNAUTHORIZED') {
  * The user's current role is read from the database, so deleting a user or changing their role
  * takes effect immediately rather than when the token expires. A token issued before the user's
  * last password change or reset is rejected, which signs out their other sessions.
- * Sets req.user = { id, userId, role }.
+ * Sets req.user = { id, userId, role, classKey } (classKey: a student rep's class, else '').
  */
 async function auth(req, res, next) {
   const header = req.headers.authorization;
@@ -28,13 +28,13 @@ async function auth(req, res, next) {
   }
   if (typeof payload?.userId !== 'string') return unauthorized(res, 'Invalid or expired token');
 
-  const user = await User.findOne({ userId: payload.userId }).select('_id userId role passwordChangedAt').lean();
+  const user = await User.findOne({ userId: payload.userId }).select('_id userId role classKey passwordChangedAt').lean();
   if (!user) return unauthorized(res, 'Your account no longer exists', 'ACCOUNT_REMOVED');
   if (issuedBeforePasswordChange(payload.iat, user.passwordChangedAt)) {
     return unauthorized(res, 'Your password was changed. Please sign in again.', 'PASSWORD_CHANGED');
   }
 
-  req.user = { id: user._id, userId: user.userId, role: user.role };
+  req.user = { id: user._id, userId: user.userId, role: user.role, classKey: user.classKey || '' };
   return next();
 }
 

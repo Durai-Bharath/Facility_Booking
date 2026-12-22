@@ -10,13 +10,10 @@ const { createAuthRouter } = require('./routes/authRoutes');
 const userRoutes = require('./routes/userRoutes');
 const timetableRoutes = require('./routes/timetableRoutes');
 const bookingHistoryRoutes = require('./routes/bookingHistoryRoutes');
-const availabilityRoutes = require('./routes/availabilityRoutes');
+const academicRoutes = require('./routes/academicRoutes');
 const bookRoutes = require('./routes/bookRoutes');
 const facilityRoutes = require('./routes/facilityRoutes');
 const hallRoutes = require('./routes/hallRoutes');
-const audiRoutes = require('./routes/audiRoutes');
-const enrollmentRoutes = require('./routes/enrollmentRoutes');
-const facultyRoutes = require('./routes/facultyRoutes');
 const adminRoutes = require('./routes/adminRoutes');
 
 function corsOptions(allowedOrigins) {
@@ -37,13 +34,10 @@ function apiRouters(config) {
     ['', userRoutes],
     ['', timetableRoutes],
     ['', bookingHistoryRoutes],
-    ['', availabilityRoutes],
+    ['', academicRoutes],
     ['', bookRoutes],
     ['', facilityRoutes],
     ['', hallRoutes],
-    ['', audiRoutes],
-    ['/enrollment', enrollmentRoutes],
-    ['/faculty', facultyRoutes],
     ['/admin', adminRoutes],
   ];
 }
@@ -68,7 +62,7 @@ function createApp(config) {
     res.status(database === 'connected' ? 200 : 503).json({ status: database === 'connected' ? 'ok' : 'degraded', database });
   });
 
-  // All existing API paths are preserved exactly. The table is also read by the tests that keep
+  // The table is also read by the tests that keep
   // docs/API.md and the permission matrix complete (tests/integration/routeInventory.test.js).
   const api = express.Router();
   for (const [prefix, router] of apiRouters(config)) {

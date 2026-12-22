@@ -1,341 +1,174 @@
-/**
- * Phase 3 booking rules (docs/DECISIONS.md): one booking per slot even under concurrency, timetabled classes
- * occupy rooms, booking windows, campus time, per-faculty course groups, special Saturdays, admin overrides,
- * timetable/enrollment changes and user deletion.
- */
+/** Booking rooms, labs and projectors (docs/DECISIONS.md Q3, Q4), who sees what, and calendar effects. */
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import request from 'supertest';
-import {
-  startTestDatabase,
-  clearDatabase,
-  buildTestApp,
-  createUser,
-  cjsRequire,
-  freezeTime,
-  unfreezeTime,
-} from '../helpers/testApp.js';
+import { startTestDatabase, clearDatabase, buildTestApp, createCampus, cjsRequire, freezeTime, unfreezeTime } from '../helpers/testApp.js';
 
-const Facility = cjsRequire('../../src/models/Facility');
-const Weektable = cjsRequire('../../src/models/Weektable');
-const Reservation = cjsRequire('../../src/models/Reservation');
-const HolidayDay = cjsRequire('../../src/models/HolidayDay');
-const HallRequest = cjsRequire('../../src/models/HallRequest');
 const BookingHistory = cjsRequire('../../src/models/BookingHistory');
-const { PERIOD_TIMES, ensureWeeks } = cjsRequire('../../src/services/schedule');
-const campusTime = cjsRequire('../../src/lib/campusTime');
+const HallRequest = cjsRequire('../../src/models/HallRequest');
+const Reservation = cjsRequire('../../src/models/Reservation');
 
-// Monday 21 Dec 2026, 08:00 IST. Wednesday is 23 Dec, Saturday 26 Dec.
 const MONDAY_8AM = '2026-12-21T08:00:00+05:30';
 const WED = '2026-12-23';
+const SAT = '2026-12-26';
 
 let stopDatabase;
 let app;
-const tokens = {};
+let campus;
 
-beforeAll(async () => {
-  stopDatabase = await startTestDatabase();
-  freezeTime(MONDAY_8AM);
-});
-afterAll(async () => {
-  unfreezeTime();
-  await stopDatabase?.();
-});
-
-const as = (userId) => ({ Authorization: `Bearer ${tokens[userId]}` });
-
-const passwords = {};
-
-async function login(userId) {
-  const res = await request(app).post('/api/login').send({ userId, password: passwords[userId] });
-  tokens[userId] = res.body.token;
-}
-
-async function addUser(userId, role) {
-  passwords[userId] = (await createUser({ userId, role })).password;
-  await login(userId);
-}
-
-/** Move the clock; tokens issued earlier may have expired, so log the given users in again. */
-async function travelTo(iso, userIds) {
-  freezeTime(iso);
-  for (const id of userIds) await login(id);
-}
-
-/** A 40-period timetable with the given classes: [{ day, periodNo, roomNo, courseCode }]. */
-function timetable(classes) {
-  const periods = [];
-  for (let day = 1; day <= 5; day += 1) {
-    for (let periodNo = 1; periodNo <= 8; periodNo += 1) {
-      const c = classes.find((x) => x.day === day && x.periodNo === periodNo);
-      periods.push({
-        periodNo,
-        day,
-        free: !c,
-        roomNo: c?.roomNo || '',
-        lab: c?.lab || '',
-        courseCode: c?.courseCode || '',
-        staffName: c ? 'Staff' : '',
-        ...PERIOD_TIMES[periodNo - 1],
-      });
-    }
-  }
-  return periods;
-}
-
-async function setTimetable(userId, classes) {
-  return request(app).post('/api/timetable').set(as('admin1')).send({ userId, periods: timetable(classes) }).expect(200);
-}
-
-async function enroll(facultyId, courses) {
-  await request(app)
-    .post('/api/enrollment')
-    .set(as('admin1'))
-    .send({ facultyId, staffName: `Dr ${facultyId}`, courses })
-    .expect(200);
-}
-
-async function weekPeriod(userId, periodId) {
-  const wt = await Weektable.findOne({ userId, weekStart: campusTime.toStoredDate('2026-12-21') }).lean();
-  return wt.periods.find((p) => p.periodId === periodId);
-}
-
-const bookByDate = (userId, body) =>
-  request(app).post('/api/faculty/facilities/book').set(as(userId)).send({ type: 'room', ...body });
-
+beforeAll(async () => { stopDatabase = await startTestDatabase(); });
+afterAll(async () => { unfreezeTime(); await stopDatabase?.(); });
 beforeEach(async () => {
   freezeTime(MONDAY_8AM);
   await clearDatabase();
   app = buildTestApp();
-  await addUser('admin1', 'admin');
-  for (const id of ['fac1', 'fac2', 'fac3']) await addUser(id, 'faculty');
-  await addUser('sec1', 'secretary');
-  for (const id of ['rep1', 'rep2']) await addUser(id, 'student_rep');
-  for (const id of ['stu1', 'stu2']) await addUser(id, 'student');
-  await Facility.create([
-    { name: 'R101', type: 'room' },
-    { name: 'R102', type: 'room' },
-    { name: 'LAB1', type: 'lab' },
-    { name: 'P1', type: 'projector' },
-    { name: 'H1', type: 'hall' },
-  ]);
-  await ensureWeeks(campusTime.todayStr());
+  campus = await createCampus(app, request);
 });
 
+const call = (userId, method, path, body) => {
+  const req = request(app)[method](`/api${path}`).set(campus.as(userId));
+  return body ? req.send(body) : req;
+};
+const book = (userId, fields) => call(userId, 'post', '/bookings', { date: WED, periodNo: 4, facilityName: 'R1', type: 'room', ...fields });
+const addClass = (fields) => call('admin1', 'post', '/timetable/entries', {
+  semesterId: campus.semester._id, classKey: campus.classP, day: 3, periodNo: 4, courseCode: 'CS101', facultyId: 'fac1', facilityName: 'R1', ...fields,
+});
+const usage = async (userId, date = WED) => (await call(userId, 'get', `/admin/usage-status?date=${date}`).expect(200)).body;
+
 describe('one booking per slot', () => {
-  it('lets exactly one of many concurrent bookings of the same slot succeed', async () => {
-    const bookers = ['fac1', 'fac2', 'fac3', 'sec1', 'rep1', 'rep2'];
-    const results = await Promise.all(bookers.map((id) => bookByDate(id, { date: WED, slot: 3, facility: 'R101' })));
-    const statuses = results.map((r) => r.status).sort();
-    expect(statuses).toEqual([200, 409, 409, 409, 409, 409]);
-    expect(await Reservation.countDocuments({ source: 'booking', facilityName: 'R101' })).toBe(1);
+  it('lets exactly one of many concurrent bookings succeed', async () => {
+    const results = await Promise.all(['fac1', 'fac2', 'csea1', 'repP1', 'repQ1'].map((id) => book(id)));
+    expect(results.map((r) => r.status).sort()).toEqual([201, 409, 409, 409, 409]);
+    expect(await Reservation.countDocuments()).toBe(1);
   });
 
-  it('applies the same guarantee to the today’s-periods page', async () => {
-    const results = await Promise.all(
-      ['fac1', 'fac2', 'rep1'].map((id) => request(app).post('/api/book-room').set(as(id)).send({ periodId: '4-3', roomName: 'R102' })),
-    );
-    expect(results.map((r) => r.status).sort()).toEqual([200, 409, 409]);
+  it('a booking and a new class for the same room and time never both hold the room', async () => {
+    const [booked, added] = await Promise.all([book('csea1'), addClass()]);
+    expect(added.status).toBe(201);
+    const { usage: rows } = (await usage('admin1')).R1;
+    expect(rows).toHaveLength(1);
+    expect(rows[0].kind).toBe(booked.status === 201 ? 'booking' : 'class');
   });
 
   it('treats a timetabled class as occupying its room', async () => {
-    await setTimetable('fac1', [{ day: 3, periodNo: 2, roomNo: 'R101', courseCode: 'CS101' }]);
-    const res = await bookByDate('fac2', { date: WED, slot: 1, facility: 'R101' });
-    expect(res.status).toBe(409);
-    const rooms = await request(app).get('/api/rooms?periodId=2-3').set(as('fac2'));
-    expect(rooms.body.find((r) => r.name === 'R101').free).toBe(false);
-    expect(rooms.body.find((r) => r.name === 'R102').free).toBe(true);
-  });
-
-  it('stops a user booking two rooms for the same period', async () => {
-    await bookByDate('fac1', { date: WED, slot: 3, facility: 'R101' }).expect(200);
-    const res = await bookByDate('fac1', { date: WED, slot: 3, facility: 'R102' });
-    expect(res.status).toBe(409);
-    expect(res.body.error).toMatch(/already have a room/);
+    await addClass().expect(201);
+    expect((await book('csea1')).status).toBe(409);
+    await book('csea1', { periodNo: 5 }).expect(201);
   });
 });
 
-describe('booking windows and campus time (Q4, Q15)', () => {
-  it('limits Faculty and Secretary to 60 days and Student Reps to 7 days', async () => {
-    // 60 days after 21 Dec 2026 is Friday 19 Feb 2027; the next working day is Monday 22 Feb.
-    expect((await bookByDate('fac1', { date: '2027-02-19', slot: 0, facility: 'R101' })).status).toBe(200);
-    const tooFar = await bookByDate('sec1', { date: '2027-02-22', slot: 0, facility: 'R101' });
-    expect(tooFar.status).toBe(400);
-    expect(tooFar.body.error).toMatch(/60 days/);
-
-    expect((await bookByDate('rep1', { date: '2026-12-25', slot: 0, facility: 'R102' })).status).toBe(200);
-    const repTooFar = await bookByDate('rep1', { date: '2026-12-28', slot: 0, facility: 'R102' });
-    expect(repTooFar.status).toBe(400);
-    expect(repTooFar.body.error).toMatch(/today and the next 6 days/);
+describe('booking rules', () => {
+  it('needs a bookable facility of that type and a working day', async () => {
+    expect((await book('fac1', { facilityName: 'NOPE' })).status).toBe(404);
+    expect((await book('fac1', { type: 'lab' })).status).toBe(404);
+    expect((await book('fac1', { date: SAT })).body.error).toMatch(/not a working day/);
+    await call('admin1', 'post', '/admin/holidays', { dates: [WED], label: 'Off' }).expect(200);
+    expect((await book('fac1')).body.error).toMatch(/holiday: Off/);
   });
 
-  it('only books periods that have not started (Q4b)', async () => {
-    await travelTo('2026-12-23T10:00:00+05:30', ['fac1', 'fac2']); // Wednesday 10:00: periods 1–2 have started
-    const started = await bookByDate('fac1', { date: WED, slot: 1, facility: 'R101' });
-    expect(started.status).toBe(400);
-    expect(started.body.error).toMatch(/already started/);
-    expect((await bookByDate('fac1', { date: WED, slot: 2, facility: 'R101' })).status).toBe(200);
-    const past = await request(app).post('/api/book-room').set(as('fac2')).send({ periodId: '5-1', roomName: 'R102' });
-    expect(past.status).toBe(400);
-    expect(past.body.error).toMatch(/past/);
+  it('is for the future only, up to 60 days ahead or 7 days for student reps', async () => {
+    expect((await book('fac1', { date: '2027-02-19' })).status).toBe(201);
+    expect((await book('fac1', { date: '2027-02-22' })).body.error).toMatch(/at most 60 days/);
+    expect((await book('repP1', { date: '2026-12-28' })).body.error).toMatch(/today and the next 6 days/);
+    freezeTime('2026-12-21T09:00:00+05:30');
+    expect((await book('fac1', { date: '2026-12-21', periodNo: 1 })).body.error).toMatch(/already started/);
+    expect((await book('fac1', { date: '2026-12-18' })).body.error).toMatch(/in the past/);
   });
 
-  it('decides "today" in IST, whatever the server clock zone', async () => {
-    await travelTo('2026-12-22T19:00:00Z', ['fac1']); // 00:30 on Wednesday 23 Dec in IST, still Tuesday in UTC
-    const tuesday = await bookByDate('fac1', { date: '2026-12-22', slot: 7, facility: 'R101' });
-    expect(tuesday.status).toBe(400);
-    expect((await bookByDate('fac1', { date: WED, slot: 0, facility: 'R101' })).status).toBe(200);
+  it('allows one room or lab, and one projector, per person or class in a period', async () => {
+    await book('repP1').expect(201);
+    expect((await book('repP1', { facilityName: 'R2' })).status).toBe(409);
+    expect((await book('repP2', { facilityName: 'R2' })).status).toBe(409); // same class
+    await book('repQ1', { facilityName: 'R2' }).expect(201);
+    await book('repP1', { facilityName: 'P1', type: 'projector' }).expect(201);
   });
 
-  it('rejects holidays and non-working days', async () => {
-    await HolidayDay.create({ date: '2026-12-25', label: 'Christmas' });
-    const holiday = await bookByDate('fac1', { date: '2026-12-25', slot: 0, facility: 'R101' });
-    expect(holiday.status).toBe(400);
-    expect(holiday.body.error).toMatch(/Christmas/);
-    expect((await bookByDate('fac1', { date: '2026-12-27', slot: 0, facility: 'R101' })).body.error).toMatch(/not a working day/);
-    expect((await bookByDate('fac1', { date: '2026-12-26', slot: 0, facility: 'R101' })).status).toBe(400);
+  it('counts a class as the faculty member’s and reps’ room for that period', async () => {
+    await addClass().expect(201);
+    for (const userId of ['fac1', 'repP2']) expect((await book(userId, { facilityName: 'R2' })).status).toBe(409);
+    await book('fac2', { facilityName: 'R2' }).expect(201);
+  });
+
+  it('does not let the admin book', async () => {
+    expect((await book('admin1')).status).toBe(403);
   });
 });
 
-describe('course groups are per faculty (Q7)', () => {
-  beforeEach(async () => {
-    // Two sections of CS101: fac1 teaches rep1 + stu1, fac2 teaches rep2 + stu2, both Wednesday period 2.
-    await enroll('fac1', [{ courseCode: 'CS101', courseName: 'Intro', lab: false, studentReps: ['rep1'], students: ['stu1'] }]);
-    await enroll('fac2', [{ courseCode: 'CS101', courseName: 'Intro', lab: false, studentReps: ['rep2'], students: ['stu2'] }]);
-    await setTimetable('fac1', [{ day: 3, periodNo: 2, roomNo: 'R101', courseCode: 'CS101' }]);
-    await setTimetable('fac2', [{ day: 3, periodNo: 2, roomNo: 'R102', courseCode: 'CS101' }]);
+describe('freeing a booking (Q3)', () => {
+  const only = () => Reservation.findOne().lean();
+
+  it('is for the booker or an admin; fellow reps and others are refused', async () => {
+    await book('repP1').expect(201);
+    const { _id } = await only();
+    for (const userId of ['repP2', 'fac1', 'csea1']) expect((await call(userId, 'delete', `/bookings/${_id}`)).status).toBe(403);
+    await call('repP1', 'delete', `/bookings/${_id}`).expect(200);
+    expect((await call('repP1', 'delete', `/bookings/${_id}`)).status).toBe(404);
+
+    await book('csea1').expect(201);
+    await call('admin1', 'delete', `/bookings/${(await only())._id}`).expect(200);
+    expect(await Reservation.countDocuments()).toBe(0);
+    const log = await BookingHistory.find().sort({ _id: 1 }).lean();
+    expect(log.map((h) => [h.userIdText, h.facility.free])).toEqual([['repP1', false], ['repP1', true], ['csea1', false], ['csea1', true]]);
   });
 
-  it('spreads a booking only to the booker’s own section', async () => {
-    await request(app).post('/api/book-projector').set(as('rep1')).send({ periodId: '2-3', projectorName: 'P1' }).expect(200);
-    expect((await weekPeriod('fac1', '2-3')).projector).toBe('P1');
-    expect((await weekPeriod('stu1', '2-3')).projector).toBe('P1');
-    expect((await weekPeriod('fac2', '2-3')).projector).toBe('');
-    expect((await weekPeriod('stu2', '2-3')).projector).toBe('');
-    expect((await weekPeriod('rep1', '2-3')).ownBookings).toEqual(['P1']);
-    expect((await weekPeriod('stu1', '2-3')).ownBookings).toEqual([]);
-  });
-
-  it('shows each section its own classroom', async () => {
-    expect((await weekPeriod('stu1', '2-3')).roomNo).toBe('R101');
-    expect((await weekPeriod('stu2', '2-3')).roomNo).toBe('R102');
-  });
-
-  it('books an extra class for a chosen course and spreads it to that section', async () => {
-    await request(app)
-      .post('/api/book-room')
-      .set(as('rep2'))
-      .send({ periodId: '6-4', roomName: 'R101', courseCode: 'CS101' })
-      .expect(200);
-    expect((await weekPeriod('stu2', '6-4')).roomNo).toBe('R101');
-    expect((await weekPeriod('fac2', '6-4')).courseCode).toBe('CS101');
-    expect((await weekPeriod('stu1', '6-4')).roomNo).toBe('');
-  });
-
-  it('refuses a course the user is not part of', async () => {
-    const res = await request(app).post('/api/book-room').set(as('rep1')).send({ periodId: '6-4', roomName: 'R101', courseCode: 'EE200' });
-    expect(res.status).toBe(400);
+  it('the usage view offers Free only to those who may', async () => {
+    await book('repP1').expect(201);
+    const canFree = async (userId) => (await usage(userId)).R1.usage[0].canFree;
+    expect(await Promise.all(['repP1', 'repP2', 'csea1', 'admin1'].map(canFree))).toEqual([true, false, false, true]);
   });
 });
 
-describe('special Saturdays follow their weekday (Q8)', () => {
-  beforeEach(async () => {
-    await setTimetable('fac1', [{ day: 3, periodNo: 2, roomNo: 'R101', courseCode: 'CS101' }]);
+describe('usage and my day', () => {
+  it('names the class, course and faculty of a class, and the booker of a booking', async () => {
+    await addClass().expect(201);
+    await book('fac2', { facilityName: 'R2' }).expect(201);
+    await HallRequest.create({ userId: 'fac1', hallName: 'H1', date: WED, startTime: '10:00', endTime: '11:00', eventName: 'Talk', status: 'accepted' });
+    const map = await usage('csea1');
+    expect(map.R1.usage[0]).toMatchObject({ kind: 'class', courseCode: 'CS101', courseName: 'DBMS', bookedByName: 'Dr. John Doe', classLabel: 'BE CSE · Year 2 · Batch P' });
+    expect(map.R2.usage[0]).toMatchObject({ kind: 'booking', bookedBy: 'fac2', bookedByName: 'Dr. Jane Roe' });
+    expect(map.H1.usage[0]).toMatchObject({ kind: 'hall', eventName: 'Talk', bookedBy: 'fac1' });
+    expect(JSON.stringify(map)).not.toMatch(/example\.test/);
   });
 
-  it('runs the followed weekday’s classes on the Saturday', async () => {
-    await request(app).post('/api/admin/special-days').set(as('admin1')).send({ date: '2026-12-26', followsDay: 3 }).expect(200);
-    expect((await bookByDate('fac2', { date: '2026-12-26', slot: 1, facility: 'R101' })).status).toBe(409);
-    const usage = await request(app).get('/api/admin/usage-status?date=2026-12-26').set(as('fac2'));
-    expect(usage.body.R101.usage).toMatchObject([{ periodNo: 2, bookedBy: 'fac1', source: 'timetable' }]);
-    expect((await bookByDate('fac2', { date: '2026-12-26', slot: 1, facility: 'R102' })).status).toBe(200);
-  });
-
-  it('has no classes on a Saturday that follows no weekday, and removing it removes them', async () => {
-    await request(app).post('/api/admin/special-days').set(as('admin1')).send({ date: '2026-12-26' }).expect(200);
-    expect((await bookByDate('fac2', { date: '2026-12-26', slot: 1, facility: 'R101' })).status).toBe(200);
-    expect((await bookByDate('fac3', { date: '2026-12-26', slot: 1, facility: 'R101' })).status).toBe(409);
-
-    await request(app).post('/api/admin/special-days').set(as('admin1')).send({ date: '2026-12-26', followsDay: 3 }).expect(200);
-    const removed = await request(app).delete('/api/admin/special-days/2026-12-26').set(as('admin1'));
-    expect(removed.body.bookingsKept).toBe(1);
-    expect(await Reservation.countDocuments({ source: 'timetable', date: '2026-12-26' })).toBe(0);
+  it('shows the faculty member and every rep of the class their classes and shared bookings', async () => {
+    await addClass().expect(201);
+    await book('repP1', { periodNo: 6 }).expect(201);
+    const day = async (userId) => (await call(userId, 'get', `/my-day?date=${WED}`).expect(200)).body.items.map((i) => `${i.kind}:${i.periodNo}`);
+    expect(await day('repP1')).toEqual(['class:4', 'booking:6']);
+    expect(await day('repP2')).toEqual(['class:4', 'booking:6']);
+    expect(await day('fac1')).toEqual(['class:4']);
+    expect(await day('repQ1')).toEqual([]);
   });
 });
 
-describe('admin overrides and schedule changes', () => {
-  beforeEach(async () => {
-    await enroll('fac1', [{ courseCode: 'CS101', courseName: 'Intro', lab: false, studentReps: ['rep1'], students: ['stu1'] }]);
-    await setTimetable('fac1', [{ day: 3, periodNo: 2, roomNo: 'R101', courseCode: 'CS101' }]);
+describe('calendar', () => {
+  it('a special Saturday runs the timetable of the weekday it follows', async () => {
+    await addClass().expect(201);
+    expect((await usage('admin1', SAT)).R1).toBeUndefined();
+    await call('admin1', 'post', '/admin/special-days', { date: SAT, followsDay: 3 }).expect(200);
+    expect((await usage('admin1', SAT)).R1.usage[0].kind).toBe('class');
+    expect((await book('csea1', { date: SAT })).status).toBe(409);
+    await book('csea1', { date: SAT, facilityName: 'R2' }).expect(201);
+    expect((await call('admin1', 'delete', `/admin/special-days/${SAT}`).expect(200)).body.bookingsKept).toBe(1);
   });
 
-  it('lets an admin cancel a timetabled class for one date only', async () => {
-    await request(app)
-      .post('/api/admin/free-slot-period')
-      .set(as('admin1'))
-      .send({ facilityName: 'R101', date: WED, periodNo: 2 })
-      .expect(200);
-    expect((await weekPeriod('stu1', '2-3')).roomNo).toBe('');
-    expect((await bookByDate('fac2', { date: WED, slot: 1, facility: 'R101' })).status).toBe(200);
-    expect((await bookByDate('fac2', { date: '2026-12-30', slot: 1, facility: 'R101' })).status).toBe(409);
+  it('classes do not take place on holidays or outside the semester', async () => {
+    await addClass().expect(201);
+    await call('admin1', 'post', '/admin/holidays', { dates: [WED] }).expect(200);
+    expect(await usage('admin1')).toEqual({});
+    expect((await usage('admin1', '2027-04-28')).R1).toBeDefined();
+    expect(await usage('admin1', '2027-05-05')).toEqual({});
   });
 
-  it('lets an admin release someone’s booking and records it in their history', async () => {
-    await bookByDate('fac2', { date: WED, slot: 4, facility: 'R102' }).expect(200);
-    await request(app)
-      .post('/api/admin/free-slot-period')
-      .set(as('admin1'))
-      .send({ facilityName: 'R102', date: WED, periodNo: 5, userId: 'fac2' })
-      .expect(200);
-    expect(await Reservation.countDocuments({ source: 'booking' })).toBe(0);
-    const history = await request(app).get('/api/booking-history').set(as('fac2'));
-    expect(history.body.map((h) => h.facility.free)).toEqual([true, false]);
-  });
-
-  it('updates every member’s view when a timetable changes, and reports clashing bookings', async () => {
-    await bookByDate('fac2', { date: '2026-12-24', slot: 0, facility: 'R102' }).expect(200);
-    const res = await setTimetable('fac1', [{ day: 4, periodNo: 1, roomNo: 'R102', courseCode: 'CS101' }]);
-    expect(res.body.conflicts).toEqual([{ facilityName: 'R102', date: '2026-12-24', periodNo: 1, bookedBy: 'fac2' }]);
-    expect((await weekPeriod('stu1', '2-3')).roomNo).toBe(''); // the old class is gone
-    expect((await weekPeriod('stu1', '1-4')).roomNo).toBe('R102');
-  });
-
-  it('updates a removed student’s view when the enrollment changes', async () => {
-    expect((await weekPeriod('stu1', '2-3')).courseCode).toBe('CS101');
-    await enroll('fac1', [{ courseCode: 'CS101', courseName: 'Intro', lab: false, studentReps: ['rep1'], students: [] }]);
-    expect((await weekPeriod('stu1', '2-3')).courseCode).toBe('');
+  it('offers weekdays and special Saturdays until the end of the semester, without holidays', async () => {
+    await call('admin1', 'post', '/admin/holidays', { dates: [WED] }).expect(200);
+    await call('admin1', 'post', '/admin/special-days', { date: SAT }).expect(200);
+    const dates = (await call('csea1', 'get', '/admin/available-week-dates').expect(200)).body;
+    expect(dates.slice(0, 5)).toEqual(['2026-12-21', '2026-12-22', '2026-12-24', '2026-12-25', SAT]);
+    expect(dates.at(-1)).toBe('2027-04-30');
   });
 });
 
-describe('deleting a user (Q10)', () => {
-  it('keeps their history, releases future bookings and withdraws future requests', async () => {
-    await bookByDate('fac2', { date: WED, slot: 3, facility: 'R101' }).expect(200);
-    await HallRequest.create([
-      { userId: 'fac2', hallName: 'H1', date: '2027-01-05', startTime: '10:00', endTime: '11:00', eventName: 'Future', status: 'accepted' },
-      { userId: 'fac2', hallName: 'H1', date: '2026-12-01', startTime: '10:00', endTime: '11:00', eventName: 'Past', status: 'accepted' },
-    ]);
-
-    await request(app).delete('/api/users/fac2').set(as('admin1')).expect(200);
-
-    expect(await BookingHistory.countDocuments({ userIdText: 'fac2' })).toBe(1);
-    const history = await request(app).get('/api/booking-history').set(as('admin1'));
-    expect(history.body[0].userId.userId).toBe('fac2 (deleted)');
-    expect((await bookByDate('fac1', { date: WED, slot: 3, facility: 'R101' })).status).toBe(200);
-    const requests = await HallRequest.find().sort({ date: 1 }).lean();
-    expect(requests.map((r) => r.status)).toEqual(['accepted', 'withdrawn']);
-  });
-
-  it('never rebuilds week views for a user who is already deleted', async () => {
-    // Found by the live API check: deleting the faculty, then a rep who booked for that faculty's
-    // course, rebuilt the course group's views, including the deleted faculty's.
-    await enroll('fac1', [{ courseCode: 'CS1', courseName: 'C', lab: false, studentReps: ['rep1'], students: ['stu1'] }]);
-    await bookByDate('rep1', { date: WED, slot: 5, facility: 'R101' }).expect(200);
-    await request(app).post('/api/book-room').set(as('rep1')).send({ periodId: '4-3', roomName: 'R102', courseCode: 'CS1', facultyId: 'fac1' }).expect(200);
-
-    await request(app).delete('/api/users/fac1').set(as('admin1')).expect(200);
-    expect(await Weektable.countDocuments({ userId: 'fac1' })).toBe(0);
-    await request(app).delete('/api/users/rep1').set(as('admin1')).expect(200);
-
-    expect(await Weektable.countDocuments({ userId: { $in: ['fac1', 'rep1'] } })).toBe(0);
-    expect(await Weektable.countDocuments({ userId: 'stu1' })).toBeGreaterThan(0);
-  });
+it('identity comes from the token, whatever userId is sent', async () => {
+  await book('csea1', { userId: 'fac1', bookedBy: 'fac1' }).expect(201);
+  expect((await Reservation.findOne()).bookedBy).toBe('csea1');
 });

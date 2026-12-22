@@ -43,8 +43,8 @@ describe('changing your own password', () => {
       .send({ currentPassword: 'OldPass1', newPassword: 'NewPass1' }).expect(200);
     expect(res.body.token).toEqual(expect.any(String));
 
-    await request(app).get('/api/weekperiod-details').set(bearer(res.body.token)).expect(200);
-    const stale = await request(app).get('/api/weekperiod-details').set(bearer(other)).expect(401);
+    await request(app).get('/api/allFacilities').set(bearer(res.body.token)).expect(200);
+    const stale = await request(app).get('/api/allFacilities').set(bearer(other)).expect(401);
     expect(stale.body).toMatchObject({ code: 'PASSWORD_CHANGED', error: 'Your password was changed. Please sign in again.' });
     await login('fac1', 'OldPass1').expect(401);
     await login('fac1', 'NewPass1').expect(200);
@@ -65,7 +65,7 @@ describe('admin password reset', () => {
     later(5);
     const res = await request(app).post('/api/users/fac1/password').set(bearer(admin)).send({ newPassword: 'Reset123' }).expect(200);
     expect(res.body.message).toMatch(/New password set for fac1/);
-    await request(app).get('/api/weekperiod-details').set(bearer(facSession)).expect(401);
+    await request(app).get('/api/allFacilities').set(bearer(facSession)).expect(401);
     await login('fac1', 'Reset123').expect(200);
   });
 
@@ -84,13 +84,13 @@ describe('admin password reset', () => {
 
 describe('why a session ended (401 codes the frontend explains)', () => {
   it('a bad token is UNAUTHORIZED; a deleted account is ACCOUNT_REMOVED', async () => {
-    const bad = await request(app).get('/api/weekperiod-details').set(bearer('not-a-token')).expect(401);
+    const bad = await request(app).get('/api/allFacilities').set(bearer('not-a-token')).expect(401);
     expect(bad.body.code).toBe('UNAUTHORIZED');
 
     const admin = (await login('admin1', 'AdminPass1')).body.token;
     const facSession = (await login('fac1', 'OldPass1')).body.token;
     await request(app).delete('/api/users/fac1').set(bearer(admin)).expect(200);
-    const gone = await request(app).get('/api/weekperiod-details').set(bearer(facSession)).expect(401);
+    const gone = await request(app).get('/api/allFacilities').set(bearer(facSession)).expect(401);
     expect(gone.body).toMatchObject({ code: 'ACCOUNT_REMOVED', error: 'Your account no longer exists' });
   });
 

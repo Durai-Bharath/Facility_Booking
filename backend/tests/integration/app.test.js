@@ -137,7 +137,7 @@ describe('authentication middleware', () => {
   });
 
   it('blocks non-admins from admin-only routes', async () => {
-    const token = await loginAs(await createUser({ userId: 'stu1', role: 'student' }));
+    const token = await loginAs(await createUser({ userId: 'rep1', role: 'student_rep' }));
     const res = await request(app).get('/api/users').set('Authorization', `Bearer ${token}`);
     expect(res.status).toBe(403);
     expect(res.body.error).toBe('Admin access required');
@@ -179,7 +179,7 @@ describe('error responses from existing routes', () => {
   it('returns 409 for a duplicate facility name', async () => {
     const token = await loginAs(await createUser({ userId: 'admin1', role: 'admin' }));
     const add = () =>
-      request(app).post('/api/facilities').set('Authorization', `Bearer ${token}`).send({ name: 'R101', type: 'room' });
+      request(app).post('/api/facilities').set('Authorization', `Bearer ${token}`).send({ name: 'R101', type: 'room', capacity: 60 });
     expect((await add()).status).toBe(201);
     const dup = await add();
     expect(dup.status).toBe(409);

@@ -10,7 +10,6 @@ const {
   integer,
   date,
   time,
-  periodId,
   objectId,
   userId,
   newUserId,
@@ -22,25 +21,42 @@ const {
   endAfterStartIssue,
   userIdList,
 } = require('./common');
-const { daysFromToday } = require('../lib/campusTime');
-
-const MAX_WEEKTABLE_DAYS_AHEAD = 400;
+const { PERIODS_PER_DAY } = require('../constants/periods');
+const { ROLES } = require('../constants/roles');
 
 // ── Auth & users ─────────────────────────────────────────────────────────────
 
 // bcrypt only uses the first 72 bytes of a password; same rule for registration, change and reset.
 const newPassword = z.string().min(1, 'is required').max(72, 'must be at most 72 characters');
 
+const email = z.email('must be a valid email address').max(254);
+const year = integer(1, 6);
+/** A batch such as "P", or '' for programs without batches. */
+const batch = z.string().trim().max(20, 'must be at most 20 characters').regex(/^[A-Za-z0-9 -]*$/, 'may only contain letters, digits, spaces and -');
+
+/** Faculty need a name (timetables list them by it); student reps need the class they represent. */
+const newUser = z
+  .object({
+    userId: newUserId,
+    password: newPassword,
+    role,
+    email,
+    name: optionalText(),
+    program: optionalText(),
+    year: z.preprocess((v) => (v === '' ? undefined : v), year.optional()),
+    batch: batch.optional(),
+  })
+  .superRefine((user, ctx) => {
+    const require = (field) => {
+      if (!user[field]) ctx.addIssue({ code: 'custom', path: [field], message: `is required for a ${user.role === ROLES.FACULTY ? 'faculty member' : 'student rep'}` });
+    };
+    if (user.role === ROLES.FACULTY) require('name');
+    if (user.role === ROLES.STUDENT_REP) ['program', 'year'].forEach(require);
+  });
+
 const auth = {
   login: { body: z.object({ userId: text(128), password: z.string().min(1, 'is required').max(128) }) },
-  register: {
-    body: z.object({
-      userId: newUserId,
-      password: newPassword,
-      role,
-      email: z.email('must be a valid email address').max(254),
-    }),
-  },
+  register: { body: newUser },
   changePassword: {
     body: z.object({ currentPassword: z.string().min(1, 'is required').max(128), newPassword }),
   },
@@ -58,40 +74,55 @@ const auth = {
 const users = {
   byId: { params: z.object({ userId }) },
   bulkDelete: { body: z.object({ userIds: userIdList().min(1, 'must contain at least one user id') }) },
+  update: {
+    params: z.object({ userId }),
+    body: z
+      .object({ name: optionalText(), email: email.optional(), program: text().optional(), year: year.optional(), batch: batch.optional() })
+      .refine((v) => v.program === undefined || v.year !== undefined, { message: 'is required with the program', path: ['year'] }),
+  },
   resetPassword: { params: z.object({ userId }), body: z.object({ newPassword }) },
 };
 
-// ── Timetable & week periods ─────────────────────────────────────────────────
+// ── Academic setup: programs, courses, semesters ─────────────────────────────
 
-const timetablePeriod = z.object({
-  periodNo: integer(1, 8),
-  day: integer(1, 5),
-  free: z.boolean().default(true),
-  roomNo: optionalText(),
-  courseCode: optionalText(30),
-  staffName: optionalText(),
-  lab: optionalText(),
-  startTime: time,
-  endTime: time,
-});
+const batches = z
+  .array(batch.min(1, 'must not be empty'))
+  .max(20, 'may list at most 20 batches')
+  .refine((list) => new Set(list).size === list.length, 'must not repeat a batch');
+const byId = { params: z.object({ id: objectId }) };
+const semesterBody = z
+  .object({ name: text(), startDate: date, endDate: date })
+  .refine((s) => s.endDate > s.startDate, { message: 'must be after the start date', path: ['endDate'] });
 
-const timetable = {
-  weekPeriods: { query: z.object({ userId: userId.optional() }) },
-  get: { query: z.object({ userId }) },
-  replace: {
+const academic = {
+  byId,
+  createProgram: { body: z.object({ name: text(), years: year, batches: batches.default([]) }) },
+  updateProgram: { ...byId, body: z.object({ name: text().optional(), years: year.optional(), batches: batches.optional() }) },
+  createCourse: {
     body: z.object({
-      userId,
-      periods: z
-        .array(timetablePeriod)
-        .length(40, 'must contain exactly 40 periods (5 days × 8 periods)')
-        .refine(
-          (periods) => new Set(periods.map((p) => `${p.periodNo}-${p.day}`)).size === 40,
-          'must contain each day/period combination exactly once',
-        )
-        // periodId is derived, never trusted from the client
-        .transform((periods) => periods.map((p) => ({ ...p, periodId: `${p.periodNo}-${p.day}` }))),
+      code: text(30).regex(/^[A-Za-z0-9 ._-]+$/, 'may only contain letters, digits, spaces and . _ -').transform((v) => v.toUpperCase()),
+      name: text(200),
     }),
   },
+  updateCourse: { ...byId, body: z.object({ name: text(200) }) },
+  semester: { body: semesterBody },
+  updateSemester: { ...byId, body: semesterBody },
+};
+
+// ── Class timetables ─────────────────────────────────────────────────────────
+
+const classKey = z.string().regex(/^[a-f\d]{24}\|[1-6]\|[A-Za-z0-9 -]{0,20}$/i, 'is not a valid class');
+const weekday = integer(1, 5);
+const periodNo = integer(1, PERIODS_PER_DAY);
+const entryChoices = { courseCode: text(30), facultyId: userId, facilityName: text() };
+
+const timetable = {
+  byId,
+  get: { query: z.object({ semesterId: objectId, classKey: classKey.optional() }) },
+  options: { query: z.object({ semesterId: objectId, day: weekday, periodNo, excludeId: objectId.optional() }) },
+  create: { body: z.object({ semesterId: objectId, classKey: classKey.optional(), day: weekday, periodNo, ...entryChoices }) },
+  update: { ...byId, body: z.object(entryChoices) },
+  onDate: { ...byId, body: z.object({ date }) },
 };
 
 const history = {
@@ -101,22 +132,13 @@ const history = {
 // ── Bookings ─────────────────────────────────────────────────────────────────
 
 const booking = {
-  availability: { query: z.object({ periodId }) },
-  bookRoom: {
-    body: z.object({ periodId, roomName: text(), staffName: optionalText(), courseCode: optionalText(30), facultyId: userId.optional() }),
-  },
-  bookLab: {
-    body: z.object({ periodId, labName: text(), staffName: optionalText(), courseCode: optionalText(30), facultyId: userId.optional() }),
-  },
-  bookProjector: { body: z.object({ periodId, projectorName: text() }) },
-  freePeriod: { params: z.object({ periodId }) },
-  availableByDate: { query: z.object({ date, slot: integer(0, 7) }) },
-  bookByDate: { body: z.object({ date, slot: integer(0, 7), facility: text(), type: bookableFacilityType }) },
+  create: { body: z.object({ date, periodNo, facilityName: text(), type: bookableFacilityType }) },
+  byId,
+  myDay: { query: z.object({ date }) },
 };
 
 // ── Facilities ───────────────────────────────────────────────────────────────
 
-// Descriptive details, shown to requesters (auditoriums, Q13).
 const facilityDetails = {
   location: optionalText(200),
   capacity: integer(1, 100000).nullable().optional(),
@@ -128,16 +150,15 @@ const facilities = {
   update: {
     params: z.object({ id: objectId }),
     body: z
-      .object({ bookable: z.boolean().optional(), ...facilityDetails })
+      .object({ name: text().optional(), bookable: z.boolean().optional(), ...facilityDetails })
       .refine((v) => Object.values(v).some((x) => x !== undefined), { message: 'nothing to update' }),
   },
   remove: { params: z.object({ id: objectId }) },
 };
 
-// ── Hall & auditorium requests ───────────────────────────────────────────────
+// ── Hall bookings and requests ───────────────────────────────────────────────
 
 const hallStatuses = ['pending', 'accepted', 'rejected', 'withdrawn'];
-const audiStatuses = ['pending', 'accepted', 'rejected', 'withdrawn'];
 
 const requests = {
   createHall: {
@@ -154,61 +175,11 @@ const requests = {
     params: z.object({ id: objectId }),
     body: z.object({ status: z.enum(['accepted', 'rejected', 'withdrawn'], { error: 'must be accepted, rejected or withdrawn' }) }),
   },
-  createAuditorium: {
-    body: z
-      .object({
-        venue: text(),
-        date,
-        startTime: time,
-        endTime: time,
-        eventName: text(200),
-        additionalInfo: optionalText(1000),
-      })
-      .refine(endAfterStart, endAfterStartIssue),
-  },
-  listAuditorium: {
-    query: z.object({ status: z.enum(audiStatuses).optional(), userId: userId.optional() }),
-  },
-  setAuditoriumStatus: {
-    params: z.object({ id: objectId }),
-    body: z.object({ status: z.enum(['accepted', 'rejected', 'withdrawn'], { error: 'must be accepted, rejected or withdrawn' }) }),
-  },
   withdraw: { params: z.object({ id: objectId }) },
   pdf: { params: z.object({ id: objectId }) },
 };
 
-// ── Enrollment ───────────────────────────────────────────────────────────────
-
-const course = z.object({
-  courseCode: text(30),
-  courseName: text(200),
-  lab: z.boolean(),
-  studentReps: userIdList().default([]),
-  students: userIdList().default([]),
-});
-
-const enrollment = {
-  courses: { query: z.object({ userId: userId.optional() }) },
-  upsert: {
-    body: z.object({
-      facultyId: userId,
-      staffName: text(),
-      courses: z.array(course).min(1, 'must contain at least one course').max(50, 'may contain at most 50 courses'),
-    }),
-  },
-  updateMembers: {
-    params: z.object({ facultyId: userId, courseCode: text(30) }),
-    body: z.object({
-      addStudents: userIdList().default([]),
-      removeStudents: userIdList().default([]),
-      addReps: userIdList().default([]),
-      removeReps: userIdList().default([]),
-    }),
-  },
-  remove: { params: z.object({ facultyId: userId }) },
-};
-
-// ── Admin: calendar, usage, weektables, overrides ────────────────────────────
+// ── Admin: calendar, usage, overrides ────────────────────────────
 
 const admin = {
   addHolidays: {
@@ -222,17 +193,6 @@ const admin = {
   addSpecialDay: {
     body: z.object({ date, followsDay: integer(1, 5).nullable().optional(), label: optionalText() }),
   },
-  generateWeektables: {
-    body: z.object({
-      tillDate: date.refine(
-        (value) => daysFromToday(value) <= MAX_WEEKTABLE_DAYS_AHEAD,
-        `must be within ${MAX_WEEKTABLE_DAYS_AHEAD} days from today`,
-      ),
-    }),
-  },
-  freeSlotPeriod: {
-    body: z.object({ facilityName: text(), type: bookableFacilityType.optional(), date, periodNo: integer(1, 8), userId: userId.optional() }),
-  },
   freeSlotHall: {
     body: z
       .object({ hallName: text(), date, startTime: time, endTime: time, userId })
@@ -240,4 +200,4 @@ const admin = {
   },
 };
 
-module.exports = { auth, users, timetable, history, booking, facilities, requests, enrollment, admin };
+module.exports = { auth, users, timetable, academic, history, booking, facilities, requests, admin };

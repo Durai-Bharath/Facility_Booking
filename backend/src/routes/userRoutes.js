@@ -5,22 +5,44 @@ const { auth, adminOnly, isAdmin } = require('../middleware/auth');
 const { validate } = require('../middleware/validate');
 const schemas = require('../validators/schemas');
 const logger = require('../lib/logger');
-const { deleteUser } = require('../services/accounts');
+const AppError = require('../lib/AppError');
+const { deleteUser, updateUser } = require('../services/accounts');
+const { classLabeller } = require('../services/classes');
 const { changedNow, hashPassword } = require('../lib/passwords');
 
-// A user's profile (including email): admins, or the user themselves.
+const PROFILE_FIELDS = 'userId role email name programId year batch classKey';
+
+/** Users as the API returns them: never the password, plus a readable class for student reps. */
+async function toProfiles(users) {
+  const labelFor = await classLabeller();
+  return users.map((u) => ({
+    _id: u._id,
+    userId: u.userId,
+    role: u.role,
+    email: u.email,
+    name: u.name || '',
+    ...(u.classKey && { programId: u.programId, year: u.year, batch: u.batch, classKey: u.classKey, classLabel: labelFor(u.classKey) }),
+  }));
+}
+
+// A user's profile (including email and class): admins, or the user themselves.
 router.get('/users/:userId', auth, validate(schemas.users.byId), async (req, res) => {
   if (!isAdmin(req) && req.params.userId !== req.user.userId) {
     return res.status(403).json({ error: 'You can only view your own profile', code: 'FORBIDDEN' });
   }
-  const user = await User.findOne({ userId: req.params.userId });
+  const user = await User.findOne({ userId: req.params.userId }).select(PROFILE_FIELDS).lean();
   if (!user) return res.status(404).json({ error: 'User not found', code: 'NOT_FOUND' });
-  return res.json({ userId: user.userId, role: user.role, email: user.email });
+  return res.json((await toProfiles([user]))[0]);
 });
 
 router.get('/users', auth, adminOnly, async (req, res) => {
-  const users = await User.find({}, 'userId role email');
-  res.json(users);
+  res.json(await toProfiles(await User.find({}).select(PROFILE_FIELDS).lean()));
+});
+
+// Change a user's name, email or (student reps) class. The user ID and role are fixed.
+router.put('/users/:userId', auth, adminOnly, validate(schemas.users.update), async (req, res) => {
+  const user = await updateUser(req.params.userId, req.body);
+  res.json((await toProfiles([user]))[0]);
 });
 
 // Admin sets a new password for another user (Q14). Their existing sessions stop working.
@@ -41,8 +63,6 @@ router.post('/users/:userId/password', auth, adminOnly, validate(schemas.users.r
 router.delete('/users/:userId', auth, adminOnly, validate(schemas.users.byId), async (req, res) => {
   const { userId } = req.params;
   if (userId === req.user.userId) return res.status(400).json({ error: 'Cannot delete your own account', code: 'BAD_REQUEST' });
-  const user = await User.findOne({ userId });
-  if (!user) return res.status(404).json({ error: 'User not found', code: 'NOT_FOUND' });
   await deleteUser(userId);
   return res.json({ message: `User ${userId} deleted. Their booking history is kept; future bookings and requests were released.` });
 });
@@ -54,16 +74,11 @@ router.post('/users/bulk-delete', auth, adminOnly, validate(schemas.users.bulkDe
   const results = { deleted: [], failed: [] };
   for (const userId of filtered) {
     try {
-      const user = await User.findOne({ userId });
-      if (!user) {
-        results.failed.push({ userId, reason: 'Not found' });
-        continue;
-      }
       await deleteUser(userId);
       results.deleted.push(userId);
     } catch (err) {
-      logger.error(`Bulk delete failed for user ${userId}`, err);
-      results.failed.push({ userId, reason: 'Delete failed' });
+      if (!(err instanceof AppError)) logger.error(`Bulk delete failed for user ${userId}`, err);
+      results.failed.push({ userId, reason: err instanceof AppError ? err.message : 'Delete failed' });
     }
   }
   return res.json(results);

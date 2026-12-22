@@ -1,5 +1,5 @@
 /**
- * Convert a hall/auditorium request (document or lean object) for the API. The supporting PDF is
+ * Convert a hall request (document or lean object) for the API. The supporting PDF is
  * never inlined: lists say `hasPdf`, and the file itself comes from GET /…-requests/:id/pdf.
  * Query with `.select('-pdf.data')` so the bytes aren't even loaded.
  */

@@ -1,11 +1,9 @@
 const express = require('express');
 const router = express.Router();
 const User = require('../models/User');
-const BookingHistory = require('../models/BookingHistory');
-const Weektable = require('../models/Weektable');
 const HallRequest = require('../models/HallRequest');
-const AuditoriumRequest = require('../models/AuditoriumRequest');
 const Reservation = require('../models/Reservation');
+const Semester = require('../models/Semester');
 const SpecialWorkingDay = require('../models/SpecialWorkingDay');
 const HolidayDay = require('../models/HolidayDay');
 const { auth, adminOnly, requirePermission } = require('../middleware/auth');
@@ -19,20 +17,14 @@ const booking = require('../services/booking');
 
 // ─── Available dates ─────────────────────────────────────────────────────────
 
-// Working dates from today on: weekdays of generated weeks plus special Saturdays, minus holidays.
+// Working dates from today to the end of the booking window, or of the last semester if later: weekdays
+// and special Saturdays, minus holidays.
 router.get('/available-week-dates', auth, async (req, res) => {
   const today = time.todayStr();
-  const mondays = await schedule.generatedMondays();
-  const weekdays = mondays.flatMap((m) => [1, 2, 3, 4, 5].map((d) => time.dateInWeek(m, d)));
-  const [specialDays, holidays] = await Promise.all([
-    SpecialWorkingDay.find({ date: { $gte: today } }).lean(),
-    HolidayDay.find({ date: { $gte: today } }).lean(),
-  ]);
-  const holidaySet = new Set(holidays.map((h) => h.date));
-  const dates = [...new Set([...weekdays, ...specialDays.map((s) => s.date)])]
-    .filter((d) => d >= today && !holidaySet.has(d))
-    .sort();
-  res.json(dates);
+  const windowEnd = time.addDays(today, booking.DEFAULT_WINDOW_DAYS);
+  const last = await Semester.findOne({}).sort({ endDate: -1 }).lean();
+  const until = last && last.endDate > windowEnd ? last.endDate : windowEnd;
+  res.json((await schedule.workingDates(today, until)).map((d) => d.date));
 });
 
 // ─── Holidays / Off Days ──────────────────────────────────────────────────────
@@ -54,47 +46,21 @@ router.post('/holidays', auth, adminOnly, validate(schemas.admin.addHolidays), a
 
 router.delete('/holidays/:date', auth, adminOnly, validate(schemas.admin.dateParam), async (req, res) => {
   await HolidayDay.deleteOne({ date: req.params.date });
+  await schedule.yieldToBookings();
   res.json({ message: 'Holiday removed' });
 });
 
 // ─── Usage status ─────────────────────────────────────────────────────────────
 
 // Who is using which facility on a date (shared availability for everyone who can book).
-// `bookedBy` is the user who booked, or the faculty whose class it is.
+// `canFree` tells whether the signed-in user may free that class or booking.
 router.get(
   '/usage-status',
   auth,
   requirePermission('viewAvailability'),
   validate(schemas.admin.usageStatus),
   async (req, res) => {
-    const { date } = req.query;
-    const usageMap = {};
-    const add = (name, type, entry) => {
-      if (!usageMap[name]) usageMap[name] = { name, type, usage: [] };
-      usageMap[name].usage.push(entry);
-    };
-
-    const halls = await HallRequest.find({ date, status: 'accepted' }).select('-pdf').lean();
-    for (const b of halls) {
-      add(b.hallName, 'hall', { startTime: b.startTime, endTime: b.endTime, bookedBy: b.userId, eventName: b.eventName });
-    }
-    const auditoriums = await AuditoriumRequest.find({ date, status: 'accepted' }).select('-pdf').lean();
-    for (const b of auditoriums) {
-      add(b.venue, 'auditorium', { startTime: b.startTime, endTime: b.endTime, bookedBy: b.userId, eventName: b.eventName });
-    }
-
-    const rows = await booking.activeReservations({ date });
-    rows.sort((a, b) => a.periodNo - b.periodNo);
-    for (const r of rows) {
-      add(r.facilityName, r.type, {
-        periodNo: r.periodNo,
-        ...schedule.PERIOD_TIMES[r.periodNo - 1],
-        bookedBy: r.bookedBy || r.facultyId,
-        source: r.source,
-        courseCode: r.courseCode,
-      });
-    }
-    res.json(usageMap);
+    res.json(await booking.usageOn(req.user, req.query.date));
   },
 );
 
@@ -115,64 +81,16 @@ router.post('/special-days', auth, adminOnly, validate(schemas.admin.addSpecialD
     { date, followsDay: followsDay ?? null, label: label || '' },
     { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true },
   );
-  if (date >= time.todayStr()) {
-    await schedule.syncTimetableReservations(await schedule.facultiesWithTimetables(), [date]);
-  }
+  await schedule.yieldToBookings();
   return res.json(doc);
 });
 
-// Removing a special day removes its classes. Bookings already made for it are kept and counted.
+// Its classes no longer take place. Bookings already made for it are kept and counted.
 router.delete('/special-days/:date', auth, adminOnly, validate(schemas.admin.dateParam), async (req, res) => {
   const { date } = req.params;
   await SpecialWorkingDay.deleteOne({ date });
-  await Reservation.deleteMany({ source: 'timetable', date });
-  const bookingsKept = await Reservation.countDocuments({ source: 'booking', date });
+  const bookingsKept = await Reservation.countDocuments({ date });
   res.json({ message: 'Special day removed', bookingsKept });
-});
-
-// ─── Generate weektables up to a date ────────────────────────────────────────
-
-router.get('/weektable-coverage', auth, adminOnly, async (req, res) => {
-  const latest = await Weektable.findOne({}).sort({ weekStart: -1 }).select('weekStart').lean();
-  res.json({ latestWeekStart: latest ? time.fromStoredDate(latest.weekStart) : null });
-});
-
-router.post('/generate-weektables', auth, adminOnly, validate(schemas.admin.generateWeektables), async (req, res) => {
-  const result = await schedule.ensureWeeks(req.body.tillDate);
-  res.json({ success: true, ...result });
-});
-
-// ─── Admin frees a period slot and notifies the user ─────────────────────────
-
-// Releases a booking, or cancels a timetabled class for that date only (Q3: admin override).
-router.post('/free-slot-period', auth, adminOnly, validate(schemas.admin.freeSlotPeriod), async (req, res) => {
-  const { facilityName, date, periodNo } = req.body;
-  const { released, notify } = await booking.adminRelease({ facilityName, date, periodNo });
-
-  const users = await User.find({ userId: { $in: notify } }).lean();
-  for (const r of released.filter((row) => row.source === 'booking')) {
-    const owner = users.find((u) => u.userId === r.bookedBy);
-    if (owner) {
-      await BookingHistory.create({
-        userId: owner._id,
-        userIdText: owner.userId,
-        periodId: `${periodNo}-${time.dayOfWeek(date)}`,
-        usageDate: time.toStoredDate(date),
-        facility: { name: r.facilityName, type: r.type, free: true },
-      });
-    }
-  }
-
-  const mailConfig = req.app.locals.config.mail;
-  for (const user of users.filter((u) => u.email)) {
-    sendMail(mailConfig, {
-      to: user.email,
-      subject: 'Slot Freed by Admin',
-      text: `Booking cancelled:\nFacility: ${facilityName}\nDate: ${date}\nPeriod: ${periodNo}\n\nThe booking has been freed by the admin.`,
-    }).catch((err) => logger.warn(`Slot-freed email failed: ${err.message}`));
-  }
-  const emailed = mailConfig.enabled && users.some((u) => u.email);
-  res.json({ message: emailed ? 'Slot freed. The user is being emailed.' : 'Slot freed.' });
 });
 
 // ─── Admin frees a hall slot and notifies the user ───────────────────────────

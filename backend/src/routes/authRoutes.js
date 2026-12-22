@@ -2,7 +2,8 @@ const express = require('express');
 const bcrypt = require('bcryptjs');
 const User = require('../models/User');
 const { auth, adminOnly } = require('../middleware/auth');
-const schedule = require('../services/schedule');
+const AppError = require('../lib/AppError');
+const { createUser } = require('../services/accounts');
 const { validate } = require('../middleware/validate');
 const schemas = require('../validators/schemas');
 const logger = require('../lib/logger');
@@ -40,13 +41,7 @@ function createAuthRouter({ loginLimiter }) {
   });
 
   router.post('/register', auth, adminOnly, validate(schemas.auth.register), async (req, res) => {
-    const { userId, password, role, email } = req.body;
-    const existing = await User.exists({ userId });
-    if (existing) return res.status(409).json({ error: `A user with ID ${userId} already exists.`, code: 'DUPLICATE' });
-
-    const hashed = await hashPassword(password);
-    await User.create({ userId, password: hashed, role, email });
-    await schedule.refreshUsers([userId]);
+    await createUser(req.body);
     return res.status(201).json({ message: 'User registered successfully' });
   });
 
@@ -62,26 +57,21 @@ function createAuthRouter({ loginLimiter }) {
         results.failed.push({ userId: label, reason: `${issue.path.join('.') || 'row'} ${issue.message}` });
         continue;
       }
-      const { userId, password, role, email } = parsed.data;
+      const { userId } = parsed.data;
       if (seen.has(userId)) {
         results.failed.push({ userId, reason: 'Duplicate in this upload' });
         continue;
       }
       seen.add(userId);
       try {
-        if (await User.exists({ userId })) {
-          results.failed.push({ userId, reason: 'Already exists' });
-          continue;
-        }
-        await User.create({ userId, password: await hashPassword(password), role, email });
+        await createUser(parsed.data);
         results.created.push(userId);
       } catch (err) {
-        // One bad row must not stop the batch; the reason goes to the log, not to the client.
-        logger.error(`Bulk register: could not create ${userId}: ${err.message}`);
-        results.failed.push({ userId, reason: 'Could not create user' });
+        // One bad row must not stop the batch; unexpected reasons go to the log, not to the client.
+        if (!(err instanceof AppError)) logger.error(`Bulk register: could not create ${userId}: ${err.message}`);
+        results.failed.push({ userId, reason: err instanceof AppError ? err.message : 'Could not create user' });
       }
     }
-    await schedule.refreshUsers(results.created);
     return res.json(results);
   });
 

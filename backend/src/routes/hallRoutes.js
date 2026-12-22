@@ -28,7 +28,16 @@ async function sendReceiptEmail(mailConfig, toEmail, booking) {
   });
 }
 
-// Submit a hall booking request (Faculty, Secretary, Student Rep). The requester is the signed-in user.
+/** Emails the receipt of an accepted booking in the background. */
+function emailReceipt(req, booking) {
+  const mailConfig = req.app.locals.config.mail;
+  User.findOne({ userId: booking.userId })
+    .then((user) => (user?.email ? sendReceiptEmail(mailConfig, user.email, booking) : undefined))
+    .catch((err) => logger.warn(`Receipt email for hall request ${booking._id} failed: ${err.message}`));
+}
+
+// Book a hall. Faculty book directly (status 'accepted'); CSEA and student reps send a request with a
+// supporting PDF for the admin to decide (status 'pending'). The requester is the signed-in user.
 router.post(
   '/hall-request',
   auth,
@@ -36,26 +45,23 @@ router.post(
   singlePdf('pdf'),
   validate(schemas.requests.createHall),
   async (req, res) => {
-    const { hallName, date, startTime, endTime, eventName } = req.body;
-    if (!req.file) return res.status(400).json({ error: 'Supporting PDF is required', code: 'BAD_REQUEST' });
+    const { hallName, date } = req.body;
+    if (!req.file && !requests.booksDirectly(req.user)) {
+      return res.status(400).json({ error: 'Supporting PDF is required', code: 'BAD_REQUEST' });
+    }
 
     const hall = await Facility.exists({ name: hallName, type: 'hall', bookable: true });
     if (!hall) return res.status(404).json({ error: `No bookable hall named "${hallName}"`, code: 'NOT_FOUND' });
 
     const holiday = await HolidayDay.findOne({ date });
     if (holiday) return res.status(400).json({ error: `${date} is a holiday${holiday.label ? `: ${holiday.label}` : ''}`, code: 'BAD_REQUEST' });
-    await requests.assertCanRequest(HallRequest, 'hall', req.user, req.body);
 
-    await HallRequest.create({
-      userId: req.user.userId,
-      hallName,
-      date,
-      startTime,
-      endTime,
-      eventName,
-      pdf: { data: req.file.buffer, contentType: req.file.mimetype },
+    const created = await requests.submit(req.user, {
+      ...req.body,
+      ...(req.file && { pdf: { data: req.file.buffer, contentType: req.file.mimetype } }),
     });
-    return res.json({ success: true });
+    if (created.status === 'accepted') emailReceipt(req, created);
+    return res.json({ success: true, status: created.status });
   },
 );
 
@@ -71,8 +77,8 @@ router.get(
     if (status) filter.status = status;
     const userId = isAdmin(req) ? req.query.userId : req.user.userId;
     if (userId) filter.userId = userId;
-    const requests = await HallRequest.find(filter).select(WITHOUT_PDF_BYTES).sort({ bookedAt: -1 }).lean();
-    return res.json(requests.map(serializeRequest));
+    const list = await HallRequest.find(filter).select(WITHOUT_PDF_BYTES).sort({ bookedAt: -1 }).lean();
+    return res.json(list.map(serializeRequest));
   },
 );
 
@@ -87,13 +93,13 @@ router.get(
     if (!isAdmin(req)) filter.userId = req.user.userId;
     if (req.query.hallName) filter.hallName = { $regex: escapeRegex(req.query.hallName), $options: 'i' };
     if (req.query.date) filter.date = req.query.date;
-    const requests = await findPage(
+    const page = await findPage(
       res,
       HallRequest.find(filter).select(WITHOUT_PDF_BYTES).sort({ bookedAt: -1, _id: -1 }).lean(),
       HallRequest.countDocuments(filter),
       req.query,
     );
-    return res.json(requests.map(serializeRequest));
+    return res.json(page.map(serializeRequest));
   },
 );
 
@@ -105,13 +111,8 @@ router.post(
   adminOnly,
   validate(schemas.requests.setHallStatus),
   async (req, res) => {
-    const target = await requests.decide(HallRequest, 'hall', req.params.id, req.body.status);
-    if (target.status === 'accepted') {
-      const mailConfig = req.app.locals.config.mail;
-      User.findOne({ userId: target.userId })
-        .then((user) => (user?.email ? sendReceiptEmail(mailConfig, user.email, target) : undefined))
-        .catch((err) => logger.warn(`Receipt email for hall request ${target._id} failed: ${err.message}`));
-    }
+    const target = await requests.decide(req.params.id, req.body.status);
+    if (target.status === 'accepted') emailReceipt(req, target);
     return res.json({ success: true });
   },
 );
@@ -123,7 +124,7 @@ router.post(
   requirePermission('requestHall'),
   validate(schemas.requests.withdraw),
   async (req, res) => {
-    await requests.withdrawOwn(HallRequest, req.params.id, req.user);
+    await requests.withdrawOwn(req.params.id, req.user);
     return res.json({ success: true });
   },
 );
@@ -134,7 +135,7 @@ router.get(
   auth,
   requirePermission('viewRequestsAndHistory'),
   validate(schemas.requests.pdf),
-  sendRequestPdf(HallRequest, 'Hall'),
+  sendRequestPdf,
 );
 
 // Accepted bookings for a hall on a date (availability). Supporting documents are never included.

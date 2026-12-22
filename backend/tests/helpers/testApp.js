@@ -45,25 +45,18 @@ export function buildTestApp(overrides) {
   return createApp(makeTestConfig(overrides));
 }
 
-export async function createUser({ userId, password = 'Passw0rd!', role, email }) {
+export async function createUser({ userId, password = 'Passw0rd!', role, email, ...fields }) {
   await User.create({
     userId,
     password: await bcrypt.hash(password, 4),
     role,
     email: email || `${userId}@example.test`,
+    ...fields,
   });
   return { userId, password, role };
 }
 
 export { require as cjsRequire };
-
-const schedule = require('../../src/services/schedule');
-const campusTime = require('../../src/lib/campusTime');
-
-/** Generate week views and class reservations for the current week. */
-export async function ensureWeektablesForAllUsers() {
-  return schedule.ensureWeeks(campusTime.todayStr());
-}
 
 /**
  * Freeze the clock (Date only; timers keep running) at an instant, e.g. '2026-12-21T08:00:00+05:30'.
@@ -80,13 +73,12 @@ export function unfreezeTime() {
 
 /** Create one user per role and log each in. Returns { tokens, users } keyed by role. */
 export async function createRoleUsers(app, request) {
-  const roles = ['admin', 'secretary', 'faculty', 'student_rep', 'student'];
+  const roles = ['admin', 'csea', 'faculty', 'student_rep'];
   const users = {};
   const tokens = {};
   for (const role of roles) {
     users[role] = await createUser({ userId: `${role.replace('_', '')}1`, role });
   }
-  await ensureWeektablesForAllUsers();
   for (const role of roles) {
     const res = await request(app).post('/api/login').send({ userId: users[role].userId, password: users[role].password });
     tokens[role] = res.body.token;
@@ -94,3 +86,45 @@ export async function createRoleUsers(app, request) {
   return { users, tokens };
 }
 
+
+/**
+ * A small campus: programs, courses, a semester (14 Dec 2026 – 30 Apr 2027), places, two faculty, two reps of
+ * BE CSE Year 2 Batch P, one of Batch Q, a CSEA user and an admin, all signed in.
+ * Returns { as(userId), classP, classQ, semester }.
+ */
+export async function createCampus(app, request) {
+  const [Program, Course, Semester, Facility] = ['Program', 'Course', 'Semester', 'Facility'].map((m) => require(`../../src/models/${m}`));
+  const program = await Program.create({ name: 'BE CSE', years: 4, batches: ['P', 'Q', 'N'] });
+  await Program.create({ name: 'ME CSE', years: 2, batches: [] });
+  await Course.create([{ code: 'CS101', name: 'DBMS' }, { code: 'CS102', name: 'Networks' }]);
+  const semester = await Semester.create({ name: 'Even 2026-27', startDate: '2026-12-14', endDate: '2027-04-30' });
+  await Facility.create([
+    { name: 'R1', type: 'room', capacity: 60 },
+    { name: 'R2', type: 'room', capacity: 40 },
+    { name: 'LAB1', type: 'lab', capacity: 30 },
+    { name: 'P1', type: 'projector' },
+    { name: 'H1', type: 'hall', capacity: 120 },
+  ]);
+  const classOf = (batch) => ({ programId: program._id, year: 2, batch, classKey: `${program._id}|2|${batch}` });
+  const people = [
+    { userId: 'admin1', role: 'admin' },
+    { userId: 'csea1', role: 'csea' },
+    { userId: 'fac1', role: 'faculty', name: 'Dr. John Doe' },
+    { userId: 'fac2', role: 'faculty', name: 'Dr. Jane Roe' },
+    { userId: 'repP1', role: 'student_rep', ...classOf('P') },
+    { userId: 'repP2', role: 'student_rep', ...classOf('P') },
+    { userId: 'repQ1', role: 'student_rep', ...classOf('Q') },
+  ];
+  const tokens = {};
+  for (const person of people) {
+    const { userId, password } = await createUser(person);
+    tokens[userId] = (await request(app).post('/api/login').send({ userId, password })).body.token;
+  }
+  return {
+    as: (userId) => ({ Authorization: `Bearer ${tokens[userId]}` }),
+    semester,
+    program,
+    classP: classOf('P').classKey,
+    classQ: classOf('Q').classKey,
+  };
+}

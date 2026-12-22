@@ -40,9 +40,6 @@ const date = z
 
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'must be a time in HH:MM (24-hour) format');
 
-/** Weekday period id "<periodNo 1-8>-<day 1-5>". */
-const periodId = z.string().regex(/^[1-8]-[1-5]$/, 'must look like "<period 1-8>-<day 1-5>", e.g. "3-2"');
-
 /** Paging for long lists: ?limit= (1–500, default 100) and ?skip=. The total is sent as X-Total-Count. */
 const MAX_PAGE_SIZE = 500;
 const paging = {
@@ -60,7 +57,7 @@ const newUserId = userId.regex(/^[A-Za-z0-9._@-]+$/, 'may only contain letters, 
 
 const role = z.enum(ALL_ROLES, { error: `must be one of: ${ALL_ROLES.join(', ')}` });
 
-const facilityType = z.enum(['room', 'lab', 'projector', 'hall', 'auditorium'], { error: 'must be room, lab, projector, hall or auditorium' });
+const facilityType = z.enum(['room', 'lab', 'projector', 'hall'], { error: 'must be room, lab, projector or hall' });
 const bookableFacilityType = z.enum(['room', 'lab', 'projector'], { error: 'must be room, lab or projector' });
 
 /** Refinement: endTime must be after startTime (both HH:MM). */
@@ -76,7 +73,6 @@ module.exports = {
   integer,
   date,
   time,
-  periodId,
   objectId,
   userId,
   newUserId,

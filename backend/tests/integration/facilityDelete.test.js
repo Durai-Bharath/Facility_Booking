@@ -11,7 +11,8 @@ import {
 const Facility = cjsRequire('../../src/models/Facility');
 const Reservation = cjsRequire('../../src/models/Reservation');
 const HallRequest = cjsRequire('../../src/models/HallRequest');
-const AuditoriumRequest = cjsRequire('../../src/models/AuditoriumRequest');
+const Semester = cjsRequire('../../src/models/Semester');
+const TimetableEntry = cjsRequire('../../src/models/TimetableEntry');
 
 // Monday 21 Dec 2026, 08:00 IST.
 const TODAY = '2026-12-21';
@@ -36,7 +37,7 @@ beforeEach(async () => {
 });
 
 const remove = (facility) => request(app).delete(`/api/facilities/${facility._id}`).set('Authorization', `Bearer ${token}`);
-const reservation = (over) => Reservation.create({ facilityName: 'KP101', type: 'room', date: TODAY, periodNo: 3, source: 'booking', bookedBy: 'fac1', ...over });
+const reservation = (over) => Reservation.create({ facilityName: 'KP101', type: 'room', date: TODAY, periodNo: 3, bookedBy: 'fac1', ...over });
 const hallRequest = (over) => HallRequest.create({ userId: 'fac1', hallName: 'Seminar Hall A', startTime: '10:00', endTime: '11:00', eventName: 'Talk', date: TODAY, status: 'pending', ...over });
 
 describe('deleting a facility that is still in use (K6)', () => {
@@ -53,16 +54,16 @@ describe('deleting a facility that is still in use (K6)', () => {
     expect(await Facility.exists({ _id: room._id })).toBeTruthy();
   });
 
-  it('refuses a room a timetable still uses, but not for cancelled classes', async () => {
+  it('refuses a room a class timetable still uses, but not one of a finished semester', async () => {
     const lab = await Facility.create({ name: 'CS Lab 1', type: 'lab' });
-    await reservation({ facilityName: 'CS Lab 1', type: 'lab', source: 'timetable', bookedBy: null, facultyId: 'fac1', courseCode: 'CS102L' });
-    let res = await remove(lab);
+    const semester = await Semester.create({ name: 'S', startDate: '2026-07-01', endDate: '2026-12-31' });
+    await TimetableEntry.create({ semesterId: semester._id, classKey: 'x|2|P', day: 1, periodNo: 1, courseCode: 'CS102', facultyId: 'fac1', facilityName: 'CS Lab 1', facilityType: 'lab' });
+    const res = await remove(lab);
     expect(res.status).toBe(409);
-    expect(res.body.error).toMatch(/1 timetabled class\b/);
+    expect(res.body.error).toMatch(/1 weekly class\b/);
 
-    await Reservation.updateMany({}, { cancelledAt: new Date() });
-    res = await remove(lab);
-    expect(res.status).toBe(200);
+    await semester.set({ endDate: '2026-12-18' }).save();
+    expect((await remove(lab)).status).toBe(200);
   });
 
   it('refuses a hall with a pending or accepted request; rejected and withdrawn ones do not count', async () => {
@@ -77,12 +78,6 @@ describe('deleting a facility that is still in use (K6)', () => {
 
     await HallRequest.updateMany({ status: 'accepted' }, { status: 'withdrawn' });
     expect((await remove(hall)).status).toBe(200);
-  });
-
-  it('refuses an auditorium with a pending request', async () => {
-    const audi = await Facility.create({ name: 'Vivekananda Auditorium', type: 'auditorium' });
-    await AuditoriumRequest.create({ userId: 'sec1', venue: 'Vivekananda Auditorium', startTime: '09:30', endTime: '13:00', eventName: 'Annual Day', date: '2027-01-07' });
-    expect((await remove(audi)).status).toBe(409);
   });
 
   it('allows deleting when only past use exists, and keeps those records', async () => {

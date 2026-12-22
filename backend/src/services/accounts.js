@@ -1,53 +1,76 @@
-/**
- * Deleting a user (docs/DECISIONS.md Q10): booking history is kept for auditing, future bookings are
- * released and future requests withdrawn; personal data and timetables are removed.
- */
+/** Creating, editing and deleting user accounts. */
 const User = require('../models/User');
-const Weektable = require('../models/Weektable');
-const Timetable = require('../models/Timetable');
-const Period = require('../models/Period');
-const Enrollment = require('../models/Enrollment');
 const Reservation = require('../models/Reservation');
 const HallRequest = require('../models/HallRequest');
-const AuditoriumRequest = require('../models/AuditoriumRequest');
+const Semester = require('../models/Semester');
+const TimetableEntry = require('../models/TimetableEntry');
+const AppError = require('../lib/AppError');
 const time = require('../lib/campusTime');
+const { hashPassword } = require('../lib/passwords');
+const { ROLES } = require('../constants/roles');
+const { resolveClass } = require('./classes');
 const schedule = require('./schedule');
 
-async function deleteUser(userId) {
-  const user = await User.findOne({ userId }).lean();
-  if (!user) return false;
-  const today = time.todayStr();
-  const ctx = schedule.createContext();
+const NO_CLASS = { programId: null, year: null, batch: '', classKey: '' };
 
-  // Everyone whose view shows something of this user's: their course groups and the groups of their bookings
-  const bookings = await Reservation.find({ source: 'booking', bookedBy: userId, date: { $gte: today } }).lean();
-  const groups = new Set([
-    ...(await ctx.groupsOf(userId)),
-    ...bookings.filter((b) => b.courseCode).map((b) => schedule.groupKey(b.facultyId, b.courseCode)),
-  ]);
-  const affected = await ctx.membersOf([...groups]);
-
-  await Reservation.deleteMany({ _id: { $in: bookings.map((b) => b._id) } });
-  await Reservation.deleteMany({ source: 'timetable', facultyId: userId, date: { $gte: today } });
-
-  const timetable = await Timetable.findOne({ userId }).lean();
-  if (timetable) {
-    await Period.deleteMany({ _id: { $in: timetable.periods } });
-    await Timetable.deleteOne({ userId });
-  }
-  await Enrollment.deleteOne({ facultyId: userId });
-  await Enrollment.updateMany({}, { $pull: { 'courses.$[].students': userId, 'courses.$[].studentReps': userId } });
-
-  const futureOpen = { userId, date: { $gte: today }, status: { $in: ['pending', 'accepted'] } };
-  await HallRequest.updateMany(futureOpen, { status: 'withdrawn' });
-  await AuditoriumRequest.updateMany(futureOpen, { status: 'withdrawn' });
-
-  await Weektable.deleteMany({ userId });
-  await User.deleteOne({ userId });
-
-  affected.delete(userId);
-  await schedule.refreshUsers([...affected]);
-  return true;
+/** The class fields stored on a user: set for student reps, empty for everyone else. */
+async function classFieldsFor(role, fields) {
+  if (role !== ROLES.STUDENT_REP) return NO_CLASS;
+  const { programId, year, batch, classKey } = await resolveClass(fields);
+  return { programId, year, batch, classKey };
 }
 
-module.exports = { deleteUser };
+/** Creates a user from validated registration fields (validators/schemas.js, auth.register). */
+async function createUser({ userId, password, role, email, name, ...classChoice }) {
+  if (await User.exists({ userId })) {
+    throw new AppError(409, `A user with ID ${userId} already exists.`, { code: 'DUPLICATE' });
+  }
+  const classFields = await classFieldsFor(role, classChoice);
+  return User.create({ userId, password: await hashPassword(password), role, email, name: name || '', ...classFields });
+}
+
+/** Changes a user's name, email or (student reps) class. The role and user ID never change. */
+async function updateUser(userId, { name, email, program, year, batch }) {
+  const user = await User.findOne({ userId });
+  if (!user) throw AppError.notFound('User not found');
+  if (name !== undefined) {
+    if (user.role === ROLES.FACULTY && !name) throw AppError.badRequest('Faculty need a name: timetables list them by it');
+    user.name = name;
+  }
+  if (email !== undefined) user.email = email;
+  if (program !== undefined) {
+    if (user.role !== ROLES.STUDENT_REP) throw AppError.badRequest('Only student reps belong to a class');
+    user.set(await classFieldsFor(user.role, { program, year, batch }));
+  }
+  return user.save();
+}
+
+/**
+ * Deletes a user (Q10): booking history is kept for auditing, future bookings are released and future
+ * hall requests withdrawn. A faculty member who still teaches in a current or coming semester can't be
+ * deleted: their classes belong to the class timetables and must be given to someone else first.
+ */
+async function deleteUser(userId) {
+  const user = await User.findOne({ userId }).lean();
+  if (!user) throw AppError.notFound('User not found');
+  const today = time.todayStr();
+
+  const openSemesters = await Semester.distinct('_id', { endDate: { $gte: today } });
+  const classes = await TimetableEntry.countDocuments({ facultyId: userId, semesterId: { $in: openSemesters } });
+  if (classes) {
+    throw new AppError(409,
+      `${user.name || userId} can't be deleted: still in class timetables (${classes} weekly ${classes === 1 ? 'class' : 'classes'}). Change or remove those classes first.`,
+      { code: 'FACULTY_IN_TIMETABLE' });
+  }
+
+  const bookings = await Reservation.find({ bookedBy: userId, date: { $gte: today } }).lean();
+  await Reservation.deleteMany({ _id: { $in: bookings.map((b) => b._id) } });
+  for (const booking of bookings) await schedule.returnRoomToClass(booking);
+  await HallRequest.updateMany(
+    { userId, date: { $gte: today }, status: { $in: ['pending', 'accepted'] } },
+    { status: 'withdrawn' },
+  );
+  await User.deleteOne({ userId });
+}
+
+module.exports = { createUser, updateUser, deleteUser };

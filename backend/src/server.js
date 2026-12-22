@@ -2,9 +2,7 @@ const { loadConfig, ConfigError } = require('./config');
 const logger = require('./lib/logger');
 const { connectDatabase, disconnectDatabase } = require('./db');
 const { seedInitialAdmin } = require('./db/seed');
-const schedule = require('./services/schedule');
-const { DEFAULT_WINDOW_DAYS } = require('./services/booking');
-const time = require('./lib/campusTime');
+const { warnIfNotMigrated } = require('./db/legacy');
 const { createApp } = require('./app');
 
 async function start() {
@@ -13,17 +11,11 @@ async function start() {
   logger.info(`Starting in ${config.env} mode`);
 
   await connectDatabase(config.mongoUri);
+  await warnIfNotMigrated();
   await seedInitialAdmin(config.initialAdmin);
 
   const app = createApp(config);
   const server = app.listen(config.port, () => logger.info(`Server running on port ${config.port}`));
-
-  // Generate week views and class reservations for the whole booking window in the background.
-  // Requests that need a week first generate it themselves, so nothing waits on this.
-  schedule
-    .ensureWeeks(time.addDays(time.todayStr(), DEFAULT_WINDOW_DAYS))
-    .then(({ created }) => logger.info(`Week views ready (${created} created)`))
-    .catch((err) => logger.error('Generating week views failed', err));
 
   let shuttingDown = false;
   const shutdown = (signal) => {

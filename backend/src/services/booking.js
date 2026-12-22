@@ -1,16 +1,21 @@
 /**
- * Booking rules for rooms, labs and projectors (docs/DECISIONS.md Q3, Q4, Q7).
- * Both booking pages (today's periods and date-based) go through book() and free().
+ * Booking rules for rooms, labs and projectors (docs/DECISIONS.md Q3, Q4), and who uses what on a date.
  */
 const Facility = require('../models/Facility');
+const HallRequest = require('../models/HallRequest');
 const Reservation = require('../models/Reservation');
-const BookingHistory = require('../models/BookingHistory');
+const User = require('../models/User');
 const AppError = require('../lib/AppError');
 const time = require('../lib/campusTime');
+const { PERIOD_TIMES } = require('../constants/periods');
+const { ROLES } = require('../constants/roles');
+const { classLabeller } = require('./classes');
+const { recordHistory } = require('./history');
 const schedule = require('./schedule');
+const { describeEntries, facilityLock, facultyName, mayFree } = require('./timetable');
 
 /** How many days ahead each role may book or request (Q4). Today counts as day 0. */
-const BOOKING_WINDOW_DAYS = { student_rep: 6 };
+const BOOKING_WINDOW_DAYS = { [ROLES.STUDENT_REP]: 6 };
 const DEFAULT_WINDOW_DAYS = 60;
 
 function windowDays(role) {
@@ -30,176 +35,173 @@ function assertBookable(role, date, startTime, now = new Date()) {
   const limit = windowDays(role);
   if (time.daysFromToday(date, now) > limit) {
     throw AppError.badRequest(
-      role === 'student_rep'
+      role === ROLES.STUDENT_REP
         ? 'Student reps can book only for today and the next 6 days'
         : `Bookings can be made at most ${limit} days ahead`,
     );
   }
 }
 
-/** The weekday pattern that applies on a date, or a 400 when nothing can be booked that day. */
-async function workingDayOrFail(date) {
+/** 400 unless the date is a working day (weekday or special Saturday, not a holiday). */
+async function assertWorkingDay(date) {
   const { holiday, patternDay } = await schedule.describeDate(date);
   if (holiday) throw AppError.badRequest(`${date} is a holiday${holiday.label ? `: ${holiday.label}` : ''}`);
   if (patternDay === null) throw AppError.badRequest(`${date} is not a working day`);
-  return patternDay;
 }
 
-/** Active reservations (bookings and uncancelled classes) at a date and period. */
-function activeReservations(filter) {
-  return Reservation.find({
-    ...filter,
-    $or: [{ source: 'booking' }, { source: 'timetable', cancelledAt: null }],
-  }).lean();
+/** Bookings a user made, or that a fellow rep made for the same class. */
+function sharedBookings(user) {
+  return user.classKey ? { $or: [{ bookedBy: user.userId }, { classKey: user.classKey }] } : { bookedBy: user.userId };
+}
+
+/** The classes a user takes part in: those they teach, or those of the class they represent. */
+function ownClasses(user) {
+  if (user.role === ROLES.FACULTY) return { facultyId: user.userId };
+  if (user.role === ROLES.STUDENT_REP && user.classKey) return { classKey: user.classKey };
+  return null;
+}
+
+/** One room or lab, and one projector, per person (or class) and period. */
+async function assertNotBusy(user, { date, periodNo, type }) {
+  const mine = await Reservation.find({ date, periodNo, ...sharedBookings(user) }).lean();
+  if (type === 'projector') {
+    if (mine.some((b) => b.type === 'projector')) throw AppError.conflict('You already have a projector in this period');
+    return;
+  }
+  const classes = ownClasses(user);
+  const busy = mine.some((b) => b.type !== 'projector')
+    || (classes && (await schedule.activeClassesOn(date, { ...classes, periodNo })).length > 0);
+  if (busy) throw AppError.conflict('You already have a room or lab in this period');
 }
 
 /**
- * Which course group a booking spreads to (Q7). An explicit courseCode must be one of the user's own
- * courses; otherwise the class in that period (if any) decides. Returns null for a personal booking.
+ * Book a facility for the signed-in user. Checks and the write run under the facility's lock, shared with
+ * timetable changes; the unique index is the last line of defence against a double booking.
  */
-async function resolveGroup(ctx, user, period, { courseCode, facultyId }) {
-  if (!courseCode) {
-    return period.courseCode && period.facultyId
-      ? { facultyId: period.facultyId, courseCode: period.courseCode, staffName: period.staffName }
-      : null;
-  }
-  const matches = [...(await ctx.groupsOf(user.userId))]
-    .map((key) => key.split('|'))
-    .filter(([f, c]) => c === courseCode && (!facultyId || f === facultyId));
-  if (matches.length === 0) throw AppError.badRequest(`You are not part of course ${courseCode}`);
-  if (matches.length > 1) {
-    throw AppError.badRequest(`Course ${courseCode} is taught by more than one faculty; choose which one`);
-  }
-  const [groupFaculty] = matches[0];
-  const course = await ctx.courseOf(groupFaculty, courseCode);
-  return { facultyId: groupFaculty, courseCode, staffName: course?.staffName || '' };
-}
-
-async function recordHistory(user, { date, periodNo, patternDay, name, type, free }) {
-  await BookingHistory.create({
-    userId: user.id,
-    userIdText: user.userId,
-    periodId: `${periodNo}-${patternDay === 0 ? 6 : time.dayOfWeek(date)}`,
-    usageDate: time.toStoredDate(date),
-    facility: { name, type, free },
-  });
-}
-
-async function refreshWeek(ctx, date, userIds) {
-  const day = time.dayOfWeek(date);
-  if (day < 1 || day > 5) return; // views only cover Mon–Fri
-  await schedule.rebuildViews([...new Set(userIds)], [time.mondayOf(date)], ctx);
-}
-
-/**
- * Book a facility for the signed-in user. The database's unique index makes this safe against
- * concurrent bookings of the same slot: exactly one succeeds, the others get 409.
- */
-async function book(user, { date, periodNo, facilityName, type, courseCode, facultyId }) {
-  const patternDay = await workingDayOrFail(date);
-  assertBookable(user.role, date, schedule.PERIOD_TIMES[periodNo - 1].startTime);
+async function book(user, { date, periodNo, facilityName, type }) {
+  await assertWorkingDay(date);
+  assertBookable(user.role, date, PERIOD_TIMES[periodNo - 1].startTime);
   if (!(await Facility.exists({ name: facilityName, type, bookable: true }))) {
     throw AppError.notFound(`No bookable ${type} named "${facilityName}"`);
   }
-  await schedule.ensureWeekOf(date);
+  await assertNotBusy(user, { date, periodNo, type });
 
-  const ctx = schedule.createContext();
-  const period = await schedule.dayPeriod(ctx, user.userId, date, patternDay, periodNo);
-  if (type === 'projector' && period.projector) throw AppError.conflict('You already have a projector in this period');
-  if (type !== 'projector' && (period.roomNo || period.lab)) {
-    throw AppError.conflict('You already have a room or lab in this period');
-  }
-  const group = await resolveGroup(ctx, user, period, { courseCode, facultyId });
-
-  const takenByClass = await Reservation.exists({ source: 'timetable', facilityName, date, periodNo, cancelledAt: null });
-  if (takenByClass) throw AppError.conflict(`${facilityName} is already booked for this period`);
-
-  let reservation;
-  try {
-    reservation = await Reservation.create({
-      facilityName,
-      type,
-      date,
-      periodNo,
-      source: 'booking',
-      bookedBy: user.userId,
-      facultyId: group?.facultyId || '',
-      courseCode: group?.courseCode || '',
-      staffName: group?.staffName || '',
-    });
-  } catch (err) {
-    if (err.code === 11000) throw AppError.conflict(`${facilityName} is already booked for this period`);
-    throw err;
-  }
-
-  try {
-    const members = group ? await ctx.membersOf([schedule.groupKey(group.facultyId, group.courseCode)]) : new Set();
-    await refreshWeek(ctx, date, [user.userId, ...members]);
-    await recordHistory(user, { date, periodNo, patternDay, name: facilityName, type, free: false });
-  } catch (err) {
-    // Without updated views the booking would be invisible; undo it rather than leave it half-done.
-    await Reservation.deleteOne({ _id: reservation._id });
-    await refreshWeek(schedule.createContext(), date, [user.userId]).catch(() => {});
-    throw err;
-  }
+  const taken = () => AppError.conflict(`${facilityName} is already booked for this period`);
+  const reservation = await facilityLock(facilityName, async () => {
+    if ((await schedule.activeClassesOn(date, { facilityName, periodNo })).length) throw taken();
+    try {
+      return await Reservation.create({ facilityName, type, date, periodNo, bookedBy: user.userId, classKey: user.classKey || '' });
+    } catch (err) {
+      if (err.code === 11000) throw taken();
+      throw err;
+    }
+  });
+  await recordHistory(user, { date, periodNo, name: facilityName, type, free: false });
   return reservation;
 }
 
-/** Release the signed-in user's own bookings in one period (Q3). */
-async function free(user, { date, periodNo }) {
-  const { patternDay } = await schedule.describeDate(date);
-  const own = await Reservation.find({ source: 'booking', bookedBy: user.userId, date, periodNo }).lean();
-  if (!own.length) {
-    const ctx = schedule.createContext();
-    const period = patternDay === null ? null : await schedule.dayPeriod(ctx, user.userId, date, patternDay, periodNo);
-    if (period && (period.roomNo || period.lab || period.projector)) {
-      throw AppError.forbidden(
-        'You can only free bookings you made yourself. Ask an admin to free timetabled classes or other bookings.',
-      );
-    }
-    throw AppError.badRequest('Nothing is booked for this period');
-  }
-  await Reservation.deleteMany({ _id: { $in: own.map((r) => r._id) } });
+const mayRelease = (user, booking) => user.role === ROLES.ADMIN || booking.bookedBy === user.userId;
 
-  const ctx = schedule.createContext();
-  const groups = own.filter((r) => r.courseCode).map((r) => schedule.groupKey(r.facultyId, r.courseCode));
-  await refreshWeek(ctx, date, [user.userId, ...(await ctx.membersOf(groups))]);
-  for (const r of own) {
-    await recordHistory(user, { date, periodNo, patternDay, name: r.facilityName, type: r.type, free: true });
+/** Release a booking: the person who made it, or an admin. History is logged for the booker. */
+async function release(user, id) {
+  const booking = await Reservation.findById(id).lean();
+  if (!booking) throw AppError.notFound('This booking no longer exists');
+  if (!mayRelease(user, booking)) throw AppError.forbidden('You can only free bookings you made yourself');
+  await Reservation.deleteOne({ _id: id });
+  await schedule.returnRoomToClass(booking);
+  const owner = await User.findOne({ userId: booking.bookedBy }).select('userId').lean();
+  if (owner) {
+    const { date, periodNo, facilityName: name, type } = booking;
+    await recordHistory({ id: owner._id, userId: owner.userId }, { date, periodNo, name, type, free: true });
   }
-  return own.map((r) => ({ name: r.facilityName, type: r.type }));
+  return booking;
+}
+
+const isUpcoming = (date, periodNo) => !time.hasStarted(date, PERIOD_TIMES[periodNo - 1].startTime);
+
+function classUsage(user, date, c) {
+  const upcoming = isUpcoming(date, c.periodNo);
+  return {
+    kind: 'class',
+    id: c._id,
+    facilityName: c.facilityName,
+    type: c.facilityType,
+    periodNo: c.periodNo,
+    ...PERIOD_TIMES[c.periodNo - 1],
+    bookedBy: c.facultyId,
+    bookedByName: c.facultyName,
+    courseCode: c.courseCode,
+    courseName: c.courseName,
+    classLabel: c.classLabel,
+    status: c.cancellation?.reason || 'on',
+    canFree: !c.cancellation && upcoming && mayFree(user, c),
+    canRestore: Boolean(c.cancellation) && upcoming && mayFree(user, c),
+  };
+}
+
+async function describeBookings(user, date, bookings) {
+  const [users, labelFor] = await Promise.all([
+    User.find({ userId: { $in: bookings.map((b) => b.bookedBy) } }).select('userId name').lean(),
+    classLabeller(),
+  ]);
+  const names = new Map(users.map((u) => [u.userId, facultyName(u)]));
+  return bookings.map((b) => ({
+    kind: 'booking',
+    id: b._id,
+    facilityName: b.facilityName,
+    type: b.type,
+    periodNo: b.periodNo,
+    ...PERIOD_TIMES[b.periodNo - 1],
+    bookedBy: b.bookedBy,
+    bookedByName: names.get(b.bookedBy) || b.bookedBy,
+    classLabel: labelFor(b.classKey),
+    status: 'on',
+    mine: b.bookedBy === user.userId,
+    canFree: isUpcoming(date, b.periodNo) && mayRelease(user, b),
+    canRestore: false,
+  }));
 }
 
 /**
- * Admin override: release whatever occupies a facility in one period. A booking is deleted; a timetabled
- * class is cancelled for that date only. Returns the user ids to notify.
+ * Who uses which facility on a date, by facility name: { [name]: { name, type, usage: [...] } }.
+ * Freed classes are left out. canFree says whether the signed-in user may release the entry.
  */
-async function adminRelease({ facilityName, date, periodNo }) {
-  const rows = await activeReservations({ facilityName, date, periodNo });
-  if (!rows.length) throw AppError.notFound(`${facilityName} isn't booked in period ${periodNo} on ${date}`);
-
-  const bookings = rows.filter((r) => r.source === 'booking');
-  const classes = rows.filter((r) => r.source === 'timetable');
-  if (bookings.length) await Reservation.deleteMany({ _id: { $in: bookings.map((r) => r._id) } });
-  if (classes.length) {
-    await Reservation.updateMany({ _id: { $in: classes.map((r) => r._id) } }, { cancelledAt: new Date() });
+async function usageOn(user, date) {
+  const [halls, bookings, classes] = await Promise.all([
+    HallRequest.find({ date, status: 'accepted' }).select('-pdf').lean(),
+    Reservation.find({ date }).lean(),
+    schedule.activeClassesOn(date).then(describeEntries),
+  ]);
+  const usage = {};
+  const add = (name, type, entry) => {
+    if (!usage[name]) usage[name] = { name, type, usage: [] };
+    usage[name].usage.push(entry);
+  };
+  for (const h of halls) {
+    add(h.hallName, 'hall', { kind: 'hall', id: h._id, startTime: h.startTime, endTime: h.endTime, bookedBy: h.userId, eventName: h.eventName });
   }
-
-  const ctx = schedule.createContext();
-  const groups = rows.filter((r) => r.courseCode).map((r) => schedule.groupKey(r.facultyId, r.courseCode));
-  const owners = rows.map((r) => r.bookedBy || r.facultyId).filter(Boolean);
-  await refreshWeek(ctx, date, [...owners, ...(await ctx.membersOf(groups))]);
-  return { released: rows, notify: [...new Set(owners)] };
+  const rows = [...classes.map((c) => classUsage(user, date, c)), ...(await describeBookings(user, date, bookings))];
+  rows.sort((a, b) => a.periodNo - b.periodNo).forEach((r) => add(r.facilityName, r.type, r));
+  return usage;
 }
 
-module.exports = {
-  BOOKING_WINDOW_DAYS,
-  DEFAULT_WINDOW_DAYS,
-  windowDays,
-  assertBookable,
-  workingDayOrFail,
-  activeReservations,
-  book,
-  free,
-  adminRelease,
-};
+/**
+ * The signed-in user's day: the classes they take part in (including freed ones) and the bookings made by
+ * them or for their class.
+ */
+async function myDay(user, date) {
+  const { holiday, patternDay } = await schedule.describeDate(date);
+  const filter = ownClasses(user);
+  const [classes, bookings] = await Promise.all([
+    filter ? schedule.classesOn(date, filter).then(describeEntries) : [],
+    Reservation.find({ date, ...sharedBookings(user) }).sort({ periodNo: 1 }).lean(),
+  ]);
+  return {
+    date,
+    holiday: holiday ? { label: holiday.label } : null,
+    workingDay: patternDay !== null,
+    items: [...classes.map((c) => classUsage(user, date, c)), ...(await describeBookings(user, date, bookings))],
+  };
+}
+
+module.exports = { BOOKING_WINDOW_DAYS, DEFAULT_WINDOW_DAYS, windowDays, assertBookable, assertWorkingDay, book, release, usageOn, myDay };

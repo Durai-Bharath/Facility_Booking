@@ -1,73 +1,57 @@
+/** Class timetables: admins work on any class, student reps on their own (services/timetable.js). */
 const express = require('express');
 const router = express.Router();
-const User = require('../models/User');
-const Weektable = require('../models/Weektable');
-const Timetable = require('../models/Timetable');
-const Period = require('../models/Period');
-const { auth, adminOnly, scopedUserId } = require('../middleware/auth');
+const { auth, requirePermission, isAdmin } = require('../middleware/auth');
 const { validate } = require('../middleware/validate');
 const schemas = require('../validators/schemas');
-const time = require('../lib/campusTime');
-const schedule = require('../services/schedule');
+const { notifyFreed } = require('../lib/notify');
+const timetable = require('../services/timetable');
 
-// Current week's periods. Non-admins always get their own; admins may pass ?userId=.
-router.get('/weekperiod-details', auth, validate(schemas.timetable.weekPeriods), async (req, res) => {
-  const userId = scopedUserId(req, req.query.userId);
-  const user = await User.findOne({ userId });
-  if (!user) return res.status(404).json({ error: 'User not found', code: 'NOT_FOUND' });
+const S = schemas.timetable;
+const canEdit = [auth, requirePermission('editTimetable')];
+const canFree = [auth, requirePermission('freeClass')];
 
-  const weekStart = time.toStoredDate(time.currentMonday());
-  let weektable = await Weektable.findOne({ userId: user.userId, weekStart });
-  if (!weektable) {
-    await schedule.ensureWeeks(time.todayStr());
-    weektable = await Weektable.findOne({ userId: user.userId, weekStart });
-  }
-  if (!weektable || !Array.isArray(weektable.periods)) return res.json([]);
-  return res.json(weektable.periods);
+// The weekly timetable of one class. Student reps always get their own class.
+router.get('/timetable', canEdit, validate(S.get), async (req, res) => {
+  res.json(await timetable.getTimetable(req.user, req.query));
 });
 
-// Replace a faculty timetable (exactly 40 periods: 5 days × 8 periods).
-// Classes are re-reserved from today on and everyone in the faculty's courses gets an updated view.
-// `conflicts` lists existing bookings that now clash with a class; they are not cancelled automatically.
-router.post('/timetable', auth, adminOnly, validate(schemas.timetable.replace), async (req, res) => {
-  const { userId, periods } = req.body;
-  if (!(await User.exists({ userId }))) return res.status(404).json({ error: 'User not found', code: 'NOT_FOUND' });
-
-  const previous = await Timetable.findOne({ userId }).lean();
-  const periodDocs = await Period.insertMany(periods);
-  const timetable = await Timetable.findOneAndUpdate(
-    { userId },
-    { userId, periods: periodDocs.map((p) => p._id) },
-    { upsert: true, returnDocument: 'after' },
-  );
-  if (previous) await Period.deleteMany({ _id: { $in: previous.periods } });
-
-  const conflicts = await schedule.applyTimetableChange(userId);
-  return res.json({ success: true, timetable, conflicts });
+// Dropdown choices for one weekly period, marking faculty and rooms another class already uses.
+router.get('/timetable/options', canEdit, validate(S.options), async (req, res) => {
+  res.json(await timetable.getOptions(req.query));
 });
 
-router.get('/timetable', auth, adminOnly, validate(schemas.timetable.get), async (req, res) => {
-  const { userId } = req.query;
-  const timetable = await Timetable.findOne({ userId }).populate('periods');
-  if (!timetable) return res.json({ periods: [] });
+// `keptBookings` lists existing bookings of the room; the class gives way to them on those dates.
+router.post('/timetable/entries', canEdit, validate(S.create), async (req, res) => {
+  res.status(201).json(await timetable.addEntry(req.user, req.body));
+});
 
-  const periods = timetable.periods
-    .map((p) => ({
-      periodNo: p.periodNo,
-      day: p.day,
-      periodId: p.periodId,
-      free: p.free !== false,
-      roomNo: p.roomNo || '',
-      courseCode: p.courseCode || '',
-      staffName: p.staffName || '',
-      lab: p.lab || '',
-      projector: p.projector || '',
-      startTime: p.startTime || '',
-      endTime: p.endTime || '',
-    }))
-    .sort((a, b) => (a.day !== b.day ? a.day - b.day : a.periodNo - b.periodNo));
+router.put('/timetable/entries/:id', canEdit, validate(S.update), async (req, res) => {
+  res.json(await timetable.updateEntry(req.user, req.params.id, req.body));
+});
 
-  return res.json({ periods });
+router.delete('/timetable/entries/:id', canEdit, validate(S.byId), async (req, res) => {
+  await timetable.removeEntry(req.user, req.params.id);
+  res.json({ message: 'Class removed from the timetable' });
+});
+
+// Upcoming dates of a weekly class and whether each is on, freed or given way to a booking.
+router.get('/timetable/entries/:id/dates', canEdit, validate(S.byId), async (req, res) => {
+  res.json(await timetable.getEntryDates(req.user, req.params.id));
+});
+
+// Free the room on one date; the class keeps it in all other weeks.
+router.post('/timetable/entries/:id/free', canFree, validate(S.onDate), async (req, res) => {
+  const { date } = req.body;
+  const cls = await timetable.freeClass(req.user, req.params.id, date);
+  const emailed = isAdmin(req)
+    && (await notifyFreed(req, { $or: [{ userId: cls.facultyId }, { classKey: cls.classKey }] }, { ...cls, date }));
+  res.json({ message: `${cls.facilityName} is free on ${date}.${emailed ? ' The people affected are being emailed.' : ''}` });
+});
+
+router.post('/timetable/entries/:id/restore', canFree, validate(S.onDate), async (req, res) => {
+  const cls = await timetable.restoreClass(req.user, req.params.id, req.body.date);
+  res.json({ message: `${cls.facilityName} is reserved for the class again on ${req.body.date}.` });
 });
 
 module.exports = router;

@@ -4,51 +4,28 @@ const Facility = require('../models/Facility');
 const { auth, adminOnly } = require('../middleware/auth');
 const { validate } = require('../middleware/validate');
 const schemas = require('../validators/schemas');
-const { deleteFacility } = require('../services/facilities');
+const facilities = require('../services/facilities');
 
 router.get('/allFacilities', auth, async (req, res) => {
-  const facilities = await Facility.find({ bookable: true });
-  res.json(facilities);
-});
-
-router.get('/facilities/projectors', auth, async (req, res) => {
-  const projectors = await Facility.find({ type: 'projector', bookable: true }).select('name type -_id');
-  res.json(projectors);
-});
-
-// Auditoriums that can be requested, with the details shown on the request page (Q13).
-router.get('/facilities/auditoriums', auth, async (req, res) => {
-  const auditoriums = await Facility.find({ type: 'auditorium', bookable: true })
-    .select('name location capacity features -_id')
-    .sort({ name: 1 })
-    .lean();
-  res.json(auditoriums);
+  res.json(await Facility.find({ bookable: true }));
 });
 
 // Every facility, including non-bookable ones (admin facilities page)
 router.get('/Facilities', auth, adminOnly, async (req, res) => {
-  const all = await Facility.find();
-  res.json(all);
+  res.json(await Facility.find());
 });
 
 router.post('/facilities', auth, adminOnly, validate(schemas.facilities.create), async (req, res) => {
-  const { name, type, bookable, location, capacity, features } = req.body;
-  const facility = new Facility({ name, type, bookable: bookable !== false, location: location || '', capacity: capacity ?? null, features: features || [] });
-  await facility.save();
-  res.status(201).json(facility);
+  res.status(201).json(await facilities.createFacility(req.body));
 });
 
+// A new name is carried over to bookings, timetables and hall requests; history keeps the old one.
 router.put('/facilities/:id', auth, adminOnly, validate(schemas.facilities.update), async (req, res) => {
-  const changes = Object.fromEntries(
-    ['bookable', 'location', 'capacity', 'features'].filter((k) => req.body[k] !== undefined).map((k) => [k, req.body[k]]),
-  );
-  const updated = await Facility.findByIdAndUpdate(req.params.id, changes, { returnDocument: 'after' });
-  if (!updated) return res.status(404).json({ error: 'Facility not found', code: 'NOT_FOUND' });
-  res.json(updated);
+  res.json(await facilities.updateFacility(req.params.id, req.body));
 });
 
 router.delete('/facilities/:id', auth, adminOnly, validate(schemas.facilities.remove), async (req, res) => {
-  await deleteFacility(req.params.id);
+  await facilities.deleteFacility(req.params.id);
   res.json({ message: 'Facility deleted successfully' });
 });
 

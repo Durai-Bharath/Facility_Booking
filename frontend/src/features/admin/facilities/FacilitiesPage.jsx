@@ -12,16 +12,14 @@ import PageHeader from '../../../components/layout/PageHeader'
 import { SelectField, TextField } from '../../../components/ui/Field'
 import { EmptyState, QueryView } from '../../../components/ui/States'
 import { addFacility, deleteFacility, getFacilities, updateFacility } from '../api'
-import { FACILITY_TYPES, HAS_DETAILS, describeDetails, detailsErrors, detailsFromForm, typeLabel } from './facilityTypes'
+import { EMPTY_FACILITY, FACILITY_TYPES, describeDetails, detailsFromForm, facilityErrors, formFrom, hasCapacity, typeLabel } from './facilityTypes'
 
-const NO_DETAILS = { location: '', capacity: '', features: '' }
-
-/** Add facilities (including auditoriums, Q13), edit hall and auditorium details, stop bookings, delete. */
+/** Add, edit and delete facilities of every type, and stop or allow their bookings. */
 export default function FacilitiesPage() {
   const query = useApi(getFacilities, [])
   return (
     <div className="mx-auto max-w-5xl space-y-6">
-      <PageHeader description="Everything people can book or request. Halls and auditoriums show their details to requesters." />
+      <PageHeader description="Everything people can book or request. People see the capacity and location when they book." />
       <AddFacilityForm onAdded={query.reload} />
       <QueryView
         query={query}
@@ -36,39 +34,38 @@ export default function FacilitiesPage() {
   )
 }
 
-function DetailsFields({ values, errors, onChange }) {
+function FacilityFields({ type, values, errors, onChange }) {
   const set = key => e => onChange({ ...values, [key]: e.target.value })
   return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <TextField label="Name" required maxLength={100} value={values.name} onChange={set('name')} error={errors.name} />
+      {hasCapacity(type) && (
+        <TextField label="Capacity (seats)" required type="number" inputMode="numeric" min={1} value={values.capacity} onChange={set('capacity')} error={errors.capacity} />
+      )}
       <TextField label="Location" maxLength={200} value={values.location} onChange={set('location')} placeholder="e.g. Block A" />
-      <TextField label="Capacity (seats)" type="number" inputMode="numeric" min={1} value={values.capacity} onChange={set('capacity')} error={errors.capacity} />
-      <TextField label="Features" value={values.features} onChange={set('features')} error={errors.features} hint="Separate with commas" placeholder="AC, Projector" />
+      <TextField label="Features" value={values.features} onChange={set('features')} error={errors.features} hint="Separate with commas" placeholder="AC, Smart board" />
     </div>
   )
 }
 
 function AddFacilityForm({ onAdded }) {
   const toast = useToast()
-  const [name, setName] = useState('')
   const [type, setType] = useState('room')
   const [bookable, setBookable] = useState(true)
-  const [details, setDetails] = useState(NO_DETAILS)
+  const [values, setValues] = useState(EMPTY_FACILITY)
   const [errors, setErrors] = useState({})
   const [saving, setSaving] = useState(false)
-  const withDetails = HAS_DETAILS.includes(type)
 
   const handleSubmit = async e => {
     e.preventDefault()
-    const problems = { ...(withDetails ? detailsErrors(details) : {}) }
-    if (!name.trim()) problems.name = 'Enter a facility name.'
+    const problems = facilityErrors(values, type)
     setErrors(problems)
     if (Object.keys(problems).length) return
     setSaving(true)
     try {
-      await addFacility({ name: name.trim(), type, bookable, ...(withDetails ? detailsFromForm(details) : {}) })
-      toast.success(`${name.trim()} added.`)
-      setName('')
-      setDetails(NO_DETAILS)
+      await addFacility({ type, bookable, ...detailsFromForm(values, type) })
+      toast.success(`${values.name.trim()} added.`)
+      setValues(EMPTY_FACILITY)
       onAdded()
     } catch (err) {
       setErrors({ form: getErrorMessage(err, 'Could not add the facility.') })
@@ -81,11 +78,8 @@ function AddFacilityForm({ onAdded }) {
     <Card title="Add a facility">
       <form onSubmit={handleSubmit} noValidate className="space-y-4">
         {errors.form && <Notice kind="error">{errors.form}</Notice>}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-[2fr_1fr]">
-          <TextField label="Name" required maxLength={100} value={name} onChange={e => setName(e.target.value)} error={errors.name} />
-          <SelectField label="Type" value={type} onChange={e => setType(e.target.value)} options={FACILITY_TYPES} />
-        </div>
-        {withDetails && <DetailsFields values={details} errors={errors} onChange={setDetails} />}
+        <SelectField label="Type" className="sm:max-w-xs" value={type} onChange={e => { setType(e.target.value); setErrors({}) }} options={FACILITY_TYPES} />
+        <FacilityFields type={type} values={values} errors={errors} onChange={setValues} />
         <div className="flex flex-wrap items-center justify-between gap-4">
           <label className="flex items-center gap-2 text-sm text-slate-800">
             <input type="checkbox" checked={bookable} onChange={e => setBookable(e.target.checked)} className="h-4 w-4" />
@@ -134,7 +128,7 @@ function FacilityList({ facilities, onChanged }) {
   const remove = async f => {
     const ok = await confirm({
       title: `Delete ${f.name}?`,
-      message: 'It is removed from the booking pages. A facility with future bookings, timetabled classes or open requests can\'t be deleted: stop its bookings instead.',
+      message: 'It is removed from the booking pages. A facility with future bookings, weekly classes or open requests can\'t be deleted: stop its bookings instead.',
       confirmLabel: 'Delete',
       danger: true,
     })
@@ -144,15 +138,14 @@ function FacilityList({ facilities, onChanged }) {
   const columns = [
     { key: 'name', label: 'Name', className: 'font-medium' },
     { key: 'type', label: 'Type', render: f => typeLabel(f.type) },
+    { key: 'capacity', label: 'Capacity', className: 'tabular-nums', render: f => f.capacity ?? <span className="text-slate-400">—</span> },
     { key: 'details', label: 'Details', render: f => describeDetails(f) || <span className="text-slate-400">—</span> },
     { key: 'bookable', label: 'Bookings', render: f => (f.bookable ? 'Open' : <span className="font-medium text-amber-800">Stopped</span>) },
     {
       key: 'actions', label: <span className="sr-only">Actions</span>,
       render: f => (
         <div className="flex justify-end gap-1 whitespace-nowrap">
-          {HAS_DETAILS.includes(f.type) && (
-            <Button size="sm" variant="ghost" disabled={busyId !== null} onClick={() => setEditing(f)} aria-label={`Edit details of ${f.name}`}>Edit</Button>
-          )}
+          <Button size="sm" variant="ghost" disabled={busyId !== null} onClick={() => setEditing(f)} aria-label={`Edit ${f.name}`}>Edit</Button>
           <Button size="sm" variant="ghost" loading={busyId === f._id} disabled={busyId !== null} onClick={() => toggle(f)} aria-label={`${f.bookable ? 'Stop' : 'Allow'} bookings for ${f.name}`}>
             {f.bookable ? 'Stop bookings' : 'Allow bookings'}
           </Button>
@@ -172,45 +165,41 @@ function FacilityList({ facilities, onChanged }) {
       {shown.length === 0
         ? <EmptyState title="No facilities match">Try another type or search.</EmptyState>
         : <DataTable columns={columns} rows={shown} rowKey={f => f._id} caption="Facilities" />}
-      {editing && <EditDetailsDialog facility={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); onChanged() }} />}
+      {editing && <EditFacilityDialog facility={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); onChanged() }} />}
     </section>
   )
 }
 
-function EditDetailsDialog({ facility, onClose, onSaved }) {
+function EditFacilityDialog({ facility, onClose, onSaved }) {
   const toast = useToast()
-  const [values, setValues] = useState({
-    location: facility.location || '',
-    capacity: facility.capacity ? String(facility.capacity) : '',
-    features: (facility.features || []).join(', '),
-  })
+  const [values, setValues] = useState(() => formFrom(facility))
   const [errors, setErrors] = useState({})
   const [saving, setSaving] = useState(false)
 
   const save = async e => {
     e.preventDefault()
-    const problems = detailsErrors(values)
+    const problems = facilityErrors(values, facility.type)
     setErrors(problems)
     if (Object.keys(problems).length) return
     setSaving(true)
     try {
-      await updateFacility(facility._id, detailsFromForm(values))
-      toast.success(`${facility.name} updated.`)
+      await updateFacility(facility._id, detailsFromForm(values, facility.type))
+      toast.success(`${values.name.trim()} updated.`)
       onSaved()
     } catch (err) {
-      setErrors({ form: getErrorMessage(err, 'Could not save the details.') })
+      setErrors({ form: getErrorMessage(err, 'Could not save the facility.') })
       setSaving(false)
     }
   }
 
   return (
-    <Dialog title={`Details of ${facility.name}`} description="Shown to people requesting this venue." onClose={onClose} size="lg">
+    <Dialog title={`Edit ${facility.name}`} description={`${typeLabel(facility.type)}. A new name also changes in existing bookings and timetables.`} onClose={onClose} size="lg">
       <form onSubmit={save} noValidate className="space-y-4">
         {errors.form && <Notice kind="error">{errors.form}</Notice>}
-        <DetailsFields values={values} errors={errors} onChange={setValues} />
+        <FacilityFields type={facility.type} values={values} errors={errors} onChange={setValues} />
         <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
           <Button variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button type="submit" loading={saving}>Save details</Button>
+          <Button type="submit" loading={saving}>Save</Button>
         </div>
       </form>
     </Dialog>

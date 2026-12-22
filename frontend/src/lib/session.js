@@ -1,3 +1,5 @@
+import { ALL_ROLES } from '../constants/roles'
+
 // The only place that reads or writes the stored login. Keys are unchanged so existing sessions survive the upgrade.
 const TOKEN_KEY = 'token'
 const USER_KEY = 'user'
@@ -7,7 +9,8 @@ export function readSession() {
   try {
     const token = localStorage.getItem(TOKEN_KEY)
     const user = JSON.parse(localStorage.getItem(USER_KEY) || 'null')
-    if (!token || !user?.userId || !user?.role) return null
+    // A role that no longer exists (a session from an older version) could open no page: sign in again.
+    if (!token || !user?.userId || !ALL_ROLES.includes(user.role)) return null
     return { token, user: { userId: user.userId, role: user.role } }
   } catch {
     return null

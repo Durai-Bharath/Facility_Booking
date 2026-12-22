@@ -5,69 +5,61 @@ import { renderPage } from '../../test/renderPage'
 import TodayPage from './TodayPage'
 import * as bookingApi from './api'
 
-vi.mock('./api', () => ({
-  getMyWeekPeriods: vi.fn(),
-  getHolidays: vi.fn(),
-  getSpecialDays: vi.fn(),
-  freeMyBooking: vi.fn(),
-}))
+vi.mock('./api', () => ({ getMyDay: vi.fn(), freeBooking: vi.fn(), freeClassOn: vi.fn(), restoreClassOn: vi.fn() }))
 
-// Monday 21 Dec 2026, 09:00 in IST: period 1 (08:30) has started, period 2 (09:25) has not.
-const NOW = new Date('2026-12-21T09:00:00+05:30')
-
-const period = (periodNo, extra = {}) => ({
-  periodNo, day: 1, periodId: `${periodNo}-1`, free: true, ownBookings: [],
-  startTime: ['08:30', '09:25', '10:30', '11:25', '13:10', '14:05', '15:00', '15:55'][periodNo - 1], endTime: '', ...extra,
-})
-const week = [
-  period(1, { free: false, roomNo: 'KP1', courseCode: 'CS1' }),
-  period(2, { free: false, roomNo: 'KP9', courseCode: 'CS2', ownBookings: ['KP9'] }),
-  ...[3, 4, 5, 6, 7, 8].map(n => period(n)),
-  { ...period(1), day: 2, periodId: '1-2' }, // Tuesday: not shown today
+const cls = { kind: 'class', type: 'room', courseCode: 'CS101', courseName: 'DBMS', bookedByName: 'Dr. John Doe', classLabel: 'BE CSE · Year 2 · Batch P', status: 'on', canFree: false, canRestore: false }
+const items = [
+  { ...cls, id: 'c1', facilityName: 'R1', periodNo: 1 }, // started
+  { ...cls, id: 'c2', facilityName: 'R1', periodNo: 2, canFree: true },
+  { ...cls, id: 'c3', facilityName: 'R1', periodNo: 3, status: 'freed', canRestore: true },
+  { kind: 'booking', id: 'b1', facilityName: 'LAB1', type: 'lab', periodNo: 4, bookedByName: 'repP2', mine: false, status: 'on', canFree: false, canRestore: false },
 ]
+const user = { userId: 'repP1', role: 'student_rep' }
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
-  vi.setSystemTime(NOW)
-  bookingApi.getMyWeekPeriods.mockResolvedValue(week)
-  bookingApi.getHolidays.mockResolvedValue([])
-  bookingApi.getSpecialDays.mockResolvedValue([])
+  vi.setSystemTime(new Date('2026-12-21T09:00:00+05:30')) // Monday; period 1 (08:30) has started
+  bookingApi.getMyDay.mockResolvedValue({ holiday: null, workingDay: true, items })
 })
 afterEach(() => vi.useRealTimers())
 
-const cardOf = async n => (await screen.findByRole('heading', { name: `Period ${n}` })).closest('li')
+const row = async n => (await screen.findByRole('heading', { name: `Period ${n}` })).closest('li')
 
 describe("Today's periods page", () => {
-  it("shows today's eight periods in IST, and locks the one that has started", async () => {
-    renderPage(<TodayPage />, { user: { userId: 'fac1', role: 'faculty' }, path: '/booking' })
-    expect(await screen.findByRole('heading', { level: 1, name: "Today's Periods" })).toBeInTheDocument()
-    expect(screen.getByText(/21 Dec,? 2026/)).toBeInTheDocument()
-    expect(screen.getAllByRole('heading', { name: /^Period \d$/ })).toHaveLength(8)
-    expect(within(await cardOf(1)).getByText(/can no longer be changed/)).toBeInTheDocument()
-    expect(within(await cardOf(3)).getByRole('button', { name: 'Book room or lab' })).toBeInTheDocument()
+  it('shows eight periods with classes, shared bookings and what may be freed', async () => {
+    renderPage(<TodayPage />, { user, path: '/booking' })
+    expect(await screen.findAllByRole('heading', { name: /^Period \d$/ })).toHaveLength(8)
+    expect(bookingApi.getMyDay).toHaveBeenCalledWith('2026-12-21')
+    expect(await row(1)).toHaveTextContent('CS101 DBMS')
+    expect(within(await row(1)).queryByRole('button')).not.toBeInTheDocument()
+    expect(await row(3)).toHaveTextContent('Freed for today')
+    expect(await row(4)).toHaveTextContent('Booked by repP2')
+    expect(await row(5)).toHaveTextContent('Free period')
   })
 
-  it('frees your own booking after confirmation', async () => {
-    const user = userEvent.setup()
-    bookingApi.freeMyBooking.mockResolvedValue({})
-    renderPage(<TodayPage />, { user: { userId: 'fac1', role: 'faculty' } })
-    await user.click(within(await cardOf(2)).getByRole('button', { name: 'Free my booking' }))
-    expect(screen.getByRole('alertdialog')).toHaveTextContent('KP9 will be released')
-    await user.click(screen.getByRole('button', { name: 'Free booking' }))
-    expect(bookingApi.freeMyBooking).toHaveBeenCalledWith('2-1')
+  it('frees one date of a class after confirmation, and restores one', async () => {
+    const ui = userEvent.setup()
+    bookingApi.freeClassOn.mockResolvedValue({ message: 'R1 is free on 2026-12-21.' })
+    bookingApi.restoreClassOn.mockResolvedValue({ message: 'R1 is reserved again.' })
+    renderPage(<TodayPage />, { user })
+    await ui.click(within(await row(2)).getByRole('button', { name: 'Free R1 period 2' }))
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('on this date only')
+    await ui.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Free' }))
+    expect(bookingApi.freeClassOn).toHaveBeenCalledWith('c2', '2026-12-21')
+    expect(await screen.findByText('R1 is free on 2026-12-21.')).toBeInTheDocument()
+
+    await ui.click(within(await row(3)).getByRole('button', { name: 'Restore CS101 period 3' }))
+    await ui.click(screen.getByRole('button', { name: 'Restore class' }))
+    expect(bookingApi.restoreClassOn).toHaveBeenCalledWith('c3', '2026-12-21')
   })
 
-  it('is read-only for students', async () => {
-    renderPage(<TodayPage />, { user: { userId: 'stu1', role: 'student' }, path: '/booking' })
-    await cardOf(3)
-    expect(screen.queryByRole('button')).not.toBeInTheDocument()
-    expect(screen.getByRole('heading', { level: 1, name: 'My Timetable' })).toBeInTheDocument()
-    expect(screen.getByText(/your classes today/)).toBeInTheDocument()
-  })
-
-  it('says when today is a holiday', async () => {
-    bookingApi.getHolidays.mockResolvedValue([{ date: '2026-12-21', label: 'Founders Day' }])
-    renderPage(<TodayPage />, { user: { userId: 'fac1', role: 'faculty' } })
+  it('says when today is a holiday or a weekend', async () => {
+    bookingApi.getMyDay.mockResolvedValue({ holiday: { label: 'Founders Day' }, workingDay: true, items: [] })
+    const { unmount } = renderPage(<TodayPage />, { user })
     expect(await screen.findByText('Holiday: Founders Day')).toBeInTheDocument()
+    unmount()
+    bookingApi.getMyDay.mockResolvedValue({ holiday: null, workingDay: false, items: [] })
+    renderPage(<TodayPage />, { user })
+    expect(await screen.findByText('No classes today')).toBeInTheDocument()
   })
 })

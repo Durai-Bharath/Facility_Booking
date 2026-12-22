@@ -3,11 +3,10 @@ import { ROUTES, canOpen, navItemsFor } from './routes'
 
 // The menu each role sees, from docs/DECISIONS.md (the permission matrix).
 const EXPECTED_MENUS = {
-  admin: ['Home', 'Requests', 'History & Reports', 'Facility Usage', 'Facilities', 'Course Enrollment', 'Timetable & Calendar', 'Users'],
-  secretary: ['Home', 'Facility Booking', 'Hall Booking', 'Auditorium Request', 'My Requests'],
-  faculty: ['Home', 'Facility Booking', "Today's Periods", 'Hall Booking', 'Auditorium Request', 'My Requests'],
-  student_rep: ['Home', 'Facility Booking', "Today's Periods", 'Hall Booking', 'My Requests'],
-  student: ['Home', 'My Timetable'],
+  admin: ['Home', 'Class Timetables', 'Classrooms', 'Labs', 'Projectors', 'Halls', 'Requests', 'History & Reports', 'Facilities', 'Academic Setup', 'Users'],
+  csea: ['Home', 'Classrooms', 'Labs', 'Projectors', 'Halls', 'My Requests'],
+  faculty: ['Home', "Today's Periods", 'Classrooms', 'Labs', 'Projectors', 'Halls', 'My Hall Bookings'],
+  student_rep: ['Home', "Today's Periods", 'Class Timetable', 'Classrooms', 'Labs', 'Projectors', 'Halls', 'My Requests'],
 }
 
 describe('route config', () => {
@@ -37,13 +36,5 @@ describe('route config', () => {
 
   it('lets no one without a role open anything', () => {
     expect(ROUTES.some(r => canOpen(r, undefined))).toBe(false)
-  })
-
-  it('keeps the booking sub-pages out of menus but open to Faculty and Student Reps', () => {
-    for (const path of ['/rooms', '/projectorlisting']) {
-      const route = ROUTES.find(r => r.path === path)
-      expect(route.nav).toBeUndefined()
-      expect(route.roles.sort()).toEqual(['faculty', 'student_rep'])
-    }
   })
 })

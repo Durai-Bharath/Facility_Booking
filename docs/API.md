@@ -8,7 +8,7 @@ Who may call what is in [DECISIONS.md](DECISIONS.md) and [AUTH.md](AUTH.md). In 
 
 **Authentication.** Send `Authorization: Bearer <token>` from `POST /api/login`. Every endpoint except login needs it.
 
-**Validation.** Bodies, query strings and route parameters are checked before anything runs. Unknown fields are dropped, so a client can't set fields it shouldn't (for example a `userId` on a booking). Types are strict: dates are `YYYY-MM-DD`, times are `HH:MM` (24-hour), and ids are 24-character hex strings. A `periodNo` is 1–8 and a weekday `day` is 1–5 (Monday–Friday). A `classKey` is `"<programId>|<year>|<batch>"` and comes from the server; treat it as opaque.
+**Validation.** Bodies, query strings and route parameters are checked before anything runs. Unknown fields are dropped, so a client can't set fields it shouldn't (for example a `userId` on a booking). Types are strict: dates are `YYYY-MM-DD`, times are `HH:MM` (24-hour), and ids are 24-character hex strings. A `periodNo` is 1–8 and a weekday `day` is 1–5 (Monday–Friday). A `classKey` is `"<programId>|<year>|<batch>"` and identifies one class.
 
 **The acting user.** Requests, bookings and frees always act for the signed-in user. Where an endpoint accepts `?userId=`, only admins can use it to look at someone else. Everyone else always gets their own data.
 

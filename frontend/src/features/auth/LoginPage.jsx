@@ -6,7 +6,7 @@ import Button from '../../components/ui/Button'
 import Notice from '../../components/ui/Notice'
 import { TextField } from '../../components/ui/Field'
 
-const FEATURES = ['Classrooms and laboratories', 'Projectors', 'Seminar halls and auditoriums', 'Timetables and requests in one place']
+const FEATURES = ['Classrooms and laboratories', 'Projectors', 'Seminar halls', 'Timetables and requests in one place']
 
 export default function LoginPage() {
   const { login, notice } = useAuth()

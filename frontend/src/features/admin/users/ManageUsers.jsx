@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useAuth } from '../../../app/auth'
-import { ALL_ROLES, roleLabel } from '../../../constants/roles'
+import { ALL_ROLES, ROLES, roleLabel } from '../../../constants/roles'
 import { getErrorMessage } from '../../../lib/errors'
 import { useConfirm, useToast } from '../../../components/ui/feedback'
 import Button from '../../../components/ui/Button'
@@ -11,10 +11,11 @@ import { SelectField, TextField } from '../../../components/ui/Field'
 import { EmptyState, QueryView } from '../../../components/ui/States'
 import { MAX_PASSWORD } from '../../account/validation'
 import { deleteUser, deleteUsers, resetUserPassword } from '../api'
+import EditUserDialog from './EditUserDialog'
 
-const DELETE_EFFECT = 'Their future bookings are released and their open requests withdrawn. Booking history is kept.'
+const DELETE_EFFECT = 'Their future bookings are released and their open requests withdrawn. Booking history is kept. Faculty who are still in a class timetable can\'t be deleted.'
 
-export default function ManageUsers({ query }) {
+export default function ManageUsers({ query, programs }) {
   const { user: me } = useAuth()
   const toast = useToast()
   const confirm = useConfirm()
@@ -23,6 +24,7 @@ export default function ManageUsers({ query }) {
   const [selected, setSelected] = useState(() => new Set())
   const [busy, setBusy] = useState(false)
   const [resetting, setResetting] = useState(null)
+  const [editing, setEditing] = useState(null)
 
   const removeOne = async userId => {
     const ok = await confirm({ title: `Delete user ${userId}?`, message: DELETE_EFFECT, confirmLabel: 'Delete user', danger: true })
@@ -62,7 +64,7 @@ export default function ManageUsers({ query }) {
     <QueryView query={query} loadingMessage="Loading users..." errorTitle="Could not load users">
       {users => {
         const term = search.trim().toLowerCase()
-        const shown = users.filter(u => (!role || u.role === role) && (!term || u.userId.toLowerCase().includes(term) || (u.email || '').toLowerCase().includes(term)))
+        const shown = users.filter(u => (!role || u.role === role) && (!term || u.userId.toLowerCase().includes(term) || [u.email, u.name, u.classLabel].some(v => (v || '').toLowerCase().includes(term))))
         const selectable = shown.filter(u => u.userId !== me.userId).map(u => u.userId)
         const allChecked = selectable.length > 0 && selectable.every(id => selected.has(id))
         const toggleAll = () => setSelected(s => {
@@ -82,11 +84,13 @@ export default function ManageUsers({ query }) {
           },
           { key: 'userId', label: 'User ID', className: 'font-medium', render: u => <>{u.userId}{u.userId === me.userId && <span className="ml-1 text-xs text-slate-500">(you)</span>}</> },
           { key: 'role', label: 'Role', render: u => roleLabel(u.role) },
+          { key: 'details', label: 'Name or class', render: u => u.classLabel || u.name || (u.role === ROLES.STUDENT_REP ? <span className="font-medium text-amber-800">No class yet</span> : <span className="text-slate-400">—</span>) },
           { key: 'email', label: 'Email', className: 'text-slate-600' },
           {
             key: 'actions', label: <span className="sr-only">Actions</span>,
             render: u => (u.userId === me.userId ? null : (
               <div className="flex justify-end gap-1 whitespace-nowrap">
+                <Button size="sm" variant="ghost" disabled={busy} onClick={() => setEditing(u)} aria-label={`Edit ${u.userId}`}>Edit</Button>
                 <Button size="sm" variant="ghost" disabled={busy} onClick={() => setResetting(u.userId)} aria-label={`Set new password for ${u.userId}`}>Set password</Button>
                 <Button size="sm" variant="danger-ghost" disabled={busy} onClick={() => removeOne(u.userId)} aria-label={`Delete ${u.userId}`}>Delete</Button>
               </div>
@@ -98,7 +102,7 @@ export default function ManageUsers({ query }) {
           <div className="mx-auto flex max-w-4xl flex-col gap-4">
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div className="flex flex-wrap items-end gap-3">
-                <TextField label="Search" type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="User ID or email" className="w-56" />
+                <TextField label="Search" type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="ID, name, class or email" className="w-56" />
                 <SelectField label="Role" value={role} onChange={e => setRole(e.target.value)} placeholder="All roles" options={ALL_ROLES.map(r => ({ value: r, label: roleLabel(r) }))} className="w-44" />
                 <p className="pb-2 text-sm text-slate-600" aria-live="polite">{shown.length} user{shown.length !== 1 ? 's' : ''}</p>
               </div>
@@ -107,6 +111,7 @@ export default function ManageUsers({ query }) {
             {shown.length === 0
               ? <EmptyState title="No users match" />
               : <DataTable columns={columns} rows={shown} rowKey={u => u.userId} caption="Users" rowClassName={u => (selected.has(u.userId) ? '!bg-red-50' : '')} />}
+            {editing && <EditUserDialog user={editing} programs={programs} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); query.reload() }} />}
             {resetting && <ResetPasswordDialog userId={resetting} onClose={() => setResetting(null)} />}
           </div>
         )

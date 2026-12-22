@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { screen } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderPage } from '../../../test/renderPage'
 import FacilitiesPage from './FacilitiesPage'
@@ -8,35 +8,41 @@ import * as adminApi from '../api'
 vi.mock('../api', () => ({ getFacilities: vi.fn(), addFacility: vi.fn(), updateFacility: vi.fn(), deleteFacility: vi.fn() }))
 
 beforeEach(() => {
-  adminApi.getFacilities.mockResolvedValue([{ _id: '1', name: 'Tag Auditorium', type: 'auditorium', bookable: true, location: 'Block B', capacity: 300, features: ['Stage'] }])
+  adminApi.getFacilities.mockResolvedValue([
+    { _id: '1', name: 'KP101', type: 'room', bookable: true, location: 'KP', capacity: 60, features: [] },
+    { _id: '2', name: 'P1', type: 'projector', bookable: true, location: '', capacity: null, features: [] },
+  ])
   adminApi.addFacility.mockResolvedValue({})
+  adminApi.updateFacility.mockResolvedValue({})
 })
+const open = async () => {
+  renderPage(<FacilitiesPage />, { user: { userId: 'admin1', role: 'admin' }, path: '/facilities' })
+  await screen.findByText('KP101')
+}
 
-describe('Facilities page (Q13)', () => {
-  it('asks for details only for halls and auditoriums, and sends them', async () => {
+describe('Facilities page', () => {
+  it('needs a capacity for rooms, and offers none for projectors', async () => {
     const user = userEvent.setup()
-    renderPage(<FacilitiesPage />, { user: { userId: 'admin1', role: 'admin' }, path: '/facilities' })
-    await screen.findByText('Block B · 300 seats · Stage')
-    expect(screen.queryByLabelText('Location')).not.toBeInTheDocument()
-
-    await user.type(screen.getByLabelText('Name'), 'Open Air')
-    await user.selectOptions(screen.getByLabelText('Type'), 'auditorium')
-    await user.type(screen.getByLabelText('Location'), 'Lawn')
-    await user.type(screen.getByLabelText('Capacity (seats)'), '800')
-    await user.type(screen.getByLabelText('Features'), 'Stage, Lights')
+    await open()
+    await user.type(screen.getByLabelText('Name'), 'KP102')
     await user.click(screen.getByRole('button', { name: 'Add facility' }))
-    expect(adminApi.addFacility).toHaveBeenCalledWith({ name: 'Open Air', type: 'auditorium', bookable: true, location: 'Lawn', capacity: 800, features: ['Stage', 'Lights'] })
+    expect(screen.getByText('Enter the number of seats.')).toBeInTheDocument()
+    expect(adminApi.addFacility).not.toHaveBeenCalled()
+    await user.type(screen.getByLabelText('Capacity (seats)'), '45')
+    await user.click(screen.getByRole('button', { name: 'Add facility' }))
+    expect(adminApi.addFacility).toHaveBeenCalledWith({ name: 'KP102', type: 'room', bookable: true, location: '', capacity: 45, features: [] })
+    await user.selectOptions(screen.getByLabelText('Type'), 'projector')
+    expect(screen.queryByLabelText('Capacity (seats)')).not.toBeInTheDocument()
   })
 
-  it('rejects a capacity that is not a whole number before sending', async () => {
+  it('edits every type, including the name', async () => {
     const user = userEvent.setup()
-    renderPage(<FacilitiesPage />, { user: { userId: 'admin1', role: 'admin' }, path: '/facilities' })
-    await screen.findByText('Tag Auditorium')
-    await user.type(screen.getByLabelText('Name'), 'Hall X')
-    await user.selectOptions(screen.getByLabelText('Type'), 'hall')
-    await user.type(screen.getByLabelText('Capacity (seats)'), '0')
-    await user.click(screen.getByRole('button', { name: 'Add facility' }))
-    expect(screen.getByText('Enter a whole number of seats, or leave it empty.')).toBeInTheDocument()
-    expect(adminApi.addFacility).not.toHaveBeenCalled()
+    await open()
+    await user.click(screen.getByRole('button', { name: 'Edit P1' }))
+    const dialog = screen.getByRole('dialog', { name: 'Edit P1' })
+    await user.clear(within(dialog).getByLabelText('Name'))
+    await user.type(within(dialog).getByLabelText('Name'), 'Epson 1')
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }))
+    expect(adminApi.updateFacility).toHaveBeenCalledWith('2', { name: 'Epson 1', location: '', features: [] })
   })
 })

@@ -41,7 +41,7 @@ describe('signing in', () => {
     await user.click(screen.getByRole('button', { name: 'Sign in' }))
 
     // The page is lazy-loaded (with the calendar), so allow for the first import.
-    expect(await screen.findByRole('heading', { level: 1, name: 'Hall Booking' }, { timeout: 5000 })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Halls' }, { timeout: 5000 })).toBeInTheDocument()
     expect(window.location.pathname).toBe('/halls')
     expect(api.post).toHaveBeenCalledWith('/login', { userId: 'fac1', password: 'secret' }, { skipAuthRedirect: true })
     expect(localStorage.getItem('token')).toBe('new-token')
@@ -74,7 +74,7 @@ describe('signed-in session', () => {
     open('/home')
     const menu = await screen.findByRole('navigation', { name: 'Main menu' })
     const labels = [...menu.querySelectorAll('a')].map(a => a.textContent)
-    expect(labels).toEqual(['Home', 'Facility Booking', "Today's Periods", 'Hall Booking', 'My Requests', 'Account'])
+    expect(labels).toEqual(['Home', "Today's Periods", 'Class Timetable', 'Classrooms', 'Labs', 'Projectors', 'Halls', 'My Requests', 'Account'])
     expect(within(menu).getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page')
   })
 
@@ -91,7 +91,7 @@ describe('signed-in session', () => {
   it('returns to the login page with a notice when the session expires', async () => {
     signInAs({ userId: 'fac1', role: 'faculty' })
     open('/messages')
-    await screen.findByRole('heading', { level: 1, name: 'My Requests' }, { timeout: 5000 })
+    await screen.findByRole('heading', { level: 1, name: 'My Hall Bookings' }, { timeout: 5000 })
     localStorage.clear() // what the API client does on a 401
     act(() => hooks.unauthorized())
     expect(await screen.findByRole('alert')).toHaveTextContent(SESSION_EXPIRED_NOTICE)

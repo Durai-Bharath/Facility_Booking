@@ -4,9 +4,12 @@ import { getErrorMessage } from '../../../lib/errors'
 import Button from '../../../components/ui/Button'
 import DataTable from '../../../components/ui/DataTable'
 import { registerUsers } from '../api'
-import { parseUsersCsv } from './csv'
+import { CSV_COLUMNS, parseUsersCsv } from './csv'
 
-const SAMPLE = 'userId,password,role,email\nfaculty4,pass123,faculty,faculty4@ceg.ac.in\nstudent2,pass123,student,student2@ceg.ac.in'
+const SAMPLE = `${CSV_COLUMNS.join(',')}
+faculty4,pass123,faculty,faculty4@ceg.ac.in,Dr. John Doe
+rep4,pass123,student_rep,rep4@ceg.ac.in,,BE CSE,2,P
+csea2,pass123,csea,csea2@ceg.ac.in`
 
 export default function BulkRegister({ onDone }) {
   const [text, setText] = useState('')
@@ -49,6 +52,7 @@ export default function BulkRegister({ onDone }) {
     { key: 'password', label: 'Password', render: u => <span aria-label="hidden">{'•'.repeat(Math.min(u.password.length, 12))}</span> },
     { key: 'role', label: 'Role', render: u => roleLabel(u.role) },
     { key: 'email', label: 'Email' },
+    { key: 'details', label: 'Name or class', render: u => u.name || [u.program, u.year && `Year ${u.year}`, u.batch].filter(Boolean).join(' · ') },
   ]
 
   return (
@@ -56,7 +60,7 @@ export default function BulkRegister({ onDone }) {
       <div className="rounded-lg bg-slate-50 p-4 text-sm text-slate-700">
         <p className="mb-1 font-semibold">CSV format, one user per line:</p>
         <pre className="overflow-x-auto rounded border border-slate-200 bg-white px-2 py-1 font-mono text-xs">{SAMPLE}</pre>
-        <p className="mt-1.5 text-xs text-slate-600">Valid roles: {ALL_ROLES.join(', ')}</p>
+        <p className="mt-1.5 text-xs text-slate-600">Valid roles: {ALL_ROLES.join(', ')}. Faculty need a name. Student reps need a program and year, and a batch if the program has batches.</p>
       </div>
       <div className="flex flex-wrap items-center gap-3">
         <Button onClick={() => fileRef.current.click()}>Upload CSV file</Button>

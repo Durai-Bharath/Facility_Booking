@@ -1,5 +1,5 @@
 /**
- * Choose one venue (hall or auditorium) from cards with their details. A real radio group, so it
+ * Choose one hall from cards with their details. A real radio group, so it
  * works with the keyboard and screen readers. venues: [{ name, location?, capacity?, features? }].
  */
 export function VenueRadioGroup({ legend, name, venues, value, onChange, error }) {

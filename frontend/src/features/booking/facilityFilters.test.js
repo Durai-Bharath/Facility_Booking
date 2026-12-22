@@ -1,18 +1,21 @@
-import { describe, it, expect } from 'vitest'
-import { facilityLabel, filterChips, matchesFilter } from './facilityFilters'
+import { describe, expect, it } from 'vitest'
+import { facilitySummary, matchesFilter, roomFilterChips } from './facilityFilters'
 
-const list = [
-  { name: 'KP101', type: 'room' }, { name: 'CSE-1', type: 'room' }, { name: 'LAB1', type: 'lab' }, { name: 'P1', type: 'projector' },
-]
+const rooms = [{ name: 'KP101' }, { name: 'KP102' }, { name: 'CSE-201' }]
 
-describe('facility filters', () => {
-  it('splits rooms into KP and department rooms', () => {
-    expect(list.filter(f => matchesFilter(f, 'kp')).map(f => f.name)).toEqual(['KP101'])
-    expect(list.filter(f => matchesFilter(f, 'dept')).map(f => f.name)).toEqual(['CSE-1'])
-    expect(facilityLabel(list[1])).toBe('Department room')
+describe('classroom filters', () => {
+  it('splits KP rooms from department rooms', () => {
+    expect(rooms.filter(r => matchesFilter(r, 'kp')).map(r => r.name)).toEqual(['KP101', 'KP102'])
+    expect(rooms.filter(r => matchesFilter(r, 'dept')).map(r => r.name)).toEqual(['CSE-201'])
+    expect(roomFilterChips(rooms).map(c => c.count)).toEqual([3, 2, 1])
   })
 
-  it('offers only types that occur, with counts', () => {
-    expect(filterChips(list).map(c => [c.value, c.count])).toEqual([['', 4], ['kp', 1], ['dept', 1], ['lab', 1], ['projector', 1]])
+  it('offers no filter when every room is of one kind', () => {
+    expect(roomFilterChips(rooms.slice(0, 2))).toEqual([])
   })
+})
+
+it('summarises seats and location', () => {
+  expect(facilitySummary({ capacity: 60, location: 'Block A' })).toBe('60 seats · Block A')
+  expect(facilitySummary({ capacity: null, location: '' })).toBe('')
 })

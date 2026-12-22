@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../app/auth'
+import { ROLES } from '../../constants/roles'
 import { formatDate } from '../../lib/campusTime'
 import { getErrorMessage } from '../../lib/errors'
 import { pdfFileError } from '../../lib/pdfFile'
@@ -17,7 +18,10 @@ import { getHallSlots, getHalls, submitHallRequest } from './api'
 import { VenueRadioGroup } from './components'
 import { barSegment, freeStarts, requestableDates, validEnds } from './hallSlots'
 
-/** Request a hall for a continuous time range; an admin approves it (Q1). */
+/**
+ * A hall for a continuous time range. Faculty book it directly; CSEA and student reps send a request
+ * with a supporting PDF, which an admin accepts or rejects (Q1).
+ */
 export default function HallRequestPage() {
   const { user } = useAuth()
   const setup = useApi(async () => {
@@ -25,13 +29,20 @@ export default function HallRequestPage() {
     return { halls: halls.sort((a, b) => a.name.localeCompare(b.name)), dates: requestableDates(user.role, specialDays) }
   }, [user.role])
   const [sent, setSent] = useState(null)
+  const direct = user.role === ROLES.FACULTY
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
-      <PageHeader description="Choose a hall and a date, pick a free time range and send a request. The administrator accepts or rejects it." />
+      <PageHeader
+        description={direct
+          ? 'Choose a hall and a date, then book a free time range. The booking is confirmed at once.'
+          : 'Choose a hall and a date, pick a free time range and send a request. The administrator accepts or rejects it.'}
+      />
       {sent && (
-        <Notice kind="success" role="status" title={`Request sent for ${sent.hall} on ${formatDate(sent.date)}, ${sent.start}–${sent.end}.`}>
-          It is waiting for approval. Follow it in <Link to="/messages">My Requests</Link>.
+        <Notice kind="success" role="status" title={`${sent.confirmed ? 'Booked:' : 'Request sent for'} ${sent.hall} on ${formatDate(sent.date)}, ${sent.start}–${sent.end}.`}>
+          {sent.confirmed
+            ? <>See or withdraw it in <Link to="/messages">My Hall Bookings</Link>.</>
+            : <>It is waiting for approval. Follow it in <Link to="/messages">My Requests</Link>.</>}
         </Notice>
       )}
       <QueryView
@@ -41,13 +52,13 @@ export default function HallRequestPage() {
         isEmpty={d => d.halls.length === 0 || d.dates.length === 0}
         empty={<EmptyState title="No halls available">Ask the administrator to add hall facilities.</EmptyState>}
       >
-        {({ halls, dates }) => <HallRequestForm halls={halls} dates={dates} onSent={setSent} />}
+        {({ halls, dates }) => <HallRequestForm halls={halls} dates={dates} direct={direct} onSent={setSent} />}
       </QueryView>
     </div>
   )
 }
 
-function HallRequestForm({ halls, dates, onSent }) {
+function HallRequestForm({ halls, dates, direct, onSent }) {
   const [hall, setHall] = useState(halls.length === 1 ? halls[0].name : '')
   const [date, setDate] = useState(dates[0])
 
@@ -61,14 +72,14 @@ function HallRequestForm({ halls, dates, onSent }) {
             <p className="mt-3 text-sm font-medium" aria-live="polite">{formatDate(date)}</p>
           </Card>
           {/* Keyed so the time choice resets when the hall or date changes. */}
-          <TimeAndDetails key={`${hall}|${date}`} hall={hall} date={date} onSent={onSent} />
+          <TimeAndDetails key={`${hall}|${date}`} hall={hall} date={date} direct={direct} onSent={onSent} />
         </div>
       )}
     </div>
   )
 }
 
-function TimeAndDetails({ hall, date, onSent }) {
+function TimeAndDetails({ hall, date, direct, onSent }) {
   const bookings = useApi(() => getHallSlots(hall, date), [hall, date])
   const [start, setStart] = useState('')
   const [end, setEnd] = useState('')
@@ -83,7 +94,7 @@ function TimeAndDetails({ hall, date, onSent }) {
     if (!start) problems.start = 'Choose a start time.'
     if (!end) problems.end = 'Choose an end time.'
     if (!eventName.trim()) problems.eventName = 'Enter the event name.'
-    const pdfProblem = pdfFileError(pdf)
+    const pdfProblem = direct ? '' : pdfFileError(pdf)
     if (pdfProblem) problems.pdf = pdfProblem
     setErrors(problems)
     if (Object.keys(problems).length) return
@@ -93,11 +104,11 @@ function TimeAndDetails({ hall, date, onSent }) {
     form.append('startTime', start)
     form.append('endTime', end)
     form.append('eventName', eventName.trim())
-    form.append('pdf', pdf)
+    if (pdf) form.append('pdf', pdf)
     setSending(true)
     try {
-      await submitHallRequest(form)
-      onSent({ hall, date, start, end })
+      const { status } = await submitHallRequest(form)
+      onSent({ hall, date, start, end, confirmed: status === 'accepted' })
       e.target.reset()
       setStart('')
       setEnd('')
@@ -105,7 +116,7 @@ function TimeAndDetails({ hall, date, onSent }) {
       setPdf(null)
       bookings.reload()
     } catch (err) {
-      setErrors({ form: getErrorMessage(err, 'Could not send the request.') })
+      setErrors({ form: getErrorMessage(err, direct ? 'Could not book the hall.' : 'Could not send the request.') })
     } finally {
       setSending(false)
     }
@@ -139,13 +150,13 @@ function TimeAndDetails({ hall, date, onSent }) {
                   </div>
                 )}
               <TextField label="Event name" required maxLength={200} value={eventName} onChange={e => setEventName(e.target.value)} error={errors.eventName} />
-              <Field label="Supporting PDF" required error={errors.pdf} hint="PDF only, up to 2 MB.">
+              {!direct && <Field label="Supporting PDF" required error={errors.pdf} hint="PDF only, up to 2 MB.">
                 {field => (
                   <input type="file" accept="application/pdf" onChange={e => setPdf(e.target.files[0] || null)} className="block w-full text-sm file:mr-3 file:h-9 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:font-semibold file:text-slate-800 hover:file:bg-slate-200" {...field} />
                 )}
-              </Field>
+              </Field>}
               <div className="flex justify-end">
-                <Button type="submit" loading={sending} disabled={starts.length === 0}>Send request</Button>
+                <Button type="submit" loading={sending} disabled={starts.length === 0}>{direct ? 'Book hall' : 'Send request'}</Button>
               </div>
             </form>
           )

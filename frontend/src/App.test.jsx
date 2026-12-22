@@ -22,13 +22,13 @@ function renderAt(path, user) {
 
 describe('route protection', () => {
   it('shows the login page to signed-out visitors of a protected page', async () => {
-    renderAt('/dashboard')
+    renderAt('/facilities')
     expect(await screen.findByRole('button', { name: /sign in|login|log in/i })).toBeInTheDocument()
     expect(window.location.pathname).toBe('/')
   })
 
   it('sends a non-admin away from an admin-only page', async () => {
-    renderAt('/dashboard', { userId: 'stu1', role: 'student' })
+    renderAt('/facilities', { userId: 'rep1', role: 'student_rep' })
     expect(await screen.findByText(/Welcome,/)).toBeInTheDocument()
     expect(window.location.pathname).toBe('/home')
   })
@@ -38,6 +38,11 @@ describe('route protection', () => {
     expect(window.location.pathname).toBe('/facilities')
   })
 
+  it('asks a session with a role that no longer exists to sign in again', async () => {
+    renderAt('/home', { userId: 'sec1', role: 'secretary' })
+    expect(await screen.findByRole('button', { name: /sign in/i })).toBeInTheDocument()
+  })
+
   it('redirects unknown paths to home for a signed-in user', () => {
     renderAt('/no-such-page', { userId: 'fac1', role: 'faculty' })
     expect(window.location.pathname).toBe('/home')
@@ -45,10 +50,11 @@ describe('route protection', () => {
 
   it.each([
     ['faculty', '/booking', '/booking'],
-    ['faculty', '/auditorium', '/auditorium'],
-    ['student_rep', '/auditorium', '/home'],
-    ['student', '/messages', '/home'],
-    ['secretary', '/rooms', '/home'],
+    ['student_rep', '/timetable', '/timetable'],
+    ['faculty', '/timetable', '/home'],
+    ['csea', '/booking', '/home'],
+    ['admin', '/labs', '/labs'],
+    ['admin', '/halls', '/home'],
   ])('%s opening %s ends on %s (docs/DECISIONS.md)', (role, path, expected) => {
     renderAt(path, { userId: `${role}1`, role })
     expect(window.location.pathname).toBe(expected)

@@ -4,52 +4,65 @@ import { getErrorMessage } from '../../../lib/errors'
 import { useToast } from '../../../components/ui/feedback'
 import Button from '../../../components/ui/Button'
 import Notice from '../../../components/ui/Notice'
+import { SelectField, TextField } from '../../../components/ui/Field'
+import { QueryView } from '../../../components/ui/States'
+import { MAX_PASSWORD } from '../../account/validation'
+import ClassPicker from '../../timetable/ClassPicker'
 import { registerUser } from '../api'
+import { EMPTY_USER, roleFieldErrors, roleFields } from './userForm'
 
-const EMPTY = { userId: '', password: '', role: ROLES.STUDENT, email: '' }
-const FIELDS = [
-  { name: 'userId', label: 'User ID', type: 'text', autoComplete: 'off', placeholder: 'e.g. faculty4' },
-  { name: 'password', label: 'Password', type: 'password', autoComplete: 'new-password', maxLength: 72 },
-  { name: 'email', label: 'Email', type: 'email', autoComplete: 'off', placeholder: 'user@ceg.ac.in' },
-]
+export default function RegisterUserForm({ programs, onDone }) {
+  return (
+    <QueryView query={programs} loadingMessage="Loading programs..." errorTitle="Could not load the programs">
+      {list => <RegisterForm programs={list} onDone={onDone} />}
+    </QueryView>
+  )
+}
 
-export default function RegisterUserForm({ onDone }) {
+function RegisterForm({ programs, onDone }) {
   const toast = useToast()
-  const [form, setForm] = useState(EMPTY)
-  const [error, setError] = useState('')
+  const [form, setForm] = useState(EMPTY_USER)
+  const [errors, setErrors] = useState({})
   const [saving, setSaving] = useState(false)
+  const field = name => ({ required: true, value: form[name], error: errors[name], onChange: e => setForm(f => ({ ...f, [name]: e.target.value })) })
 
   const handleSubmit = async e => {
     e.preventDefault()
+    const problems = roleFieldErrors(form, form.role, programs)
+    if (!form.userId.trim()) problems.userId = 'Enter a user ID.'
+    if (!form.password) problems.password = 'Enter a password.'
+    if (!form.email.trim()) problems.email = 'Enter an email address.'
+    setErrors(problems)
+    if (Object.keys(problems).length) return
     setSaving(true)
-    setError('')
     try {
-      await registerUser({ ...form, userId: form.userId.trim(), email: form.email.trim() })
-      toast.success(`User ${form.userId.trim()} registered.`)
-      setForm(EMPTY)
+      const userId = form.userId.trim()
+      await registerUser({ userId, password: form.password, email: form.email.trim(), role: form.role, ...roleFields(form, form.role, programs) })
+      toast.success(`User ${userId} registered.`)
+      // Keep the role and class: several reps of one class are often added in a row.
+      setForm(f => ({ ...f, userId: '', password: '', email: '', name: '' }))
       onDone()
     } catch (err) {
-      setError(getErrorMessage(err, 'Registration failed.'))
+      setErrors({ form: getErrorMessage(err, 'Registration failed.') })
     } finally {
       setSaving(false)
     }
   }
 
   return (
-    <form onSubmit={handleSubmit} className="mx-auto flex max-w-md flex-col gap-4 card card-body">
-      {error && <Notice kind="error">{error}</Notice>}
-      {FIELDS.map(({ name, label, ...input }) => (
-        <div key={name} className="flex flex-col gap-1">
-          <label htmlFor={`reg-${name}`} className="text-sm font-medium text-slate-800">{label} <span aria-hidden="true" className="text-red-700">*</span></label>
-          <input id={`reg-${name}`} required value={form[name]} onChange={e => setForm(f => ({ ...f, [name]: e.target.value }))} className="control" {...input} />
-        </div>
-      ))}
-      <div className="flex flex-col gap-1">
-        <label htmlFor="reg-role" className="text-sm font-medium text-slate-800">Role</label>
-        <select id="reg-role" value={form.role} onChange={e => setForm(f => ({ ...f, role: e.target.value }))} className="control">
-          {ALL_ROLES.map(r => <option key={r} value={r}>{roleLabel(r)}</option>)}
-        </select>
-      </div>
+    <form onSubmit={handleSubmit} noValidate className="mx-auto flex max-w-xl flex-col gap-4 card card-body">
+      {errors.form && <Notice kind="error">{errors.form}</Notice>}
+      <SelectField label="Role" {...field('role')} options={ALL_ROLES.map(r => ({ value: r, label: roleLabel(r) }))} />
+      {form.role === ROLES.STUDENT_REP && (
+        <>
+          <ClassPicker programs={programs} value={form} errors={errors} onChange={cls => setForm(f => ({ ...f, ...cls }))} />
+          <p className="-mt-2 text-xs text-slate-600">A class can have several student reps. They share one timetable.</p>
+        </>
+      )}
+      {form.role === ROLES.FACULTY && <TextField label="Name" maxLength={100} placeholder="e.g. Dr. John Doe" {...field('name')} />}
+      <TextField label="User ID" autoComplete="off" maxLength={64} {...field('userId')} />
+      <TextField label="Password" type="password" autoComplete="new-password" maxLength={MAX_PASSWORD} {...field('password')} />
+      <TextField label="Email" type="email" autoComplete="off" placeholder="user@ceg.ac.in" {...field('email')} />
       <Button type="submit" loading={saving}>Register user</Button>
     </form>
   )

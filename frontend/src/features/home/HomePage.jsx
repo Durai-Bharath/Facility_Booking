@@ -7,14 +7,12 @@ import { useApi } from '../../hooks/useApi'
 import Card from '../../components/ui/Card'
 import StatusBadge from '../../components/ui/StatusBadge'
 import { QueryView } from '../../components/ui/States'
-import { loadToday, placeOf } from '../booking/today'
-import { getMyAuditoriumRequests, getMyHallRequests } from '../requests/api'
-import { getRequests } from '../admin/api'
+import { getMyDay } from '../booking/api'
+import { takesPlace } from '../booking/today'
+import { getMyHallRequests } from '../requests/api'
+import { getHallRequests } from '../admin/api'
 
-const { ADMIN, SECRETARY, FACULTY, STUDENT_REP, STUDENT } = ROLES
-const SEES_TODAY = [FACULTY, STUDENT_REP, STUDENT]
-const MAKES_REQUESTS = [FACULTY, SECRETARY, STUDENT_REP]
-const REQUESTS_AUDITORIUM = [FACULTY, SECRETARY]
+const { ADMIN, FACULTY, STUDENT_REP } = ROLES
 
 /**
  * Home (docs/DECISIONS.md Q11): a short summary from real data for the role, then a shortcut to
@@ -32,8 +30,8 @@ export default function HomePage() {
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        {SEES_TODAY.includes(user.role) && <TodaySummary role={user.role} />}
-        {MAKES_REQUESTS.includes(user.role) && <MyRequestsSummary role={user.role} />}
+        {[FACULTY, STUDENT_REP].includes(user.role) && <TodaySummary />}
+        {user.role !== ADMIN && <MyRequestsSummary direct={user.role === FACULTY} />}
         {user.role === ADMIN && <PendingRequestsSummary />}
       </div>
 
@@ -52,32 +50,28 @@ export default function HomePage() {
   )
 }
 
-function TodaySummary({ role }) {
+function TodaySummary() {
   const date = todayStr()
-  const query = useApi(loadToday, [date])
-  const title = role === STUDENT ? 'Your classes today' : 'Your periods today'
+  const query = useApi(() => getMyDay(date), [date])
   return (
-    <Card title={title} actions={<Link to="/booking" className="text-sm font-semibold" aria-label={`Open ${role === STUDENT ? 'My Timetable' : "Today's Periods"}`}>Open</Link>}>
+    <Card title="Your periods today" actions={<Link to="/booking" className="text-sm font-semibold" aria-label="Open Today's Periods">Open</Link>}>
       <QueryView query={query} loadingMessage="Loading today..." errorTitle="Could not load today">
-        {({ periods, holiday, specialDay, isWeekend }) => {
+        {({ holiday, workingDay, items }) => {
           if (holiday) return <Plain>Holiday{holiday.label ? `: ${holiday.label}` : ''}. No classes today.</Plain>
-          if (specialDay) return <Plain>Special working Saturday. Check Facility Booking for today's rooms.</Plain>
-          if (isWeekend) return <Plain>No classes today. It's the weekend.</Plain>
-          const classes = periods.filter(p => !p.free)
-          if (classes.length === 0) return <Plain>Nothing booked or scheduled for you today.</Plain>
-          const upcoming = classes.filter(p => !hasStarted(date, p.startTime))
+          if (!workingDay) return <Plain>No classes today. It&apos;s the weekend.</Plain>
+          const today = items.filter(takesPlace).sort((a, b) => a.periodNo - b.periodNo)
+          if (today.length === 0) return <Plain>Nothing booked or scheduled for you today.</Plain>
+          const upcoming = today.filter(i => !hasStarted(date, i.startTime))
           return (
             <>
-              <p className="mb-3 text-sm text-slate-600">
-                {classes.length} {classes.length === 1 ? 'period' : 'periods'} today · {upcoming.length} still to come
-              </p>
+              <p className="mb-3 text-sm text-slate-600">{today.length} today · {upcoming.length} still to come</p>
               <ul className="divide-y divide-slate-100 text-sm">
-                {classes.map(p => (
-                  <li key={p.periodNo} className={`flex gap-4 py-2 ${hasStarted(date, p.startTime) ? 'text-slate-500' : ''}`}>
-                    <span className="w-24 shrink-0 tabular-nums">{p.startTime} – {p.endTime}</span>
+                {today.map(i => (
+                  <li key={i.id} className={`flex gap-4 py-2 ${hasStarted(date, i.startTime) ? 'text-slate-500' : ''}`}>
+                    <span className="w-24 shrink-0 tabular-nums">{i.startTime} – {i.endTime}</span>
                     <span className="min-w-0 flex-1 truncate">
-                      <span className="font-medium">{p.courseCode || 'Booking'}</span>
-                      {placeOf(p) && <span className="text-slate-600"> · {placeOf(p)}</span>}
+                      <span className="font-medium">{i.courseCode || 'Booking'}</span>
+                      <span className="text-slate-600"> · {i.facilityName}</span>
                     </span>
                   </li>
                 ))}
@@ -90,16 +84,9 @@ function TodaySummary({ role }) {
   )
 }
 
-async function loadMyRequests(role) {
-  const [halls, auditoriums] = await Promise.all([
-    getMyHallRequests(),
-    REQUESTS_AUDITORIUM.includes(role) ? getMyAuditoriumRequests() : Promise.resolve([]),
-  ])
+async function loadMyRequests() {
+  const all = await getMyHallRequests()
   const today = todayStr()
-  const all = [
-    ...halls.map(r => ({ ...r, kind: 'Hall', place: r.hallName })),
-    ...auditoriums.map(r => ({ ...r, kind: 'Auditorium', place: r.venue })),
-  ]
   const byDate = (a, b) => `${a.date} ${a.startTime}`.localeCompare(`${b.date} ${b.startTime}`)
   return {
     pending: all.filter(r => r.status === 'pending').sort(byDate),
@@ -107,25 +94,25 @@ async function loadMyRequests(role) {
   }
 }
 
-function MyRequestsSummary({ role }) {
-  const query = useApi(() => loadMyRequests(role), [role])
+function MyRequestsSummary({ direct }) {
+  const query = useApi(loadMyRequests, [])
   return (
-    <Card title="Your requests" actions={<Link to="/messages" className="text-sm font-semibold" aria-label="Open My Requests">Open</Link>}>
-      <QueryView query={query} loadingMessage="Loading your requests..." errorTitle="Could not load your requests">
+    <Card title={direct ? 'Your hall bookings' : 'Your hall requests'} actions={<Link to="/messages" className="text-sm font-semibold" aria-label="Open your hall bookings and requests">Open</Link>}>
+      <QueryView query={query} loadingMessage="Loading your halls..." errorTitle="Could not load your halls">
         {({ pending, upcoming }) => {
           if (pending.length === 0 && upcoming.length === 0) {
-            return <Plain>No pending requests and no upcoming events. Request a <Link to="/halls">hall</Link>{REQUESTS_AUDITORIUM.includes(role) && <> or an <Link to="/auditorium">auditorium</Link></>}.</Plain>
+            return <Plain>{direct ? 'No upcoming hall bookings.' : 'No pending requests and no upcoming events.'} <Link to="/halls">{direct ? 'Book' : 'Request'} a hall</Link>.</Plain>
           }
           const shown = [...pending, ...upcoming].slice(0, 4)
           return (
             <>
-              <p className="mb-3 text-sm text-slate-600">{pending.length} waiting for a decision · {upcoming.length} accepted and upcoming</p>
+              <p className="mb-3 text-sm text-slate-600">{!direct && `${pending.length} waiting for a decision · `}{upcoming.length} confirmed and upcoming</p>
               <ul className="divide-y divide-slate-100 text-sm">
                 {shown.map(r => (
                   <li key={r._id} className="flex items-center gap-3 py-2">
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-medium">{r.eventName}</span>
-                      <span className="block truncate text-slate-600">{r.kind}: {r.place} · {formatDate(r.date)}, {r.startTime}–{r.endTime}</span>
+                      <span className="block truncate text-slate-600">{r.hallName} · {formatDate(r.date)}, {r.startTime}–{r.endTime}</span>
                     </span>
                     <StatusBadge status={r.status} />
                   </li>
@@ -139,36 +126,21 @@ function MyRequestsSummary({ role }) {
   )
 }
 
-async function loadPendingCounts() {
-  const [halls, auditoriums] = await Promise.all([
-    getRequests('hall', { status: 'pending' }),
-    getRequests('auditorium', { status: 'pending' }),
-  ])
-  return { halls: halls.length, auditoriums: auditoriums.length }
-}
+const loadPendingCount = () => getHallRequests({ status: 'pending' }).then(list => list.length)
 
 function PendingRequestsSummary() {
-  const query = useApi(loadPendingCounts, [])
+  const query = useApi(loadPendingCount, [])
   return (
     <Card title="Waiting for your decision" actions={<Link to="/requests" className="text-sm font-semibold" aria-label="Review requests">Review</Link>}>
       <QueryView query={query} loadingMessage="Loading requests..." errorTitle="Could not load requests">
-        {({ halls, auditoriums }) => (
-          <dl className="grid grid-cols-2 gap-4">
-            <Count label="Hall requests" value={halls} />
-            <Count label="Auditorium requests" value={auditoriums} />
+        {count => (
+          <dl className="rounded-lg bg-slate-50 p-4">
+            <dt className="text-sm text-slate-600">Hall requests</dt>
+            <dd className="mt-1 text-3xl font-bold tabular-nums text-slate-900">{count}</dd>
           </dl>
         )}
       </QueryView>
     </Card>
-  )
-}
-
-function Count({ label, value }) {
-  return (
-    <div className="rounded-lg bg-slate-50 p-4">
-      <dt className="text-sm text-slate-600">{label}</dt>
-      <dd className="mt-1 text-3xl font-bold tabular-nums text-slate-900">{value}</dd>
-    </div>
   )
 }
 

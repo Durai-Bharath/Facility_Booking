@@ -11,55 +11,40 @@ import FilterChips from '../../components/ui/FilterChips'
 import Card from '../../components/ui/Card'
 import PageHeader from '../../components/layout/PageHeader'
 import { EmptyState, QueryView } from '../../components/ui/States'
-import { decideRequest, getRequestPdf, getRequests, getUsers } from './api'
+import { decideHallRequest, getHallRequests, getRequestPdf, getUsers } from './api'
 
-const HALL_ROLE_FILTERS = ['all', ROLES.FACULTY, ROLES.STUDENT_REP, ROLES.SECRETARY]
+const ROLE_FILTERS = ['all', ROLES.STUDENT_REP, ROLES.CSEA]
 
-/** Pending hall and auditorium requests for the admin to accept or reject (Q1). */
+/** Pending hall requests of CSEA and student reps for the admin to accept or reject (Q1). */
 export default function RequestsPage() {
   const query = useApi(async () => {
-    const [halls, audis, users] = await Promise.all([
-      getRequests('hall', { status: 'pending' }),
-      getRequests('audi', { status: 'pending' }),
-      getUsers(),
-    ])
-    return { halls, audis, roles: Object.fromEntries(users.map(u => [u.userId, u.role])) }
+    const [requests, users] = await Promise.all([getHallRequests({ status: 'pending' }), getUsers()])
+    return { requests, users: Object.fromEntries(users.map(u => [u.userId, u])) }
   }, [])
 
   return (
     <div className="mx-auto max-w-6xl">
-      <PageHeader description="Requests waiting for a decision. Accepting one rejects any other pending request that overlaps it." />
+      <PageHeader description="Hall requests waiting for a decision. Accepting one rejects any other pending request that overlaps it. Faculty book halls directly, so theirs don't appear here." />
       <QueryView query={query} loadingMessage="Loading requests..." errorTitle="Could not load requests">
-        {({ halls, audis, roles }) => (
-          <div className="space-y-6">
-            <HallRequests requests={halls} roles={roles} onChanged={query.reload} />
-            <Card title={`Auditorium requests (${audis.length})`}>
-              <RequestTable type="audi" requests={audis} roles={roles} onChanged={query.reload} />
-            </Card>
-          </div>
-        )}
+        {({ requests, users }) => <HallRequests requests={requests} users={users} onChanged={query.reload} />}
       </QueryView>
     </div>
   )
 }
 
-function HallRequests({ requests, roles, onChanged }) {
+function HallRequests({ requests, users, onChanged }) {
   const [role, setRole] = useState('all')
-  const shown = role === 'all' ? requests : requests.filter(r => roles[r.userId] === role)
-  const options = HALL_ROLE_FILTERS.map(value => ({
-    value,
-    label: value === 'all' ? 'All' : ROLE_LABELS[value],
-    count: value === 'all' ? requests.length : requests.filter(r => roles[r.userId] === value).length,
-  }))
+  const having = value => (value === 'all' ? requests : requests.filter(r => users[r.userId]?.role === value))
+  const options = ROLE_FILTERS.map(value => ({ value, label: value === 'all' ? 'All' : ROLE_LABELS[value], count: having(value).length }))
   return (
     <Card title={`Hall requests (${requests.length})`}>
       <div className="mb-4"><FilterChips label="Filter by requester role" options={options} value={role} onChange={setRole} /></div>
-      <RequestTable type="hall" requests={shown} roles={roles} onChanged={onChanged} />
+      <RequestTable requests={having(role)} users={users} onChanged={onChanged} />
     </Card>
   )
 }
 
-function RequestTable({ type, requests, roles, onChanged }) {
+function RequestTable({ requests, users, onChanged }) {
   const toast = useToast()
   const confirm = useConfirm()
   const [busyId, setBusyId] = useState(null)
@@ -67,17 +52,16 @@ function RequestTable({ type, requests, roles, onChanged }) {
   if (requests.length === 0) return <EmptyState title="No pending requests" />
 
   const decide = async (req, status) => {
-    const place = type === 'hall' ? req.hallName : req.venue
     const ok = await confirm({
       title: `${status === 'accepted' ? 'Accept' : 'Reject'} this request?`,
-      message: `${req.userId}: ${place}, ${formatDate(req.date)} ${req.startTime}–${req.endTime} (${req.eventName}).`,
+      message: `${req.userId}: ${req.hallName}, ${formatDate(req.date)} ${req.startTime}–${req.endTime} (${req.eventName}).`,
       confirmLabel: status === 'accepted' ? 'Accept' : 'Reject',
       danger: status === 'rejected',
     })
     if (!ok) return
     setBusyId(req._id)
     try {
-      await decideRequest(type, req._id, status)
+      await decideHallRequest(req._id, status)
       toast.success(`Request ${status}.`)
     } catch (err) {
       toast.error(getErrorMessage(err, 'Could not update the request.'))
@@ -89,16 +73,16 @@ function RequestTable({ type, requests, roles, onChanged }) {
 
   const viewPdf = async req => {
     try {
-      await openPdf(() => getRequestPdf(type, req._id))
+      await openPdf(() => getRequestPdf(req._id))
     } catch (err) {
       toast.error(getErrorMessage(err, 'Could not open the document.'))
     }
   }
 
   const columns = [
-    { key: 'place', label: type === 'hall' ? 'Hall' : 'Auditorium', render: r => (type === 'hall' ? r.hallName : r.venue) },
+    { key: 'hallName', label: 'Hall' },
     { key: 'userId', label: 'User' },
-    { key: 'role', label: 'Role', render: r => roleLabel(roles[r.userId]) },
+    { key: 'role', label: 'Role', render: r => [roleLabel(users[r.userId]?.role), users[r.userId]?.classLabel].filter(Boolean).join(', ') },
     { key: 'date', label: 'Date', className: 'whitespace-nowrap', render: r => formatDate(r.date) },
     { key: 'eventName', label: 'Event' },
     { key: 'time', label: 'Time', className: 'whitespace-nowrap tabular-nums', render: r => `${r.startTime}–${r.endTime}` },
@@ -118,5 +102,5 @@ function RequestTable({ type, requests, roles, onChanged }) {
       ),
     },
   ]
-  return <DataTable columns={columns} rows={requests} rowKey={r => r._id} caption={`Pending ${type === 'hall' ? 'hall' : 'auditorium'} requests`} />
+  return <DataTable columns={columns} rows={requests} rowKey={r => r._id} caption="Pending hall requests" />
 }

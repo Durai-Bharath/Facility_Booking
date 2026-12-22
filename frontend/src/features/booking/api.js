@@ -4,30 +4,17 @@ import api from '../../lib/apiClient'
 // from the login token, so no userId is sent.
 const body = res => res.data
 
-export const getMyWeekPeriods = () => api.get('/weekperiod-details').then(body)
-export const getHolidays = () => api.get('/admin/holidays').then(body)
 export const getSpecialDays = () => api.get('/admin/special-days').then(body)
 export const getBookableDates = () => api.get('/admin/available-week-dates').then(body)
 export const getAllFacilities = () => api.get('/allFacilities').then(body)
+/** Who uses what on a date, by facility name. Each entry says whether the signed-in user may free it. */
 export const getUsage = date => api.get('/admin/usage-status', { params: { date } }).then(body)
-export const getMyCourses = () => api.get('/enrollment/courses').then(body)
+/** The signed-in user's classes and bookings on a date. */
+export const getMyDay = date => api.get('/my-day', { params: { date } }).then(body)
 
-export const getRoomAvailability = periodId => api.get('/rooms', { params: { periodId } }).then(body)
-export const getLabAvailability = periodId => api.get('/labs', { params: { periodId } }).then(body)
-export const getProjectors = () => api.get('/facilities/projectors').then(body)
-export const getBookedProjectors = periodId => api.get('/projectors', { params: { periodId } }).then(body)
-
-/** Today's-periods page: book a room or lab for one of this week's periods. */
-export function bookRoomOrLab(kind, { periodId, name, course }) {
-  const target = kind === 'room' ? { roomName: name } : { labName: name }
-  return api.post(kind === 'room' ? '/book-room' : '/book-lab', {
-    periodId, ...target,
-    staffName: course.staffName, courseCode: course.courseCode, facultyId: course.facultyId,
-  }).then(body)
-}
-export const bookProjector = (periodId, projectorName) => api.post('/book-projector', { periodId, projectorName }).then(body)
-export const freeMyBooking = periodId => api.post(`/free-period/${encodeURIComponent(periodId)}`).then(body)
-
-/** Date-based booking (Facility Booking page). slot is 0-based, as the endpoint expects. */
-export const bookFacilityOnDate = ({ date, slot, facility, type }) =>
-  api.post('/faculty/facilities/book', { date, slot, facility, type }).then(body)
+/** Book a room, lab or projector: { date, periodNo, facilityName, type }. */
+export const createBooking = booking => api.post('/bookings', booking).then(body)
+export const freeBooking = id => api.delete(`/bookings/${id}`).then(body)
+/** Free or take back the room of a timetabled class on one date. */
+export const freeClassOn = (entryId, date) => api.post(`/timetable/entries/${entryId}/free`, { date }).then(body)
+export const restoreClassOn = (entryId, date) => api.post(`/timetable/entries/${entryId}/restore`, { date }).then(body)

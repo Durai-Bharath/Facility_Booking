@@ -1,7 +1,11 @@
 import { lazy } from 'react'
 import { ALL_ROLES, ROLES } from '../constants/roles'
 
-const { ADMIN, SECRETARY, FACULTY, STUDENT_REP, STUDENT } = ROLES
+const { ADMIN, CSEA, FACULTY, STUDENT_REP } = ROLES
+
+/** Classrooms, labs and projectors are three pages from one module. */
+const gridPage = name => lazy(() => import('../features/booking/FacilityGridPage').then(m => ({ default: m[name] })))
+const gridSummary = noun => role => (role === ADMIN ? `Who uses each ${noun} on a date; free a period.` : `Book a ${noun} for a date and period.`)
 
 /**
  * Every signed-in page in one place: its path, who may open it (docs/DECISIONS.md) and its menu
@@ -10,7 +14,6 @@ const { ADMIN, SECRETARY, FACULTY, STUDENT_REP, STUDENT } = ROLES
  *
  * title and summary may be functions of the role. The title is used for the menu entry, the page
  * heading and the browser tab, so they always match. Pages without `nav` are reached from other pages.
- * Paths are unchanged from earlier versions so bookmarks keep working.
  */
 export const ROUTES = [
   {
@@ -18,41 +21,45 @@ export const ROUTES = [
     Component: lazy(() => import('../features/home/HomePage')),
   },
   {
-    path: '/facilitywiseBooking', title: 'Facility Booking', roles: [FACULTY, SECRETARY, STUDENT_REP], nav: true,
-    summary: 'Book a room, lab or projector for a date and period.',
-    Component: lazy(() => import('../features/booking/FacilityBookingPage')),
-  },
-  {
-    path: '/booking', title: role => (role === STUDENT ? 'My Timetable' : "Today's Periods"), roles: [FACULTY, STUDENT_REP, STUDENT], nav: true,
-    summary: role => (role === STUDENT ? "Today's classes and where they are." : "Today's classes; book a room or projector for one."),
+    path: '/booking', title: "Today's Periods", roles: [FACULTY, STUDENT_REP], nav: true,
+    summary: "Today's classes and bookings; free the ones you don't need.",
     Component: lazy(() => import('../features/booking/TodayPage')),
   },
   {
-    path: '/rooms', title: 'Book a Room or Lab', roles: [FACULTY, STUDENT_REP],
-    Component: lazy(() => import('../features/booking/RoomListingPage')),
+    path: '/timetable', title: role => (role === ADMIN ? 'Class Timetables' : 'Class Timetable'), roles: [STUDENT_REP, ADMIN], nav: true,
+    summary: role => (role === ADMIN ? "Every class's weekly classes, faculty and rooms." : "Your class's weekly classes, faculty and rooms."),
+    Component: lazy(() => import('../features/timetable/TimetablePage')),
   },
   {
-    path: '/projectorlisting', title: 'Book a Projector', roles: [FACULTY, STUDENT_REP],
-    Component: lazy(() => import('../features/booking/ProjectorListingPage')),
+    path: '/classrooms', title: 'Classrooms', roles: ALL_ROLES, nav: true, summary: gridSummary('classroom'),
+    Component: gridPage('ClassroomsPage'),
   },
   {
-    path: '/halls', title: 'Hall Booking', roles: [FACULTY, SECRETARY, STUDENT_REP], nav: true,
-    summary: 'Request a seminar hall for an event.',
+    path: '/labs', title: 'Labs', roles: ALL_ROLES, nav: true, summary: gridSummary('lab'),
+    Component: gridPage('LabsPage'),
+  },
+  {
+    path: '/projectors', title: 'Projectors', roles: ALL_ROLES, nav: true, summary: gridSummary('projector'),
+    Component: gridPage('ProjectorsPage'),
+  },
+  {
+    path: '/halls', title: 'Halls', roles: [FACULTY, CSEA, STUDENT_REP], nav: true,
+    summary: role => (role === FACULTY ? 'Book a seminar hall for an event.' : 'Request a seminar hall for an event.'),
     Component: lazy(() => import('../features/requests/HallRequestPage')),
   },
   {
-    path: '/auditorium', title: 'Auditorium Request', roles: [FACULTY, SECRETARY], nav: true,
-    summary: 'Request an auditorium for an event.',
-    Component: lazy(() => import('../features/requests/AuditoriumRequestPage')),
+    path: '/hall-usage', title: 'Halls', roles: [ADMIN], nav: true,
+    summary: 'Hall bookings on a date; withdraw one.',
+    Component: lazy(() => import('../features/admin/HallUsagePage')),
   },
   {
-    path: '/messages', title: 'My Requests', roles: [FACULTY, SECRETARY, STUDENT_REP], nav: true,
-    summary: 'Status of your hall and auditorium requests; withdraw or download receipts.',
+    path: '/messages', title: role => (role === FACULTY ? 'My Hall Bookings' : 'My Requests'), roles: [FACULTY, CSEA, STUDENT_REP], nav: true,
+    summary: role => (role === FACULTY ? 'Your hall bookings; withdraw or download receipts.' : 'Status of your hall requests; withdraw or download receipts.'),
     Component: lazy(() => import('../features/requests/MessagesPage')),
   },
   {
     path: '/requests', title: 'Requests', roles: [ADMIN], nav: true,
-    summary: 'Accept or reject hall and auditorium requests.',
+    summary: 'Accept or reject hall requests.',
     Component: lazy(() => import('../features/admin/RequestsPage')),
   },
   {
@@ -61,28 +68,18 @@ export const ROUTES = [
     Component: lazy(() => import('../features/admin/HistoryPage')),
   },
   {
-    path: '/dashboard', title: 'Facility Usage', roles: [ADMIN], nav: true,
-    summary: 'Who is using which facility on a date; free a booking.',
-    Component: lazy(() => import('../features/admin/UsageDashboardPage')),
-  },
-  {
     path: '/facilities', title: 'Facilities', roles: [ADMIN], nav: true,
-    summary: 'Add rooms, labs, projectors, halls and auditoriums.',
+    summary: 'Add and edit rooms, labs, projectors and halls.',
     Component: lazy(() => import('../features/admin/facilities/FacilitiesPage')),
   },
   {
-    path: '/enrollment', title: 'Course Enrollment', roles: [ADMIN], nav: true,
-    summary: "Which students and reps take each faculty member's course.",
-    Component: lazy(() => import('../features/admin/enrollment/EnrollmentPage')),
-  },
-  {
-    path: '/timetable', title: 'Timetable & Calendar', roles: [ADMIN], nav: true,
-    summary: 'Weekly timetables, holidays, working Saturdays and week generation.',
-    Component: lazy(() => import('../features/admin/timetable/TimetableAdminPage')),
+    path: '/academic', title: 'Academic Setup', roles: [ADMIN], nav: true,
+    summary: 'Semesters, programs, courses, holidays and working Saturdays.',
+    Component: lazy(() => import('../features/admin/academic/AcademicSetupPage')),
   },
   {
     path: '/register', title: 'Users', roles: [ADMIN], nav: true,
-    summary: 'Register users one by one or from CSV; reset passwords; delete users.',
+    summary: 'Register users one by one or from CSV; edit or delete them; reset passwords.',
     Component: lazy(() => import('../features/admin/users/UsersPage')),
   },
   {

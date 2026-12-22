@@ -2,15 +2,15 @@
 
 Four levels, each with one tool, and none of them can touch a real database. The latest results are in [TEST_REPORT.md](TEST_REPORT.md).
 
-| Level | Run | Count (Phase 8) |
+| Level | Run | Count (22 Dec 2026) |
 |---|---|---|
-| Backend unit + API integration | `cd backend && npm test` | 498 |
-| Frontend unit + component | `cd frontend && npm test` | 111 |
-| End-to-end (browser) | `cd e2e && npm test` | 41 |
+| Backend unit + API integration | `cd backend && npm test` | 414 |
+| Frontend unit + component | `cd frontend && npm test` | 107 |
+| End-to-end (browser) | `cd e2e && npm test` | 42 |
 | Lint | `npm run lint` in `backend/` and `frontend/` | 0 problems |
 | Production build | `cd frontend && npm run build` | – |
 
-**Live check against a real database:** `backend/scripts/api-smoke.js` (see the [README](../README.md#maintenance-scripts)) runs 118 checks covering all 59 endpoints against a running server. It cleans up after itself. Use it after a database reset or a deployment.
+**Live check against a real database:** `backend/scripts/api-smoke.js` (see the [README](../README.md#maintenance-scripts)) walks the real workflows and calls all 55 endpoints as every role against a running server. It cleans up after itself. Use it after a database reset or a deployment.
 
 ## Isolation: why tests never reach real data
 
@@ -26,11 +26,13 @@ Four levels, each with one tool, and none of them can touch a real database. The
   - `authorization.test.js`: every endpoint × every role (in `helpers/permissionMatrix.js`), plus 401 without a token.
   - `routeInventory.test.js`: every route the app serves is in the matrix and in [API.md](API.md), and nothing stale is listed.
   - `security.test.js`: identity from the token, own-data rules, query-operator injection, validation.
-  - `booking.test.js`: one booking per slot (including simultaneous bookings), windows, IST, course groups, special Saturdays, admin overrides, user deletion.
-  - `requests.test.js`: the hall and auditorium workflow, including simultaneous approvals.
+  - `booking.test.js`: one booking per slot (including simultaneous bookings and a booking racing a new class), windows, freeing, who sees what, special Saturdays, holidays.
+  - `timetable.test.js`: who may edit which class, room and faculty clashes, electives, freeing and restoring one date, classes added over bookings.
+  - `academic.test.js`: programs, courses, semesters, registering and editing users, facility capacity and renaming.
+  - `requests.test.js`: halls: direct faculty bookings, requests, simultaneous approvals and bookings.
   - `accounts.test.js`: password change and reset, 401 reasons, the token algorithm.
-  - `facilityDelete.test.js`: a facility still in use (bookings, timetabled classes, open requests) can't be deleted (K6).
-  - `requestPdf.test.js`, `paging.test.js`, `weekViews.test.js`, `migration*.test.js`, `app.test.js` (headers, CORS, rate limit, errors).
+  - `facilityDelete.test.js`: a facility still in use (bookings, weekly classes, open requests) can't be deleted (K6).
+  - `requestPdf.test.js`, `paging.test.js`, `migration.test.js`, `app.test.js` (headers, CORS, rate limit, errors).
 
 Helpers in `tests/helpers/testApp.js` start the database, build the app, create users per role and freeze time.
 
@@ -50,7 +52,7 @@ npm test
 npm run report                    # HTML report; traces are kept for failed tests
 ```
 
-The journeys cover sign-in and sign-out, expired sessions, each role's menu and blocked pages, booking on both pages, a two-browser race for one slot, the request → approval → history flow with the PDF, withdrawal, user, facility, enrollment, timetable and calendar management, and phone layouts without sideways scrolling.
+The journeys cover sign-in and sign-out, expired sessions, each role's menu and blocked pages, booking and freeing on the facility pages, a two-browser race for one slot, building a class timetable and freeing one date, direct hall bookings, the request → approval → history flow with the PDF, user, facility and academic setup, and phone layouts without sideways scrolling.
 
 The same harness also rebuilds the user manuals: `npm run manuals` uses `playwright.manuals.config.js` and the specs in `e2e/manuals/`, which the normal test run never picks up. See [CONTRIBUTING.md](../CONTRIBUTING.md#user-manuals).
 

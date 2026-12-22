@@ -37,14 +37,16 @@
 |---|---|
 | "This period has already started" / "This date is in the past" | Only future periods can be booked, in India time (IST). |
 | "Bookings can be made at most 60 days ahead" / "Student reps can book only for today and the next 6 days" | The role's booking window. |
-| "… is a holiday" / "… is not a working day" | Weekends, and holidays on the calendar. A special Saturday must be added on Timetable & Calendar. |
+| "… is a holiday" / "… is not a working day" | Weekends, and holidays on the calendar. A special Saturday must be added under Academic Setup. |
 | "KP101 is already booked for this period" | Someone else got it first, or a class holds the room. The page reloads with the current state. |
 | "You already have a room or lab in this period" | One room or lab, plus one projector, per period. |
-| "You can only free bookings you made yourself" | Timetabled classes and other people's bookings are freed by an admin (Facility Usage page). |
+| "You can only free bookings you made yourself" | Ask the person who booked it, or an admin. A timetabled class can be freed by its student reps, its faculty member or an admin. |
 | "Hall already booked for this time slot" | An accepted request overlaps. Pick another time. |
-| The auditorium request page lists no venues | Run `migrate-phase5.js`, or add an auditorium on Facilities and allow bookings. |
-| A booked room doesn't show in a student's timetable | Week views rebuild automatically. Saving that faculty member's enrollment again forces a rebuild. Check that the student is enrolled with that faculty member, since course groups are per faculty. |
-| Weeks beyond about 60 days show nothing | Weeks are generated 60 days ahead at startup. Use "Generate week timetables" on Timetable & Calendar for later dates. |
+| "Your account has no class yet" on Class Timetable | The admin sets the rep's program, year and batch under Users → Edit. |
+| "No current semester" on Class Timetable | The admin adds the semester's dates under Academic Setup. |
+| "… is already taken in this period by …" | Another class has that room or faculty member then. Choose another, or ask that class's reps. |
+| A class doesn't appear on a date | Check that the date is inside the semester, isn't a holiday, and that the class wasn't freed (Class Timetable → the class → Free a date). |
+| The server logs "This database still has data from before class timetables" | Run the migration in [MIGRATION.md](MIGRATION.md). |
 
 ## Email
 

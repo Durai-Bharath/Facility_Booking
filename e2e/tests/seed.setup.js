@@ -5,7 +5,7 @@
 const fs = require('fs')
 const path = require('path')
 const { test, expect } = require('@playwright/test')
-const { must, adminToken, PASSWORD, PERIOD_TIMES, day, call } = require('../support/api')
+const { must, adminToken, tokenOf, PASSWORD, day } = require('../support/api')
 
 test('the frontend build talks only to its own /api proxy', () => {
   // The developer's frontend/.env may point at a real backend; the E2E build must not contain it.
@@ -23,37 +23,36 @@ test('seed the shared data', async () => {
   const admin = await adminToken()
 
   for (const f of [
-    { name: 'KP101', type: 'room' }, { name: 'KP102', type: 'room' }, { name: 'KP103', type: 'room' },
-    { name: 'CS Lab 1', type: 'lab' }, { name: 'CS Lab 2', type: 'lab' },
+    { name: 'KP101', type: 'room', capacity: 60 }, { name: 'KP102', type: 'room', capacity: 60 }, { name: 'KP103', type: 'room', capacity: 40 },
+    { name: 'CS Lab 1', type: 'lab', capacity: 30 }, { name: 'CS Lab 2', type: 'lab', capacity: 30 },
     { name: 'P1', type: 'projector' }, { name: 'P2', type: 'projector' },
     { name: 'Seminar Hall A', type: 'hall', location: 'Block C', capacity: 120, features: ['Projector'] },
-    { name: 'Seminar Hall B', type: 'hall' },
-    { name: 'Vivekananda Auditorium', type: 'auditorium', location: 'Block A', capacity: 500, features: ['AC'] },
-    { name: 'Tag Auditorium', type: 'auditorium', location: 'Block B', capacity: 300 },
+    { name: 'Seminar Hall B', type: 'hall', capacity: 80 },
   ]) await must(admin, 'POST', '/facilities', f)
 
-  for (const [userId, role] of [['fac1', 'faculty'], ['fac2', 'faculty'], ['sec1', 'secretary'], ['rep1', 'student_rep'], ['stu1', 'student']]) {
-    await must(admin, 'POST', '/register', { userId, password: PASSWORD, role, email: `${userId}@example.test` })
-  }
+  await must(admin, 'POST', '/programs', { name: 'BE CSE', years: 4, batches: ['P', 'Q', 'N'] })
+  await must(admin, 'POST', '/programs', { name: 'ME CSE', years: 2 })
+  for (const [code, name] of [['CS101', 'Data Structures'], ['CS102L', 'Data Structures Lab'], ['CS201', 'DBMS']]) await must(admin, 'POST', '/courses', { code, name })
+  const semester = await must(admin, 'POST', '/semesters', { name: 'E2E Semester', startDate: day(-14), endDate: day(100) })
 
-  await must(admin, 'POST', '/enrollment', {
-    facultyId: 'fac1', staffName: 'Dr. Meena', courses: [
-      { courseCode: 'CS101', courseName: 'Data Structures', lab: false, studentReps: ['rep1'], students: ['stu1'] },
-      { courseCode: 'CS102L', courseName: 'Data Structures Lab', lab: true, studentReps: ['rep1'], students: ['stu1'] },
-    ],
-  })
+  const register = (userId, role, extra) => must(admin, 'POST', '/register', { userId, password: PASSWORD, role, email: `${userId}@example.test`, ...extra })
+  await register('fac1', 'faculty', { name: 'Dr. Meena' })
+  await register('fac2', 'faculty', { name: 'Dr. Arjun' })
+  await register('csea1', 'csea')
+  // rep1 and rep2 represent the same class; rep3 another one.
+  await register('rep1', 'student_rep', { program: 'BE CSE', year: 2, batch: 'P' })
+  await register('rep2', 'student_rep', { program: 'BE CSE', year: 2, batch: 'P' })
+  await register('rep3', 'student_rep', { program: 'BE CSE', year: 2, batch: 'Q' })
 
-  // fac1 teaches CS101 in KP101 in periods 1 and 3 every weekday, and the lab in CS Lab 1 in period 5 Mon/Wed/Fri.
-  const periods = []
-  for (let d = 1; d <= 5; d++) for (let p = 1; p <= 8; p++) {
-    const cls = (p === 1 || p === 3) ? { courseCode: 'CS101', staffName: 'Dr. Meena', roomNo: 'KP101', free: false }
-      : (p === 5 && d % 2 === 1) ? { courseCode: 'CS102L', staffName: 'Dr. Meena', lab: 'CS Lab 1', free: false } : {}
-    periods.push({ periodNo: p, day: d, free: true, roomNo: '', courseCode: '', staffName: '', lab: '', startTime: PERIOD_TIMES[p - 1][0], endTime: PERIOD_TIMES[p - 1][1], ...cls })
+  // Batch P: CS101 by fac1 in KP101 in periods 1 and 3 every weekday, and its lab in period 5 on Mon/Wed/Fri.
+  const rep1 = await tokenOf('rep1')
+  const add = (d, periodNo, courseCode, facilityName) => must(rep1, 'POST', '/timetable/entries', { semesterId: semester._id, day: d, periodNo, courseCode, facultyId: 'fac1', facilityName })
+  for (let d = 1; d <= 5; d++) {
+    await add(d, 1, 'CS101', 'KP101')
+    await add(d, 3, 'CS101', 'KP101')
+    if (d % 2 === 1) await add(d, 5, 'CS102L', 'CS Lab 1')
   }
-  await must(admin, 'POST', '/timetable', { userId: 'fac1', periods })
-  await must(admin, 'POST', '/admin/generate-weektables', { tillDate: day(70) })
 
   // Sanity: the server's "today" is the pinned Monday.
-  const week = await call((await require('../support/api').tokenOf('stu1')), 'GET', '/weekperiod-details')
-  expect(week.status).toBe(200)
+  expect((await must(rep1, 'GET', `/my-day?date=${day(0)}`)).items).toHaveLength(3)
 })

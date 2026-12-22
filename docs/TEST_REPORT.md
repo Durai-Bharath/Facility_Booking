@@ -317,3 +317,12 @@ Reported: other users' bookings visible, "Missing fields" when booking, errors l
 - **Bug found:** after clean-up, 11 week views remained for a deleted test user. Fixed in `services/schedule.js`. New regression test (fails without the fix, passes with it). Backend **498 passed**, lint clean.
 - After the fix: **118/118 twice in a row**, nothing tagged left. Two early runs had stopped before their clean-up and left 80 test timetable periods; I removed them (all had only the test course codes) and the script now cleans that case.
 - The dev database now holds what the server creates on first start: the `admin` account and its 11 week views.
+
+## Run 11: class timetables and the CSEA role (2026-12-22)
+
+- Backend: **16 files, 414 tests, all passed.** Lint clean. (Fewer than before because the role matrix lost the student role and the removed endpoints.)
+- Frontend: **29 files, 107 tests, all passed.** Lint 0 problems. Build succeeds.
+- End-to-end: the first run had 2 failures, both wrong locators in new tests. After fixing them, **42 passed, three runs in a row.** Ports were free afterwards.
+- Live check (`scripts/api-smoke.js`) against the running server on a throwaway database: **337/337 checks, 55/55 endpoints** on an empty database, and 335/335 after `seed-dev.js` had filled it (it then uses the existing semester, so it runs two checks fewer).
+- Manuals rebuilt: 9 passed; admin 14 pages, student rep 13, faculty 9, CSEA 8.
+- Not tested: email content, PDF receipt layout, Firefox and Safari, a real screen reader, speed on Atlas.

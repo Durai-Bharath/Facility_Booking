@@ -1,36 +1,77 @@
 # Administrator manual
 
-The administrator manages users, facilities, courses, timetables and the calendar, decides hall and auditorium requests, and can free any booking. Administrators don't book facilities themselves.
+The administrator manages users, facilities, the academic setup and class timetables, decides hall requests, and can free any period. Administrators don't book facilities themselves.
 
 | Page | What it is for |
 |---|---|
-| Home | Requests waiting for a decision, with shortcuts |
-| Requests | Accept or reject hall and auditorium requests |
+| Home | Hall requests waiting for a decision, with shortcuts |
+| Class Timetables | Every class's weekly timetable |
+| Classrooms, Labs, Projectors | Who uses what on a date; free any period |
+| Halls | Hall bookings on a date; withdraw one |
+| Requests | Accept or reject hall requests |
 | History & Reports | Every booking made or freed, every hall request, with CSV download |
-| Facility Usage | Who uses what on a date; free a booking or withdraw a hall booking |
-| Facilities | Add facilities, stop or allow bookings, delete |
-| Course Enrollment | Each faculty member's courses, students and student reps |
-| Timetable & Calendar | Faculty timetables, week generation, special Saturdays, holidays |
-| Users | Register users (one or from CSV), set passwords, delete users |
+| Facilities | Add, edit and delete facilities; stop or allow bookings |
+| Academic Setup | Semesters, programs, courses, holidays, special working days |
+| Users | Register, edit and delete users; set passwords |
 | Account | Change your own password |
 
 ![Home for the administrator](images/home-admin.jpg)
 
 @include _start.md
 
+## Before a semester starts
+
+1. **Academic Setup → Semesters:** add the semester's first and last day.
+2. **Academic Setup → Programs and Courses:** check that every program, batch and course is there.
+3. **Facilities:** check the rooms and labs, with their capacity.
+4. **Users:** register the faculty, and the student reps of each class. At the start of an academic year, use **Edit** to move reps to their new year.
+5. The student reps, or you, fill in the **Class Timetables**.
+
+## Academic Setup
+
+![Academic Setup](images/admin-academic.jpg)
+
+- **Semesters**: classes reserve their rooms from the first to the last day. Semesters can't overlap. Changing the dates applies at once.
+- **Programs**: a name, the number of years, and the batches separated by commas (leave empty if there are none). One class is a program, a year and a batch.
+- **Courses**: the list that timetables choose from. The code can't be changed later; the name can.
+- **Holidays**: one or more dates with a label. No classes take place and nothing can be booked. Bookings already made for that day are kept, so free them if needed.
+- **Special working days**: make a Saturday a working day, optionally following a weekday's timetable.
+
+Programs, courses and semesters that are in use can't be deleted.
+
+![Programs and their batches](images/admin-programs.jpg)
+
+## Class Timetables
+
+Choose the **Program**, **Year** and **Batch** to see that class's timetable. Its student reps see and edit the same one.
+
+![Class Timetables](images/admin-timetable.jpg)
+
+- **+ Add** puts a class into a period: pick the course, faculty member and room or lab. Its room is reserved every week of the semester. A room or faculty member another class already has at that time is greyed out, with the name of that class.
+- Choose a class to **free one date**, **edit** it, or **remove** it for the whole semester.
+- Bookings that already hold the room on some dates are kept, and the page lists them.
+
+## Classrooms, Labs, Projectors and Halls
+
+Pick a date to see who uses each facility in each period: the course, class and faculty member, or who booked it.
+
+![Classrooms for the administrator](images/admin-classrooms.jpg)
+
+**Free** works on every period that hasn't started. A booking is removed; a class gives up its room **for that date only**. The people affected are emailed when mail is set up.
+
+**Halls** lists the confirmed hall bookings of a date. **Withdraw** cancels one and emails the person who booked it.
+
+![Halls for the administrator](images/admin-halls.jpg)
+
 ## Requests
 
-**Requests** lists the hall and auditorium requests waiting for a decision. Filter hall requests by role with the chips.
+Hall requests from CSEA and student reps that wait for a decision. Faculty book halls directly, so theirs appear under Halls instead.
 
 ![Requests](images/admin-requests.jpg)
 
 - **View PDF** opens the supporting document in a new tab.
-- **Accept** books the hall or auditorium for that time. Any other pending request for an overlapping time at the same place is **rejected automatically**. When mail is set up, the requester of a hall gets an email receipt.
+- **Accept** books the hall. Any other pending request for an overlapping time is **rejected automatically**, and the requester gets an email receipt when mail is set up.
 - **Reject** declines the request.
-
-Both ask for confirmation first. A request that someone else has decided in the meantime can't be decided again.
-
-![Confirming a decision](images/admin-accept-dialog.jpg)
 
 ## History & Reports
 
@@ -38,53 +79,27 @@ Two tabs: **Bookings** (every booking made or freed, newest first) and **Hall re
 
 ![History & Reports](images/admin-history.jpg)
 
-## Facility Usage
-
-Pick a date to see every room, lab and projector by period (who booked it, or whose class it is), and below it the accepted hall and auditorium bookings.
-
-![Facility Usage](images/admin-usage.jpg)
-
-- **Free** (on a booked period) releases it. A booking is removed; a timetabled class is cancelled **for that date only**. The people affected are emailed when mail is set up.
-- **Withdraw** (on a hall booking) cancels that accepted booking and emails the requester.
-
 ## Facilities
 
-Add a facility with its **Name** and **Type** (room, lab, projector, hall, auditorium). For halls and auditoriums, add **Location**, **Capacity** and **Features**, which are shown to people making requests.
+Add a classroom, laboratory, projector or seminar hall. Rooms, labs and halls need a **Capacity** (seats). **Location** and **Features** are optional.
 
 ![Facilities](images/admin-facilities.jpg)
 
-- **Stop bookings** hides a facility from the booking and request pages; existing bookings stay. **Allow bookings** reverses it.
-- **Delete** removes a facility that is no longer used. It is refused while the facility has bookings or timetabled classes from today on, or pending or accepted requests, and the message says what blocks it. Use **Stop bookings** instead, or free the bookings and change the timetables first. Past bookings and history keep the name.
-
-## Course Enrollment
-
-Pick a faculty member and enter their name as shown to students, then their courses: code, name, whether it's a lab, and the student reps and students (by user ID). Saving updates everyone's timetable.
-
-![Course Enrollment](images/admin-enrollment.jpg)
-
-A course group is one faculty member's course. Two faculty members can teach the same course code to different sections; their bookings stay separate.
-
-## Timetable & Calendar
-
-Four tabs:
-
-- **Build timetable**: pick a faculty member. Their enrolled courses appear as buttons. Set a default room and lab, choose a course, then choose the periods it runs in. Edit a cell to change its room or lab, then **Save timetable**. If existing bookings now clash with a class, they are listed for you to free if needed.
-- **Generate weeks**: timetables are prepared 60 days ahead automatically. Generate further ahead (up to 400 days) here.
-- **Special working days**: make a Saturday a working day, optionally following a weekday's timetable (for example "follows Monday"). Removing one removes its classes but keeps bookings made for it.
-- **Holidays**: add one or more dates with a label. Nothing can be booked on a holiday. Bookings already made for that day are kept, so free them on Facility Usage if needed.
-
-![Timetable & Calendar](images/admin-timetable.jpg)
+- **Edit** changes the name and details of any facility. A new name also changes in existing bookings and timetables.
+- **Stop bookings** hides a facility from the booking pages and timetable lists; what is already booked stays. **Allow bookings** reverses it.
+- **Delete** is refused while the facility has bookings, weekly classes or open requests, and the message says what blocks it. Past bookings and history keep the name.
 
 ## Users
 
-- **Register user**: user ID, password (up to 72 characters), email and role.
-- **Bulk register**: paste or upload a CSV with the columns `userId,password,role,email` (a header line is optional). Rows are checked one by one and the result lists what was created and what failed, and why (for example "Already exists").
-- **Manage users**: search and filter by role. **Set password** gives a user a new password and signs them out everywhere. **Delete** removes a user. Their booking history is kept, their future bookings are freed, and their open requests are withdrawn. You can't delete or reset your own account here; use **Account**.
+![Registering a user](images/admin-users.jpg)
 
-![Users](images/admin-users.jpg)
+- **Register user**: the role, user ID, password and email. For a **student rep**, choose the program, year and batch; register several reps for the same class the same way. For **faculty**, enter the name shown in timetables.
+- **Bulk register**: paste or upload a CSV with the columns `userId,password,role,email,name,program,year,batch`. Roles are `admin`, `csea`, `faculty` and `student_rep`. Leave columns a role doesn't need empty. The result lists what was created, and what failed and why.
+- **Manage users**: search and filter. **Edit** changes the email, a faculty member's name or a rep's class. **Set password** gives a new password and signs the user out everywhere. **Delete** keeps their history, frees their future bookings and withdraws their open requests. A faculty member who is still in a class timetable can't be deleted.
+
+![Managing users](images/admin-manage-users.jpg)
 
 ## Good practice
 
-- Generate weeks after big timetable or calendar changes, and before a new term.
 - To retire a facility, choose **Stop bookings** first; delete it once nothing uses it any more.
 - Download History CSVs regularly if you need records outside the system.

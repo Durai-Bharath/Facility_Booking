@@ -502,3 +502,25 @@ API change a caller could notice: `DELETE /api/facilities/:id` can now answer 40
 | `backend/scripts/api-smoke.js`: every endpoint, every role, against a running server; cleans up after itself | So a database reset or a deployment can be checked against the real stack, not only in-memory tests | 118/118 on the dev cluster, twice |
 | `rebuildViews` skips users that no longer exist | Deleting a faculty member, then a rep who had booked for their course, re-created the deleted faculty member's week views | `booking.test.js` "never rebuilds week views for a user who is already deleted" |
 | `frontend/.env` (local, not committed): `VITE_BACKEND_URL` commented out | It sent the local frontend to the deployed backend, which runs the original code. That caused all four reported errors | Requests through `localhost:5173/api` reach the local backend |
+
+## Class timetables and the CSEA role (2026-12-22, branch `feature/class-timetables`)
+
+Ten requested changes. The decisions, including details I chose, are in [DECISIONS.md](DECISIONS.md#class-timetables-and-the-csea-role-2026-12-22).
+
+| # | Change | Verified by |
+|---|---|---|
+| 1 | Roles are admin, CSEA (formerly secretary), faculty and student rep | Role matrix over every endpoint; menu tests |
+| 2, 8 | Student reps are registered with program, year and batch from dropdowns; several per class. Programs are managed by the admin. Users can be edited | `academic.test.js`, E2E user management |
+| 3 | Auditoriums removed: model, routes, page, receipts, data (migration) | `migration.test.js` |
+| 4 | Capacity is required for rooms, labs and halls, and shown where people choose | `academic.test.js`, `facilityTypes.test.js`, E2E |
+| 5 | Faculty book halls directly; overlapping pending requests are rejected | `requests.test.js`, E2E halls |
+| 6 | Every facility can be edited, including its name, which follows into bookings, timetables and requests | `academic.test.js`, E2E facilities |
+| 7 | Course enrollment removed. The course list and semesters replace it | `academic.test.js`, E2E academic setup |
+| 9 | Class timetables, edited by reps and the admin from dropdowns; clashes blocked by unique indexes; one date freed or restored by reps, the faculty member or the admin | `timetable.test.js`, `TimetablePage.test.jsx`, E2E timetable |
+| 10 | Classrooms, Labs, Projectors and Halls are separate pages with Free where allowed; the admin frees anything | `booking.test.js`, `FacilityGridPage.test.jsx`, E2E booking |
+
+**Structure.** Stored per-user week views and generated class reservations are gone: `services/schedule.js` works out a date from the timetable, semester and calendar. That removed the "generate weeks" step and the code that kept the copies in step.
+
+**API.** Removed: `/weekperiod-details`, `/rooms`, `/labs`, `/projectors`, `/book-*`, `/free-period`, `/faculty/facilities/*`, `/facilities/projectors`, `/facilities/auditoriums`, `/audi-*`, `/enrollment/*`, `/admin/weektable-coverage`, `/admin/generate-weektables`, `/admin/free-slot-period`. Added: `/bookings`, `/my-day`, `/programs`, `/courses`, `/semesters`, `/timetable/*`, `PUT /users/:userId`. See [API.md](API.md).
+
+**Scripts.** `migrate-class-timetables.js` replaces the Phase 3 and 5 migrations and `drop-enrollments.js`. `seed-dev.js` and `api-smoke.js` are rewritten for the new model.

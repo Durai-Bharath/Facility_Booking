@@ -15,7 +15,7 @@ function buildHallReceiptPdf(booking) {
       .fontSize(11)
       .font('Helvetica')
       .fillColor('#555555')
-      .text('Your hall booking request has been approved.', { align: 'center' });
+      .text('Your hall booking is confirmed.', { align: 'center' });
     doc.moveDown(1);
 
     doc.moveTo(50, doc.y).lineTo(545, doc.y).strokeColor('#cccccc').stroke();

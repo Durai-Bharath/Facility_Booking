@@ -12,10 +12,8 @@ The usual setup is the backend on **Render** (a Node web service), the frontend 
    1. Take a backup: `mongodump --uri "<prod URI>" --out backup-$(date +%F)`.
    2. From `backend/`, with `MONGODB_URI` set to production and `NODE_ENV=production`, dry-run the migrations, then apply them in order:
       ```bash
-      node scripts/migrate-phase3.js
-      node scripts/migrate-phase3.js --confirm --allow-production
-      node scripts/migrate-phase5.js
-      node scripts/migrate-phase5.js --confirm --allow-production
+      node scripts/migrate-class-timetables.js
+      node scripts/migrate-class-timetables.js --confirm --allow-production
       ```
    Read each dry-run report before applying ([MIGRATION.md](MIGRATION.md)). Both scripts are safe to run again.
 
@@ -46,7 +44,7 @@ Environment variables (all are described in `backend/.env.example`):
 
 If a setting is wrong, the server logs `Invalid configuration:` followed by every problem, and exits. Render shows this in the deploy log.
 
-On start the log should show `Starting in production mode`, `MongoDB connected (<host>)`, `Server running on port …` and, shortly after, `Week views ready (…)`.
+On start the log should show `Starting in production mode`, `MongoDB connected (<host>)`, and `Server running on port …`. A warning about old data means the migration hasn't run.
 
 ## 3. Frontend (Vercel or any static host)
 
@@ -65,15 +63,14 @@ The app uses browser routing, so the host must answer every path with `index.htm
 2. Open the frontend and sign in as an admin. Home shows "… waiting for a decision", which means the API and database are reachable.
 3. Open **any page except Home and reload it**: it should load, not show a 404 (this checks the SPA fallback).
 4. Facility Booking (as faculty): book a free period, then free it from Today's Periods.
-5. Auditorium Request lists the auditoriums (if not, the Phase 5 migration hasn't run).
+5. Class Timetables lists the programs (if not, the migration hasn't run). Add the semester, courses, capacities and reps' classes as described in [MIGRATION.md](MIGRATION.md#procedure).
 6. If mail is configured, accept a test hall request and check that the receipt arrives.
 
 ## 5. Rolling back
 
 - **Code:** redeploy the previous commit on Render and Vercel.
-- **Data:** the migrations only add data, apart from removing orphaned periods and duplicate week views (both rebuilt), so older versions ignore the new collections. To return to exactly the earlier state, run `mongorestore --drop` from the backup taken in step 1.5.
+- **Data:** the migration deletes data that older versions need (enrollments, timetables, auditoriums, student accounts). To go back to an older version, run `mongorestore --drop` from the backup taken in step 1.5.
 
 ## 6. Before the first production deploy of this version
 
 - Rotate every credential that existed in plain text ([KNOWN_ISSUES.md](KNOWN_ISSUES.md) K1).
-- Confirm the auditorium details the Phase 5 migration created (Vivekananda: Block A, 500 seats; Tag: Block B, 300 seats) on the Facilities page.

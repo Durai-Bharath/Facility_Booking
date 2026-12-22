@@ -28,16 +28,18 @@ app.js            helmet → CORS allow-list → JSON (1 MB) → /health → /ap
 
 | Service | Responsibility |
 |---|---|
-| `services/booking.js` | Booking and freeing rooms, labs and projectors: working day, period not yet started, the role's window, one room or lab plus one projector per period, course groups (Q7), the database-enforced one-booking-per-slot rule, history, admin release. Both booking pages call it. |
-| `services/schedule.js` | The calendar and week views: what runs on a date (holidays, special Saturdays following a weekday), turning timetables into class reservations, and rebuilding users' week views. `ensureWeeks` generates weeks ahead; it runs at startup for the 60-day window. |
-| `services/requests.js` | The hall and auditorium workflow: request rules, an admin decision under a lock (accepting rejects overlapping pending requests), and withdrawing your own request. |
-| `services/accounts.js` | Deleting a user: keep history, release future bookings, withdraw requests, rebuild the affected views (Q10). |
+| `services/schedule.js` | What happens on a date: the calendar (holidays, special Saturdays), the semester, and which timetabled classes take place. Worked out on demand; nothing is generated. Also lets existing bookings win over classes added later. |
+| `services/timetable.js` | Class timetables: who may edit which class, dropdown choices, clash checks, freeing and restoring one date. |
+| `services/booking.js` | Booking and freeing rooms, labs and projectors: working day, period not yet started, the role's window, one room or lab plus one projector per period. Also the "who uses what" view and My Day. |
+| `services/requests.js` | Halls: direct booking by faculty, requests by CSEA and student reps, and the admin's decision, all under a lock (accepting rejects overlapping pending requests). |
+| `services/classes.js` | Programs, and classes as program + year + batch. |
+| `services/facilities.js`, `services/accounts.js` | Creating, editing (including renaming everywhere) and guarded deleting of facilities and users. |
 
-**Startup** (`src/server.js`): load and validate the configuration → connect to MongoDB (logging only the host) → create the first admin if configured and none exists → listen → generate week views in the background. A request that needs a week generates it itself, so nothing waits for startup. On `SIGTERM` or `SIGINT` the server stops accepting connections and closes the database.
+**Startup** (`src/server.js`): load and validate the configuration → connect to MongoDB (logging only the host) → create the first admin if configured and none exists → listen. It logs a warning if the database still needs the migration. On `SIGTERM` or `SIGINT` the server stops accepting connections and closes the database.
 
 **Errors.** Services throw `AppError(status, message)`, and Express 5 passes thrown and rejected errors to `errorHandler`. The handler turns known library errors (validation, duplicate key, upload size, bad JSON) into `4xx` responses, logs anything else, and answers `500 INTERNAL_ERROR`. The client always gets `{ error, code }`.
 
-**Consistency without transactions.** The unique `reservations` indexes make the database reject double bookings, even when two arrive at the same moment. Accepting a request takes a named lock (a `locks` document with a TTL). Week views are a cache rebuilt from the source data, so a failed rebuild can always be repeated. See [KNOWN_ISSUES.md](KNOWN_ISSUES.md) K7 for what this doesn't cover.
+**Consistency without transactions.** Unique indexes make the database reject a second booking of a slot, and a room or faculty member used by two classes, even when two requests arrive at the same moment. Booking a room and adding a class to it take the same named lock (a `locks` document with a TTL), and so does accepting hall bookings. See [KNOWN_ISSUES.md](KNOWN_ISSUES.md) K7 for what this doesn't cover.
 
 ## Frontend (`frontend/src`)
 
@@ -49,7 +51,7 @@ main.jsx → App.jsx         BrowserRouter, AuthProvider, FeedbackProvider, Erro
   components/layout/       AppLayout (header, menu drawer on small screens, skip link) and PageHeader
   components/ui/           Button, Field, DataTable, DayGrid, Tabs, StatusBadge, loading/error/empty states,
                            toast and confirm dialog, date picker
-  features/<area>/         pages for auth, home, account, booking, requests, admin; each has an api.js with its calls
+  features/<area>/         pages for auth, home, account, booking, timetable, requests, admin; each has an api.js with its calls
   hooks/useApi.js          load data for a page: loading, error, data, reload (ignores answers to superseded requests)
   hooks/usePagedApi.js     the same for paged lists, with loadMore
   lib/                     apiClient (axios, base URL, 401 handling), session storage, campusTime (IST), errors,
@@ -64,14 +66,16 @@ main.jsx → App.jsx         BrowserRouter, AuthProvider, FeedbackProvider, Erro
 ## Data flow for a booking
 
 ```
-Facility Booking page ──POST /api/faculty/facilities/book {date, slot, facility, type}──▶ routes/facultyRoutes.js
-   auth → requirePermission('bookByDate') → validate(schemas.booking.bookByDate)
+Classrooms page ──POST /api/bookings {date, periodNo, facilityName, type}──▶ routes/bookRoutes.js
+   auth → requirePermission('book') → validate(schemas.booking.create)
    └─▶ services/booking.book(user, …)
          working day? period not started? within the role's window? facility bookable?
-         user already has a room/lab (or projector) then? class in that room?
-         Reservation.create(...)  ← unique index: a second booking of the slot gets 409
-         rebuild the week views of the user and their course group; write history
-◀── 200 { message } → toast, grid reloads       or   409 { error: "KP101 is already booked for this period" } → toast
+         user (or their class) already has a room/lab, or a projector, then?
+         under the facility's lock:
+           does a timetabled class use it on that date?
+           Reservation.create(...)  ← unique index: a second booking of the slot gets 409
+         write history
+◀── 201 { message, id } → toast, grid reloads       or   409 { error: "KP101 is already booked for this period" } → toast
 ```
 
 ## Testing architecture

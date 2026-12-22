@@ -43,9 +43,14 @@ function toast(page, text) {
   return page.locator('[aria-live] [role="status"], [aria-live] [role="alert"]').filter({ hasText: text })
 }
 
-/** The row for period N on Today's Periods / My Timetable. */
+/** The row for period N on Today's Periods. */
 function periodRow(page, n) {
   return page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: `Period ${n}`, exact: true }) })
 }
 
-module.exports = { test, expect: base.expect, signIn, newUserPage, confirmDialog, toast, periodRow }
+/** The cell of a facility's row for period N on the Classrooms, Labs and Projectors pages. */
+function gridCell(page, facility, period) {
+  return page.getByRole('row', { name: new RegExp(`^${facility}\\b`) }).getByRole('cell').nth(period - 1)
+}
+
+module.exports = { test, expect: base.expect, signIn, newUserPage, confirmDialog, toast, periodRow, gridCell }

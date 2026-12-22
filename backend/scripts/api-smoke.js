@@ -4,11 +4,12 @@
  * Usage (from backend/, with the server already running):
  *   node scripts/api-smoke.js [baseUrl]        # default http://localhost:8080
  *
- * Signs in with ADMIN_USERID / ADMIN_PASSWORD from .env, creates its own users (zt_*) and facilities
- * (ZT *), walks real workflows for every role, checks every role against every endpoint, then deletes
- * what it created and confirms nothing tagged is left. Refuses a server whose database is production
- * unless --allow-production is given. Run the server with MAIL_USER= MAIL_PASS= so nothing is emailed.
+ * Signs in with ADMIN_USERID / ADMIN_PASSWORD from .env, creates its own records (users zt_*, everything
+ * else "ZT …"), walks the real workflows, calls every endpoint as every role and without a token, then
+ * deletes what it created and confirms nothing tagged is left. Refuses a production configuration unless
+ * --allow-production is given. Run the server with MAIL_USER= MAIL_PASS= so nothing is emailed.
  */
+const fs = require('fs');
 const path = require('path');
 require('dotenv').config({ path: path.join(__dirname, '..', '.env'), quiet: true });
 const mongoose = require('mongoose');
@@ -17,372 +18,210 @@ const { buildConfig } = require('../src/config');
 const { todayStr, addDays, dayOfWeek } = require('../src/lib/campusTime');
 
 const BASE = (process.argv.find((a) => /^https?:\/\//.test(a)) || 'http://localhost:8080').replace(/\/$/, '');
-const API = `${BASE}/api`;
 const PASSWORD = 'Zt-smoke-123';
-const USERS = { fac: 'zt_fac', fac2: 'zt_fac2', sec: 'zt_sec', rep: 'zt_rep', stu: 'zt_stu' };
-const ROLE_OF = { zt_fac: 'faculty', zt_fac2: 'faculty', zt_sec: 'secretary', zt_rep: 'student_rep', zt_stu: 'student' };
-const BULK = ['zt_bulk1', 'zt_bulk2'];
-const F = { room1: 'ZT Room 1', room2: 'ZT Room 2', lab: 'ZT Lab 1', proj: 'ZT Projector 1', hall: 'ZT Hall', audi: 'ZT Auditorium' };
-const PERIOD_TIMES = [['08:30', '09:20'], ['09:25', '10:15'], ['10:30', '11:20'], ['11:25', '12:15'], ['13:10', '14:00'], ['14:05', '14:55'], ['15:00', '15:50'], ['15:55', '16:45']];
-const PDF = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n');
+const PDF = Buffer.from('%PDF-1.4\n%%EOF\n');
+const ROLE_USER = { faculty: 'zt_fac', csea: 'zt_csea', student_rep: 'zt_rep' };
+const TAGGED = /^ZT /;
 
-const results = [];
-const covered = new Set();
 const tokens = {};
+const covered = new Set();
+const failures = [];
+let checks = 0;
 
-async function call(token, method, url, { body, form, raw } = {}) {
-  const headers = {};
-  if (token) headers.Authorization = `Bearer ${token}`;
+function check(name, ok, detail = '') {
+  checks += 1;
+  if (!ok) failures.push(`${name}${detail ? `: ${detail}` : ''}`);
+}
+
+async function call(who, method, url, body, { form = false } = {}) {
+  const headers = tokens[who] ? { Authorization: `Bearer ${tokens[who]}` } : {};
   let payload;
   if (form) {
     payload = new FormData();
-    for (const [k, v] of Object.entries(form)) payload.append(k, v);
-  } else if (body !== undefined) {
+    for (const [k, v] of Object.entries(body)) payload.append(k, v);
+    payload.append('pdf', new Blob([PDF], { type: 'application/pdf' }), 'a.pdf');
+  } else if (body !== undefined && method !== 'GET') {
     headers['Content-Type'] = 'application/json';
     payload = JSON.stringify(body);
   }
-  const res = await fetch(`${API}${url}`, { method, headers, body: payload });
-  const type = res.headers.get('content-type') || '';
-  const data = raw || !type.includes('json') ? await res.arrayBuffer() : await res.json();
-  return { status: res.status, data, headers: res.headers };
+  const res = await fetch(`${BASE}/api${url}`, { method, headers, body: payload });
+  covered.add(`${method} /api${url.split('?')[0]}`);
+  const json = (res.headers.get('content-type') || '').includes('json');
+  return { status: res.status, data: json ? await res.json() : null };
 }
 
-/** Make a call, record it under its route template, and compare the status with what is expected. */
-async function check(label, who, method, url, route, expected, opts = {}, verify) {
-  const res = await call(tokens[who] ?? who, method, url, opts);
-  covered.add(`${method.toUpperCase()} /api${route}`);
-  const statusOk = [].concat(expected).includes(res.status);
-  let note = '';
-  if (statusOk && verify) {
-    try { note = verify(res.data, res) || ''; } catch (e) { note = `FAILED CHECK: ${e.message}`; }
-  }
-  const ok = statusOk && !note.startsWith('FAILED');
-  if (!statusOk) note = `got ${res.status}${res.data?.error ? ` "${res.data.error}"` : ''}`;
-  results.push({ label, route: `${method.toUpperCase()} /api${route}`, who: typeof who === 'string' && who.length < 20 ? who : 'token', expected, status: res.status, ok, note });
-  return res;
+/** Calls and checks the status; returns the body. */
+async function expect(status, name, who, method, url, body, options) {
+  const r = await call(who, method, url, body, options);
+  check(name, r.status === status, `expected ${status}, got ${r.status} ${r.data?.error || ''}`);
+  return r.data;
 }
 
-function assert(cond, message) {
-  if (!cond) throw new Error(message);
+async function login(who, userId, password) {
+  const data = await expect(200, `login as ${userId}`, null, 'POST', '/login', { userId, password });
+  tokens[who] = data?.token;
 }
 
-/** The next n working days (Mon–Fri) after today, in campus time. */
-function nextWorkingDays(n, from = todayStr()) {
-  const out = [];
-  let d = from;
-  while (out.length < n) {
-    d = addDays(d, 1);
-    const w = dayOfWeek(d);
-    if (w >= 1 && w <= 5) out.push(d);
-  }
-  return out;
-}
-
-async function login(userId, password) {
-  const res = await call(null, 'POST', '/login', { body: { userId, password } });
-  if (res.status !== 200) throw new Error(`login ${userId} failed: ${res.status}`);
-  tokens[userId] = res.data.token;
-  return res.data.token;
-}
-
-async function main() {
-  const config = buildConfig(process.env);
-  const admin = config.initialAdmin;
-  if (!admin) throw new Error('ADMIN_USERID, ADMIN_PASSWORD and ADMIN_EMAIL must be set in .env');
-
-  const health = await fetch(`${BASE}/health`).then((r) => r.json()).catch(() => null);
-  if (!health || !('database' in health)) throw new Error(`${BASE} is not this version of the backend (no JSON /health)`);
-  if (health.database !== 'connected') throw new Error(`the server's database is ${health.database}`);
-
-  // ── Sign-in ─────────────────────────────────────────────────────────────
-  await check('login with a wrong password is refused', null, 'POST', '/login', '/login', 401, { body: { userId: admin.userId, password: 'wrong-password' } });
-  await check('admin signs in', null, 'POST', '/login', '/login', 200, { body: { userId: admin.userId, password: admin.password } }, (d) => { tokens.admin = d.token; });
-  await check('no token is refused', null, 'GET', '/users', '/users', 401);
-  await check('a forged token is refused', 'not-a-token', 'GET', '/users', '/users', 401);
-
-  // ── Facilities ───────────────────────────────────────────────────────────
-  const ids = {};
-  for (const [key, f] of Object.entries({
-    room1: { name: F.room1, type: 'room' }, room2: { name: F.room2, type: 'room' }, lab: { name: F.lab, type: 'lab' },
-    proj: { name: F.proj, type: 'projector' }, hall: { name: F.hall, type: 'hall', location: 'ZT Block', capacity: 60 },
-    audi: { name: F.audi, type: 'auditorium', location: 'ZT Block', capacity: 400, features: ['AC'] },
-  })) {
-    await check(`add facility ${f.name}`, 'admin', 'POST', '/facilities', '/facilities', 201, { body: f }, (d) => { ids[key] = d._id; });
-  }
-  await check('a duplicate facility name is refused', 'admin', 'POST', '/facilities', '/facilities', 409, { body: { name: F.room1, type: 'room' } });
-  await check('admin lists all facilities', 'admin', 'GET', '/Facilities', '/Facilities', 200, {}, (d) => assert(d.some((f) => f.name === F.room1), 'new room missing'));
-  await check('admin edits hall details', 'admin', 'PUT', `/facilities/${ids.hall}`, '/facilities/:id', 200, { body: { capacity: 80, features: ['Projector'] } });
-
-  // ── Users ────────────────────────────────────────────────────────────────
-  for (const [userId, role] of Object.entries(ROLE_OF)) {
-    await check(`register ${role} ${userId}`, 'admin', 'POST', '/register', '/register', 201, { body: { userId, password: PASSWORD, role, email: `${userId}@example.test` } });
-  }
-  await check('a duplicate user id is refused', 'admin', 'POST', '/register', '/register', 409, { body: { userId: USERS.fac, password: PASSWORD, role: 'faculty', email: 'x@example.test' } });
-  await check('bulk register: new users created, duplicate reported', 'admin', 'POST', '/register/bulk', '/register/bulk', 200, {
-    body: { users: [...BULK.map((u) => ({ userId: u, password: PASSWORD, role: 'student', email: `${u}@example.test` })), { userId: USERS.stu, password: PASSWORD, role: 'student', email: 'dup@example.test' }] },
-  }, (d) => assert(d.created?.length === 2 && d.failed?.length === 1, `created ${d.created?.length}, failed ${d.failed?.length}`));
-  for (const u of [...Object.keys(ROLE_OF), ...BULK]) await login(u, PASSWORD);
-  await check('admin lists users (no passwords)', 'admin', 'GET', '/users', '/users', 200, {}, (d) => {
-    const list = Array.isArray(d) ? d : d.users;
-    assert(list.some((u) => u.userId === USERS.fac), 'zt_fac missing');
-    assert(!JSON.stringify(list).includes('password'), 'password field returned');
-  });
-  await check('admin reads one user', 'admin', 'GET', `/users/${USERS.fac}`, '/users/:userId', 200);
-  await check('a user reads their own profile', USERS.fac, 'GET', `/users/${USERS.fac}`, '/users/:userId', 200);
-  await check("a user can't read someone else's profile", USERS.sec, 'GET', `/users/${USERS.fac}`, '/users/:userId', 403);
-
-  // ── Enrollment and timetable ─────────────────────────────────────────────
-  await check('enroll zt_fac in a course and a lab', 'admin', 'POST', '/enrollment', '/enrollment', [200, 201], {
-    body: {
-      facultyId: USERS.fac, staffName: 'ZT Faculty', courses: [
-        { courseCode: 'ZT101', courseName: 'ZT Course', lab: false, studentReps: [USERS.rep], students: [USERS.stu] },
-        { courseCode: 'ZT102L', courseName: 'ZT Lab Course', lab: true, studentReps: [USERS.rep], students: [USERS.stu] },
-      ],
-    },
-  });
-  await check('add a student to a course', 'admin', 'PATCH', `/enrollment/${USERS.fac}/courses/ZT101`, '/enrollment/:facultyId/courses/:courseCode', 200, { body: { addStudents: [BULK[0]] } });
-  await check('admin lists enrollments', 'admin', 'GET', '/enrollment/all', '/enrollment/all', 200);
-  await check('admin lists course groups', 'admin', 'GET', '/enrollment/course-groups', '/enrollment/course-groups', 200);
-  for (const u of [USERS.fac, USERS.rep, USERS.stu]) {
-    await check(`${u} sees their courses`, u, 'GET', '/enrollment/courses', '/enrollment/courses', 200, {}, (d) => assert(JSON.stringify(d).includes('ZT101'), 'ZT101 missing'));
-  }
-
-  const periods = [];
-  for (let d = 1; d <= 5; d++) for (let p = 1; p <= 8; p++) {
-    const cls = (p === 1 || p === 3) ? { courseCode: 'ZT101', staffName: 'ZT Faculty', roomNo: F.room1, free: false }
-      : (p === 5) ? { courseCode: 'ZT102L', staffName: 'ZT Faculty', lab: F.lab, free: false } : {};
-    periods.push({ periodNo: p, day: d, free: true, roomNo: '', courseCode: '', staffName: '', lab: '', startTime: PERIOD_TIMES[p - 1][0], endTime: PERIOD_TIMES[p - 1][1], ...cls });
-  }
-  await check('save zt_fac timetable', 'admin', 'POST', '/timetable', '/timetable', [200, 201], { body: { userId: USERS.fac, periods } });
-  await check('admin reads the timetable', 'admin', 'GET', `/timetable?userId=${USERS.fac}`, '/timetable', 200, {}, (d) => assert(JSON.stringify(d).includes('ZT101'), 'class missing'));
-
-  // ── Calendar and week generation ─────────────────────────────────────────
+/** Days from tomorrow within a student rep's window that the calendar has open. */
+async function openDay() {
+  const dates = (await call('admin', 'GET', '/admin/available-week-dates')).data;
   const today = todayStr();
-  const [d1, d2, d3, d4] = nextWorkingDays(4);
-  await check('weeks generated so far (coverage)', 'admin', 'GET', '/admin/weektable-coverage', '/admin/weektable-coverage', 200);
-  await check('generate weeks 70 days ahead', 'admin', 'POST', '/admin/generate-weektables', '/admin/generate-weektables', 200, { body: { tillDate: addDays(today, 70) } });
-  await check('coverage after generating', 'admin', 'GET', '/admin/weektable-coverage', '/admin/weektable-coverage', 200);
-  const farHoliday = nextWorkingDays(1, addDays(today, 90))[0];
-  let farSaturday = addDays(today, 95);
-  while (dayOfWeek(farSaturday) !== 6) farSaturday = addDays(farSaturday, 1);
-  await check('add a holiday', 'admin', 'POST', '/admin/holidays', '/admin/holidays', [200, 201], { body: { dates: [farHoliday], label: 'ZT holiday' } });
-  await check('everyone sees holidays', USERS.stu, 'GET', '/admin/holidays', '/admin/holidays', 200, {}, (d) => assert(JSON.stringify(d).includes(farHoliday), 'holiday missing'));
-  await check('remove the holiday', 'admin', 'DELETE', `/admin/holidays/${farHoliday}`, '/admin/holidays/:date', 200);
-  await check('add a special working Saturday', 'admin', 'POST', '/admin/special-days', '/admin/special-days', [200, 201], { body: { date: farSaturday, followsDay: 1, label: 'ZT Saturday' } });
-  await check('everyone sees special days', USERS.rep, 'GET', '/admin/special-days', '/admin/special-days', 200);
-  await check('remove the special Saturday', 'admin', 'DELETE', `/admin/special-days/${farSaturday}`, '/admin/special-days/:date', 200);
-  await check('bookable dates', USERS.fac, 'GET', '/admin/available-week-dates', '/admin/available-week-dates', 200);
+  const date = dates.find((d) => d > today && d <= addDays(today, 6) && dayOfWeek(d) <= 5);
+  if (!date) throw new Error('No open weekday in the next 6 days; run this when there is one');
+  return date;
+}
 
-  // ── Today's periods (this week's view) ───────────────────────────────────
-  for (const u of [USERS.fac, USERS.rep, USERS.stu]) {
-    await check(`${u} loads this week's periods`, u, 'GET', '/weekperiod-details', '/weekperiod-details', 200, {}, (d) => assert(Array.isArray(d) || typeof d === 'object', 'unexpected body'));
+async function workflows() {
+  // Setup
+  const program = await expect(201, 'add program', 'admin', 'POST', '/programs', { name: 'ZT Program', years: 2, batches: ['P'] });
+  await expect(200, 'edit program', 'admin', 'PUT', `/programs/${program._id}`, { batches: ['P', 'Q'] });
+  const course = await expect(201, 'add course', 'admin', 'POST', '/courses', { code: 'ZT 101', name: 'ZT Course' });
+  await expect(200, 'edit course', 'admin', 'PUT', `/courses/${course._id}`, { name: 'ZT Course 2' });
+  const places = {};
+  for (const [name, type, capacity] of [['ZT Room 1', 'room', 10], ['ZT Lab 1', 'lab', 10], ['ZT Projector', 'projector'], ['ZT Hall', 'hall', 50]]) {
+    places[name] = await expect(201, `add ${name}`, 'admin', 'POST', '/facilities', { name, type, capacity });
   }
-  const laterThisWeek = nextWorkingDays(1)[0];
-  const sameWeek = dayOfWeek(laterThisWeek) > dayOfWeek(today) && dayOfWeek(today) >= 1;
-  const weekDay = dayOfWeek(laterThisWeek);
-  const pid = `2-${weekDay}`;
-  await check('room availability for a period', USERS.fac, 'GET', `/rooms?periodId=${pid}`, '/rooms', 200);
-  await check('lab availability for a period', USERS.rep, 'GET', `/labs?periodId=${pid}`, '/labs', 200);
-  await check('projector availability for a period', USERS.fac, 'GET', `/projectors?periodId=${pid}`, '/projectors', 200);
-  if (sameWeek) {
-    await check('faculty books a room for a course', USERS.fac, 'POST', '/book-room', '/book-room', [200, 201], { body: { periodId: pid, roomName: F.room2, courseCode: 'ZT101' } });
-    await check('the same room in the same period is refused', USERS.rep, 'POST', '/book-room', '/book-room', 409, { body: { periodId: pid, roomName: F.room2, courseCode: 'ZT101' } });
-    await check('faculty adds a projector', USERS.fac, 'POST', '/book-projector', '/book-projector', [200, 201], { body: { periodId: pid, projectorName: F.proj } });
-    await check('rep books a lab', USERS.rep, 'POST', '/book-lab', '/book-lab', [200, 201], { body: { periodId: `4-${weekDay}`, labName: F.lab, courseCode: 'ZT102L' } });
-    await check("a student can't book", USERS.stu, 'POST', '/book-room', '/book-room', 403, { body: { periodId: pid, roomName: F.room1 } });
-    await check('faculty frees their own booking', USERS.fac, 'POST', `/free-period/${pid}`, '/free-period/:periodId', 200);
-  } else {
-    for (const r of ['/book-room', '/book-lab', '/book-projector']) await check(`${r}: no later working day this week, checked validation only`, USERS.fac, 'POST', r, r, 400, { body: {} });
-    await check('free-period with nothing booked', USERS.fac, 'POST', `/free-period/${pid}`, '/free-period/:periodId', [400, 403, 404, 409]);
-  }
+  await expect(200, 'edit facility', 'admin', 'PUT', `/facilities/${places['ZT Projector']._id}`, { location: 'ZT Store' });
+  const rep = { password: PASSWORD, role: 'student_rep', program: 'ZT Program', year: 1, batch: 'P' };
+  await expect(201, 'register faculty', 'admin', 'POST', '/register', { userId: 'zt_fac', password: PASSWORD, role: 'faculty', name: 'ZT Faculty', email: 'zt_fac@example.test' });
+  const bulk = await expect(200, 'bulk register', 'admin', 'POST', '/register/bulk', { users: [
+    { userId: 'zt_rep', email: 'zt_rep@example.test', ...rep }, { userId: 'zt_rep2', email: 'zt_rep2@example.test', ...rep },
+    { userId: 'zt_csea', password: PASSWORD, role: 'csea', email: 'zt_csea@example.test' }, { userId: 'zt_bad', password: PASSWORD, role: 'student', email: 'x@example.test' },
+  ] });
+  check('bulk register reports the bad row', bulk?.created.length === 3 && bulk.failed.length === 1);
+  for (const [role, userId] of Object.entries(ROLE_USER)) await login(role, userId, PASSWORD);
+  await login('rep2', 'zt_rep2', PASSWORD);
+  await expect(200, 'edit user', 'admin', 'PUT', '/users/zt_fac', { name: 'ZT Faculty 2' });
 
-  // ── Facility Booking by date ─────────────────────────────────────────────
-  await check('availability by date and period', USERS.sec, 'GET', `/faculty/facilities/available?date=${d1}&slot=1`, '/faculty/facilities/available', 200,
-    {}, (d) => assert(JSON.stringify(d).includes(F.room2), 'room missing'));
-  await check('secretary books a room by date', USERS.sec, 'POST', '/faculty/facilities/book', '/faculty/facilities/book', [200, 201], { body: { date: d1, slot: 1, facility: F.room2, type: 'room' } });
-  await check('faculty books a projector by date', USERS.fac, 'POST', '/faculty/facilities/book', '/faculty/facilities/book', [200, 201], { body: { date: d1, slot: 1, facility: F.proj, type: 'projector' } });
-  await check('the same slot by another user is refused', USERS.rep, 'POST', '/faculty/facilities/book', '/faculty/facilities/book', 409, { body: { date: d1, slot: 1, facility: F.room2, type: 'room' } });
-  await check("a timetabled class's room is refused", USERS.sec, 'POST', '/faculty/facilities/book', '/faculty/facilities/book', 409, { body: { date: d1, slot: 0, facility: F.room1, type: 'room' } });
-  await check('a missing field is explained', USERS.sec, 'POST', '/faculty/facilities/book', '/faculty/facilities/book', 400, { body: { date: d1, slot: 1 } }, (d) => assert(d.code === 'VALIDATION_ERROR', d.code));
-  await check('more than 60 days ahead is refused', USERS.fac, 'POST', '/faculty/facilities/book', '/faculty/facilities/book', 400, { body: { date: nextWorkingDays(1, addDays(today, 61))[0], slot: 1, facility: F.room2, type: 'room' } });
-  await check('usage on a date (admin)', 'admin', 'GET', `/admin/usage-status?date=${d1}`, '/admin/usage-status', 200);
-  await check('usage on a date (faculty)', USERS.fac, 'GET', `/admin/usage-status?date=${d1}`, '/admin/usage-status', 200);
+  // Semester: use one that is running, or add one around today.
+  const date = await openDay();
+  let semester = (await call('admin', 'GET', '/semesters')).data.find((s) => s.startDate <= date && s.endDate >= date);
+  if (!semester) semester = await expect(201, 'add semester', 'admin', 'POST', '/semesters', { name: 'ZT Semester', startDate: addDays(date, -7), endDate: addDays(date, 14) });
 
-  // ── Privacy: own data only (Q5) ──────────────────────────────────────────
-  await check('booking history: a user sees only their own', USERS.sec, 'GET', '/booking-history', '/booking-history', 200, {}, (d) => {
-    const rows = Array.isArray(d) ? d : d.history || d.items || [];
-    const others = rows.filter((r) => (r.userId?.userId || r.userIdText || r.userId) !== USERS.sec);
-    assert(rows.length > 0, 'no rows');
-    assert(others.length === 0, `${others.length} rows of other users`);
-  });
-  await check('booking history: admin sees everyone', 'admin', 'GET', '/booking-history', '/booking-history', 200, {}, (_, res) => `total ${res.headers.get('x-total-count')}`);
-  await check("a student can't read booking history", USERS.stu, 'GET', '/booking-history', '/booking-history', 403);
-  await check("non-admins can't see other users' emails", USERS.fac, 'GET', `/admin/usage-status?date=${d1}`, '/admin/usage-status', 200, {}, (d) => assert(!JSON.stringify(d).includes('@example.test'), 'email exposed'));
+  // Timetable
+  const slot = { semesterId: semester._id, day: dayOfWeek(date), periodNo: 8, courseCode: 'ZT 101', facultyId: 'zt_fac', facilityName: 'ZT Room 1' };
+  const { entry } = await expect(201, 'rep adds a class', 'student_rep', 'POST', '/timetable/entries', slot) || {};
+  await expect(409, 'the same room is refused', 'rep2', 'POST', '/timetable/entries', slot);
+  const mine = await expect(200, 'the other rep sees it', 'rep2', 'GET', `/timetable?semesterId=${semester._id}`);
+  check('shared timetable', mine?.entries.length === 1);
+  await expect(200, 'timetable options', 'student_rep', 'GET', `/timetable/options?semesterId=${semester._id}&day=1&periodNo=1`);
+  await expect(200, 'rep edits the class', 'rep2', 'PUT', `/timetable/entries/${entry._id}`, { courseCode: 'ZT 101', facultyId: 'zt_fac', facilityName: 'ZT Lab 1' });
+  await expect(200, 'dates of the class', 'student_rep', 'GET', `/timetable/entries/${entry._id}/dates`);
+  const labBooking = { date, periodNo: 8, facilityName: 'ZT Lab 1', type: 'lab' };
+  await expect(409, 'a class holds its lab', 'csea', 'POST', '/bookings', labBooking);
+  await expect(200, 'faculty frees the class', 'faculty', 'POST', `/timetable/entries/${entry._id}/free`, { date });
+  const booked = await expect(201, 'the freed lab can be booked', 'csea', 'POST', '/bookings', labBooking);
+  await expect(409, 'a booked class cannot be restored', 'student_rep', 'POST', `/timetable/entries/${entry._id}/restore`, { date });
+  await expect(403, "someone else's booking cannot be freed", 'faculty', 'DELETE', `/bookings/${booked?.id}`);
+  await expect(200, 'the admin frees a booking', 'admin', 'DELETE', `/bookings/${booked?.id}`);
+  await expect(200, 'rep restores the class', 'student_rep', 'POST', `/timetable/entries/${entry._id}/restore`, { date });
+  const day = await expect(200, 'my day', 'faculty', 'GET', `/my-day?date=${date}`);
+  check('my day shows the class', day?.items.some((i) => i.id === entry._id && i.status === 'on'));
+  const usage = await expect(200, 'usage', 'csea', 'GET', `/admin/usage-status?date=${date}`);
+  check('usage shows the class', usage?.['ZT Lab 1']?.usage[0].classLabel === 'ZT Program · Year 1 · Batch P');
+  await expect(409, 'faculty in a timetable cannot be deleted', 'admin', 'DELETE', '/users/zt_fac');
+  await expect(409, 'a facility in use cannot be deleted', 'admin', 'DELETE', `/facilities/${places['ZT Lab 1']._id}`);
 
-  // ── Hall requests ────────────────────────────────────────────────────────
-  const pdf = () => new Blob([PDF], { type: 'application/pdf' });
-  const idOf = async (who, list, eventName) => {
-    const res = await call(tokens[who], 'GET', list);
-    const found = (Array.isArray(res.data) ? res.data : res.data.requests || []).find((r) => r.eventName === eventName);
-    assert(found, `${eventName} not found in ${list}`);
-    return found._id;
-  };
-  await check('free hall times on a date', USERS.fac, 'GET', `/hall-requests/slots?hallName=${encodeURIComponent(F.hall)}&date=${d2}`, '/hall-requests/slots', 200);
-  await check('faculty requests the hall', USERS.fac, 'POST', '/hall-request', '/hall-request', 200, { form: { hallName: F.hall, date: d2, startTime: '10:00', endTime: '11:00', eventName: 'ZT talk', pdf: pdf() } });
-  const hallFac = await idOf(USERS.fac, '/hall-requests', 'ZT talk');
-  await check('rep requests an overlapping time', USERS.rep, 'POST', '/hall-request', '/hall-request', 200, { form: { hallName: F.hall, date: d2, startTime: '10:30', endTime: '11:30', eventName: 'ZT club', pdf: pdf() } });
-  const hallRep = await idOf(USERS.rep, '/hall-requests', 'ZT club');
-  await check('a request without a PDF is refused', USERS.sec, 'POST', '/hall-request', '/hall-request', 400, { form: { hallName: F.hall, date: d2, startTime: '14:00', endTime: '15:00', eventName: 'ZT' } });
-  await check("a student can't request a hall", USERS.stu, 'POST', '/hall-request', '/hall-request', 403, { form: { hallName: F.hall, date: d2, startTime: '14:00', endTime: '15:00', eventName: 'ZT', pdf: pdf() } });
-  await check('faculty sees only their own requests', USERS.fac, 'GET', '/hall-requests', '/hall-requests', 200, {}, (d) => {
-    const list = Array.isArray(d) ? d : d.requests || [];
-    assert(list.length >= 1 && list.every((r) => (r.userId?.userId || r.userId) === USERS.fac), 'other users visible');
-    assert(!JSON.stringify(list).includes('"data"'), 'PDF bytes in list');
-  });
-  await check('admin sees all pending requests', 'admin', 'GET', '/hall-requests?status=pending', '/hall-requests', 200, {}, (d) => assert((Array.isArray(d) ? d : d.requests).length >= 2, 'missing'));
-  await check('hall request history (filtered)', 'admin', 'GET', `/hall-requests/filter?hallName=${encodeURIComponent(F.hall)}`, '/hall-requests/filter', 200);
-  await check('owner downloads their PDF', USERS.fac, 'GET', `/hall-requests/${hallFac}/pdf`, '/hall-requests/:id/pdf', 200, { raw: true }, (_, res) => assert(res.headers.get('content-type').includes('pdf'), 'not a pdf'));
-  await check("another user can't download it", USERS.rep, 'GET', `/hall-requests/${hallFac}/pdf`, '/hall-requests/:id/pdf', 404);
-  await check('admin accepts the faculty request', 'admin', 'POST', `/hall-requests/${hallFac}/status`, '/hall-requests/:id/status', 200, { body: { status: 'accepted' } });
-  await check('the overlapping request was rejected automatically', USERS.rep, 'GET', '/hall-requests', '/hall-requests', 200, {}, (d) => {
-    const r = (Array.isArray(d) ? d : d.requests).find((x) => String(x._id) === String(hallRep));
-    assert(r?.status === 'rejected', `status ${r?.status}`);
-  });
-  await check('a decided request cannot be decided again', 'admin', 'POST', `/hall-requests/${hallRep}/status`, '/hall-requests/:id/status', 409, { body: { status: 'accepted' } });
-  await check('requester withdraws an accepted request', USERS.fac, 'POST', `/hall-requests/${hallFac}/withdraw`, '/hall-requests/:id/withdraw', 200);
-  await check('secretary requests the hall', USERS.sec, 'POST', '/hall-request', '/hall-request', 200, { form: { hallName: F.hall, date: d3, startTime: '09:00', endTime: '10:00', eventName: 'ZT meeting', pdf: pdf() } });
-  const hallSec = await idOf(USERS.sec, '/hall-requests', 'ZT meeting');
-  await check('admin accepts it', 'admin', 'POST', `/hall-requests/${hallSec}/status`, '/hall-requests/:id/status', 200, { body: { status: 'accepted' } });
-  await check('admin withdraws the accepted hall booking', 'admin', 'POST', '/admin/free-slot-hall', '/admin/free-slot-hall', 200, { body: { hallName: F.hall, date: d3, startTime: '09:00', endTime: '10:00', userId: USERS.sec } });
+  // Halls
+  const hall = (eventName, startTime, endTime) => ({ hallName: 'ZT Hall', date, startTime, endTime, eventName });
+  const asked = await expect(200, 'CSEA requests a hall', 'csea', 'POST', '/hall-request', hall('ZT A', '10:00', '11:00'), { form: true });
+  check('CSEA request is pending', asked?.status === 'pending');
+  await expect(200, 'rep requests a hall', 'student_rep', 'POST', '/hall-request', hall('ZT B', '12:00', '13:00'), { form: true });
+  const direct = await expect(200, 'faculty books a hall', 'faculty', 'POST', '/hall-request', hall('ZT C', '10:30', '11:30'), { form: true });
+  check('faculty booking is accepted', direct?.status === 'accepted');
+  const requests = (await call('admin', 'GET', '/hall-requests')).data.filter((r) => r.hallName === 'ZT Hall');
+  const byName = Object.fromEntries(requests.map((r) => [r.eventName, r]));
+  check('the overlapping request was rejected', byName['ZT A']?.status === 'rejected');
+  await expect(200, 'admin accepts', 'admin', 'POST', `/hall-requests/${byName['ZT B']?._id}/status`, { status: 'accepted' });
+  await expect(200, 'hall PDF', 'student_rep', 'GET', `/hall-requests/${byName['ZT B']?._id}/pdf`);
+  await expect(404, "someone else's PDF", 'csea', 'GET', `/hall-requests/${byName['ZT B']?._id}/pdf`);
+  await expect(200, 'rep withdraws', 'student_rep', 'POST', `/hall-requests/${byName['ZT B']?._id}/withdraw`);
+  await expect(200, 'admin withdraws a hall booking', 'admin', 'POST', '/admin/free-slot-hall', { hallName: 'ZT Hall', date, startTime: '10:30', endTime: '11:30', userId: 'zt_fac' });
 
-  // ── Auditorium requests ──────────────────────────────────────────────────
-  await check('everyone can list auditoriums', USERS.stu, 'GET', '/facilities/auditoriums', '/facilities/auditoriums', 200, {}, (d) => assert(JSON.stringify(d).includes(F.audi), 'missing'));
-  await check('secretary requests the auditorium', USERS.sec, 'POST', '/audi-request', '/audi-request', 200, { form: { venue: F.audi, date: d4, startTime: '09:30', endTime: '13:00', eventName: 'ZT day', additionalInfo: 'stage', pdf: pdf() } });
-  const audi1 = await idOf(USERS.sec, '/audi-requests', 'ZT day');
-  await check('faculty requests the auditorium', USERS.fac, 'POST', '/audi-request', '/audi-request', 200, { form: { venue: F.audi, date: d4, startTime: '14:00', endTime: '15:00', eventName: 'ZT seminar', pdf: pdf() } });
-  const audi2 = await idOf(USERS.fac, '/audi-requests', 'ZT seminar');
-  await check("a rep can't request the auditorium", USERS.rep, 'POST', '/audi-request', '/audi-request', 403, { form: { venue: F.audi, date: d4, startTime: '16:00', endTime: '17:00', eventName: 'ZT', pdf: pdf() } });
-  await check('an unknown venue is refused', USERS.sec, 'POST', '/audi-request', '/audi-request', [400, 404], { form: { venue: 'Nowhere Hall', date: d4, startTime: '16:00', endTime: '17:00', eventName: 'ZT', pdf: pdf() } });
-  await check('secretary sees own auditorium requests', USERS.sec, 'GET', '/audi-requests', '/audi-requests', 200, {}, (d) => assert((Array.isArray(d) ? d : d.requests).every((r) => (r.userId?.userId || r.userId) === USERS.sec), 'others visible'));
-  await check('owner downloads the auditorium PDF', USERS.sec, 'GET', `/audi-requests/${audi1}/pdf`, '/audi-requests/:id/pdf', 200, { raw: true });
-  await check('admin accepts one', 'admin', 'POST', `/audi-requests/${audi1}/status`, '/audi-requests/:id/status', 200, { body: { status: 'accepted' } });
-  await check('admin rejects the other', 'admin', 'POST', `/audi-requests/${audi2}/status`, '/audi-requests/:id/status', 200, { body: { status: 'rejected' } });
-  await check('requester withdraws the accepted one', USERS.sec, 'POST', `/audi-requests/${audi1}/withdraw`, '/audi-requests/:id/withdraw', 200);
+  // Passwords and clean-up through the API
+  await expect(200, 'admin resets a password', 'admin', 'POST', '/users/zt_rep2/password', { newPassword: 'Zt-reset-456' });
+  await login('rep2', 'zt_rep2', 'Zt-reset-456');
+  await expect(200, 'own password change', 'rep2', 'POST', '/account/password', { currentPassword: 'Zt-reset-456', newPassword: PASSWORD });
+  await everyRole();
+  await expect(200, 'rep removes the class', 'student_rep', 'DELETE', `/timetable/entries/${entry._id}`);
+  await expect(200, 'bulk delete', 'admin', 'POST', '/users/bulk-delete', { userIds: ['zt_rep2'] });
+  for (const userId of Object.values(ROLE_USER)) await expect(200, `delete ${userId}`, 'admin', 'DELETE', `/users/${userId}`);
+  for (const f of Object.values(places)) await expect(200, `delete ${f.name}`, 'admin', 'DELETE', `/facilities/${f._id}`);
+  await expect(200, 'delete course', 'admin', 'DELETE', `/courses/${course._id}`);
+  await expect(200, 'delete program', 'admin', 'DELETE', `/programs/${program._id}`);
+  if (semester.name === 'ZT Semester') await expect(200, 'delete semester', 'admin', 'DELETE', `/semesters/${semester._id}`);
+}
 
-  // ── Admin overrides ──────────────────────────────────────────────────────
-  await check("admin frees a user's booking", 'admin', 'POST', '/admin/free-slot-period', '/admin/free-slot-period', 200, { body: { facilityName: F.room2, type: 'room', date: d1, periodNo: 2 } });
-  await check('admin cancels a timetabled class for one date', 'admin', 'POST', '/admin/free-slot-period', '/admin/free-slot-period', 200, { body: { facilityName: F.room1, type: 'room', date: d1, periodNo: 1 } });
-
-  // ── Facility rules ───────────────────────────────────────────────────────
-  await check('stop bookings on a facility', 'admin', 'PUT', `/facilities/${ids.room2}`, '/facilities/:id', 200, { body: { bookable: false } });
-  await check('a stopped facility cannot be booked', USERS.fac, 'POST', '/faculty/facilities/book', '/faculty/facilities/book', [400, 404], { body: { date: d2, slot: 6, facility: F.room2, type: 'room' } });
-  await check('a facility in use cannot be deleted (K6)', 'admin', 'DELETE', `/facilities/${ids.room1}`, '/facilities/:id', 409, {}, (d) => assert(d.code === 'FACILITY_IN_USE', d.code));
-  await check('everyone lists facilities', USERS.stu, 'GET', '/allFacilities', '/allFacilities', 200);
-  await check('everyone lists projectors', USERS.rep, 'GET', '/facilities/projectors', '/facilities/projectors', 200);
-
-  // ── Passwords ────────────────────────────────────────────────────────────
-  const oldStu = tokens[USERS.stu];
-  await check('a user changes their own password', USERS.stu, 'POST', '/account/password', '/account/password', 200, { body: { currentPassword: PASSWORD, newPassword: 'Zt-new-456' } });
-  await check('a wrong current password is refused', USERS.rep, 'POST', '/account/password', '/account/password', [400, 401], { body: { currentPassword: 'nope', newPassword: 'Zt-new-456' } });
-  await check('admin sets a new password', 'admin', 'POST', `/users/${BULK[1]}/password`, '/users/:userId/password', 200, { body: { newPassword: 'Zt-reset-789' } });
-  await check('the old session of a reset user is signed out', BULK[1], 'GET', '/weekperiod-details', '/weekperiod-details', 401, {}, (d) => assert(d.code === 'PASSWORD_CHANGED', d.code));
-  await check('the reset user signs in with the new password', null, 'POST', '/login', '/login', 200, { body: { userId: BULK[1], password: 'Zt-reset-789' } });
-  tokens.oldStu = oldStu;
-
-  // ── Every role against every endpoint ────────────────────────────────────
-  const source = require('fs').readFileSync(path.join(__dirname, '..', 'tests', 'helpers', 'permissionMatrix.js'), 'utf8').replace(/^export /gm, '');
-  const MATRIX = new Function(`${source}; return MATRIX;`)();
-  const roleUser = { admin: 'admin', secretary: USERS.sec, faculty: USERS.fac, student_rep: USERS.rep, student: BULK[0] };
-  let denied = 0; let deniedFail = 0; let anon = 0; let anonFail = 0;
+/** Every endpoint as every role (harmless input), and without a token. */
+async function everyRole() {
+  const source = fs.readFileSync(path.join(__dirname, '../tests/helpers/permissionMatrix.js'), 'utf8').replace(/^export /gm, '');
+  const { MATRIX, ALL } = new Function(`${source}\nreturn { MATRIX, ALL };`)();
   for (const [method, url, allowed] of MATRIX) {
-    for (const role of Object.keys(roleUser).filter((r) => !allowed.includes(r))) {
-      const res = await call(tokens[roleUser[role]], method.toUpperCase(), url.replace(/^\/api/, ''), method === 'get' ? {} : { body: {} });
-      denied++;
-      if (res.status !== 403) { deniedFail++; results.push({ label: `${role} must be refused`, route: `${method.toUpperCase()} ${url}`, who: role, expected: 403, status: res.status, ok: false, note: '' }); }
+    const verb = method.toUpperCase();
+    const target = url.replace(/^\/api/, '');
+    const anonymous = await call(null, verb, target, {});
+    check(`${verb} ${url} without a token`, anonymous.status === 401, `got ${anonymous.status}`);
+    for (const role of ALL) {
+      const { status } = await call(role, verb, target, {});
+      const ok = allowed.includes(role) ? ![401, 403].includes(status) && status < 500 : status === 403;
+      check(`${verb} ${url} as ${role}`, ok, `got ${status}`);
     }
-    const res = await call(null, method.toUpperCase(), url.replace(/^\/api/, ''), method === 'get' ? {} : { body: {} });
-    anon++;
-    if (res.status !== 401) { anonFail++; results.push({ label: 'no token must be refused', route: `${method.toUpperCase()} ${url}`, who: 'none', expected: 401, status: res.status, ok: false, note: '' }); }
-  }
-  results.push({ label: `role matrix: ${denied} calls by roles not allowed`, route: 'all', who: 'each role', expected: 403, status: deniedFail ? 'see above' : 403, ok: deniedFail === 0, note: `${deniedFail} wrong` });
-  results.push({ label: `role matrix: ${anon} calls without a token`, route: 'all', who: 'none', expected: 401, status: anonFail ? 'see above' : 401, ok: anonFail === 0, note: `${anonFail} wrong` });
-
-  // ── Clean up through the API ─────────────────────────────────────────────
-  await check('delete one user', 'admin', 'DELETE', `/users/${BULK[1]}`, '/users/:userId', 200);
-  await check('delete the other test users', 'admin', 'POST', '/users/bulk-delete', '/users/bulk-delete', 200, { body: { userIds: [...Object.keys(ROLE_OF), BULK[0]] } });
-  await check('remove the enrollment', 'admin', 'DELETE', `/enrollment/${USERS.fac}`, '/enrollment/:facultyId', [200, 404]);
-  for (const [key, id] of Object.entries(ids)) {
-    await check(`delete facility ${F[key]} (no longer in use)`, 'admin', 'DELETE', `/facilities/${id}`, '/facilities/:id', 200);
   }
 }
 
-/** Remove records the API keeps on purpose (history, decided requests) and count anything tagged that is left. */
-async function purgeLeftovers(uri) {
-  await mongoose.connect(uri, { serverSelectionTimeoutMS: 20000 });
-  const db = mongoose.connection.db;
-  const tagUser = { $regex: '^zt_' };
-  const tagFacility = { $regex: '^ZT ' };
-  const filters = {
-    users: { userId: tagUser },
-    bookinghistories: { $or: [{ userIdText: tagUser }, { 'facility.name': tagFacility }] },
-    hallrequests: { $or: [{ userId: tagUser }, { hallName: tagFacility }] },
-    auditoriumrequests: { $or: [{ userId: tagUser }, { venue: tagFacility }] },
-    reservations: { $or: [{ bookedBy: tagUser }, { facultyId: tagUser }, { facilityName: tagFacility }] },
-    weektables: { userId: tagUser },
-    timetables: { userId: tagUser },
-    enrollments: { facultyId: tagUser },
-    facilities: { name: tagFacility },
-    holidaydays: { label: 'ZT holiday' },
-    specialworkingdays: { label: 'ZT Saturday' },
-  };
-  const purged = {};
-  // A run that stopped early leaves its test timetable; its 40 periods live in their own collection.
-  const periodIds = (await db.collection('timetables').find({ userId: tagUser }).toArray()).flatMap((t) => t.periods || []);
-  if (periodIds.length) purged.periods = (await db.collection('periods').deleteMany({ _id: { $in: periodIds } })).deletedCount;
-  const orphanViews = await db.collection('weektables').distinct('userId', filters.weektables);
-  if (orphanViews.length) purged.weekViewsOf = orphanViews;
-  for (const [name, filter] of Object.entries(filters)) {
-    const r = await db.collection(name).deleteMany(filter);
-    if (r.deletedCount) purged[name] = r.deletedCount;
-  }
-  const left = {};
-  for (const [name, filter] of Object.entries(filters)) {
-    const n = await db.collection(name).countDocuments(filter);
-    if (n) left[name] = n;
-  }
+/** Removes anything tagged that a failed run left behind. Returns how many records it found. */
+async function purge(config) {
+  await mongoose.connect(config.mongoUri, { serverSelectionTimeoutMS: 20000, autoIndex: false });
+  const col = (name) => mongoose.connection.collection(name);
+  const users = /^zt_/;
+  const entries = (await col('timetableentries').find({ courseCode: TAGGED }).toArray()).map((e) => e._id);
+  let left = 0;
+  for (const [name, filter] of [
+    ['classcancellations', { entryId: { $in: entries } }], ['timetableentries', { courseCode: TAGGED }],
+    ['reservations', { bookedBy: users }], ['users', { userId: users }], ['facilities', { name: TAGGED }],
+    ['courses', { code: TAGGED }], ['programs', { name: TAGGED }], ['semesters', { name: 'ZT Semester' }],
+  ]) left += (await col(name).deleteMany(filter)).deletedCount;
+  // Hall requests and history outlive their users by design; the test's own are removed.
+  await col('hallrequests').deleteMany({ userId: users });
+  await col('bookinghistories').deleteMany({ userIdText: users });
+  await col('bookinghistories').deleteMany({ 'facility.name': TAGGED });
   await mongoose.disconnect();
-  return { purged, left };
+  return left;
 }
 
 (async () => {
   const config = buildConfig(process.env);
-  const isProd = config.isProduction;
-  if (isProd && !process.argv.includes('--allow-production')) {
-    console.error('Refusing: NODE_ENV is production. Pass --allow-production to run against production.');
+  if (config.isProduction && !process.argv.includes('--allow-production')) {
+    console.error('Refusing: NODE_ENV is production. Pass --allow-production to run anyway.');
     process.exit(2);
   }
-  let failed = false;
+  if (!config.initialAdmin) throw new Error('ADMIN_USERID, ADMIN_PASSWORD and ADMIN_EMAIL must be set in .env');
+  await purge(config);
+  await login('admin', config.initialAdmin.userId, config.initialAdmin.password);
+  let crashed = null;
   try {
-    await main();
-  } catch (e) {
-    failed = true;
-    console.error(`STOPPED: ${e.message}`);
+    await workflows();
+  } catch (err) {
+    crashed = err;
   }
-  const cleanup = await purgeLeftovers(config.mongoUri).catch((e) => ({ error: e.message.replace(/mongodb(\+srv)?:\/\/\S+/g, '<uri>') }));
+  const left = await purge(config);
+  if (!crashed) check('nothing tagged was left behind', left === 0, `${left} record(s) removed`);
 
-  const routes = [];
-  for (const [prefix, router] of apiRouters(config)) {
-    for (const layer of router.stack) {
-      if (!layer.route) continue;
-      for (const m of Object.keys(layer.route.methods)) routes.push(`${m.toUpperCase()} /api${prefix}${layer.route.path}`.replace(/\/$/, ''));
-    }
-  }
-  const missing = routes.filter((r) => !covered.has(r));
+  const routes = apiRouters(config).flatMap(([prefix, router]) => router.stack.filter((l) => l.route)
+    .flatMap((l) => Object.keys(l.route.methods).map((m) => `${m.toUpperCase()} /api${prefix}${l.route.path}`)));
+  const called = (route) => {
+    const [method, pattern] = route.split(' ');
+    const regex = new RegExp(`^${pattern.replace(/:[A-Za-z]+/g, '[^/]+')}/?$`);
+    return [...covered].some((c) => c.startsWith(`${method} `) && regex.test(c.split(' ')[1]));
+  };
+  const missed = routes.filter((r) => !called(r));
+  check('every endpoint was called', missed.length === 0, missed.join(', '));
 
-  for (const r of results) console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.label}  [${r.route}] expected ${r.expected}, got ${r.status}${r.note ? `  (${r.note})` : ''}`);
-  const pass = results.filter((r) => r.ok).length;
-  console.log(`\n${pass}/${results.length} checks passed. Endpoints exercised: ${routes.length - missing.length}/${routes.length}.`);
-  if (missing.length) console.log(`Not exercised: ${missing.join(', ')}`);
-  console.log('Cleanup:', JSON.stringify(cleanup));
-  process.exit(failed || pass !== results.length || missing.length || cleanup.error || Object.keys(cleanup.left || {}).length ? 1 : 0);
-})();
+  console.log(`${checks - failures.length}/${checks} checks passed; ${routes.length - missed.length}/${routes.length} endpoints called.`);
+  failures.forEach((f) => console.log(`  FAILED ${f}`));
+  if (crashed) console.log(`  STOPPED ${crashed.message}`);
+  process.exit(failures.length || crashed ? 1 : 0);
+})().catch((e) => {
+  console.error(`FAILED: ${e.message.replace(/mongodb(\+srv)?:\/\/\S+/g, '<uri>')}`);
+  process.exit(1);
+});

@@ -114,11 +114,11 @@ function ClassTimetable({ semester, classKey }) {
 function WeekGrid({ entries, onAdd, onOpen }) {
   return (
     <div className="card relative overflow-x-auto">
-      <table className="w-full min-w-[64rem] table-fixed border-collapse text-sm">
+      <table className="w-full min-w-[58rem] table-fixed border-collapse text-sm">
         <caption className="sr-only">Weekly timetable by day and period</caption>
         <thead>
           <tr className="border-b border-slate-200 bg-slate-50">
-            <th scope="col" className="sticky left-0 z-10 w-24 bg-slate-50 px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">Day</th>
+            <th scope="col" className="sticky left-0 z-10 w-24 bg-slate-50 px-2 py-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">Day</th>
             {PERIOD_TIMES.map(p => (
               <th key={p.periodNo} scope="col" className="px-2 py-2 text-left text-xs font-semibold text-slate-600">
                 <span className="block uppercase tracking-wide">P{p.periodNo}</span>
@@ -130,7 +130,7 @@ function WeekGrid({ entries, onAdd, onOpen }) {
         <tbody>
           {WEEKDAYS.map(day => (
             <tr key={day} className="border-b border-slate-100 last:border-0">
-              <th scope="row" className="sticky left-0 z-10 bg-white px-3 py-2 text-left align-top font-medium text-slate-900">{WEEKDAY_NAMES[day]}</th>
+              <th scope="row" className="sticky left-0 z-10 bg-white px-2 py-2 text-left align-top font-medium text-slate-900">{WEEKDAY_NAMES[day]}</th>
               {PERIOD_TIMES.map(({ periodNo }) => {
                 const here = entries.filter(e => e.day === day && e.periodNo === periodNo)
                 const where = `${WEEKDAY_NAMES[day]} period ${periodNo}`

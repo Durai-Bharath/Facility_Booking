@@ -1,30 +1,28 @@
 # Database
 
-MongoDB, accessed through Mongoose 9. The schemas are in `backend/src/models/`. Mongoose builds any missing index when the server starts (`autoIndex` is on), and `scripts/migrate-phase3.js` also syncs them. Data changes to an existing database are made with the scripts described in [MIGRATION.md](MIGRATION.md), never by hand.
+MongoDB, accessed through Mongoose 9. The schemas are in `backend/src/models/`. Mongoose builds any missing index when the server starts (`autoIndex` is on). Data changes to an existing database are made with the scripts described in [MIGRATION.md](MIGRATION.md), never by hand.
 
 Users are referenced by their **`userId` string** (for example `fac1`), not by `_id`, except in `bookinghistories`. Facilities are referenced by **name**. Dates are campus dates, stored as `YYYY-MM-DD` strings, unless a field says otherwise.
 
 ## How the pieces fit
 
 ```
-users ──< enrollments (one per faculty: courses → students, studentReps)
+programs (years, batches) ── a class = program + year + batch, identified by classKey
   │
-  ├──< timetables (one per faculty) ──< periods (40 per timetable: day × period, room/lab, course)
+  ├──< users          a student rep belongs to one class; a class can have several reps
   │
-  │          materialised for each date ▼
-  ├──< reservations ── source 'timetable' (a class on a date)  ┐ the one source of truth
-  │                └── source 'booking'   (made by a user)     ┘ for who uses what, when
-  │
-  │          rebuilt from the above ▼
-  ├──< weektables (per user per week: the 40-period view the pages show; a cache)
-  ├──< bookinghistories (audit trail of bookings and releases; outlives deleted users)
-  ├──< hallrequests / auditoriumrequests (event requests, with their PDF)
-facilities (rooms, labs, projectors, halls, auditoriums)
+semesters ──< timetableentries   one weekly class: classKey, day, period, course, faculty, room or lab
+courses  ───┘      └──< classcancellations   one date on which that class doesn't use its room
+  
+facilities (rooms, labs, projectors, halls)
+  ├──< reservations     a user's booking of a room, lab or projector for one period on one date
+  └──< hallrequests     hall bookings and requests, with their PDF
+bookinghistories (audit trail; outlives deleted users)
 holidaydays, specialworkingdays (the campus calendar)
-locks (short-lived, for accepting requests safely)
+locks (short-lived, for check-then-write steps)
 ```
 
-Booking rules write only to `reservations`. `weektables` is derived from the timetables, enrollments and reservations by `services/schedule.js`, and is never edited directly.
+Who uses a room on a date is worked out when asked for, from `reservations` plus the `timetableentries` of the weekday that applies, minus `classcancellations` (`services/schedule.js`). Nothing is generated in advance.
 
 ## Collections
 
@@ -34,69 +32,62 @@ Booking rules write only to `reservations`. `weektables` is derived from the tim
 |---|---|---|
 | `userId` | string | Unique. The login name and the key other collections use. |
 | `password` | string | bcrypt hash. Never sent in a response. |
-| `role` | string | `admin`, `secretary`, `faculty`, `student_rep`, `student` |
+| `role` | string | `admin`, `csea`, `faculty`, `student_rep` |
+| `name` | string | Display name; required for faculty |
+| `programId`, `year`, `batch` | ObjectId, number, string | Student reps: the class they represent |
+| `classKey` | string | `"<programId>\|<year>\|<batch>"`, derived from the three above; `''` for other roles |
 | `email` | string | Used for receipts and notices. Visible only to admins. |
 | `passwordChangedAt` | date \| null | Tokens issued before this moment are rejected ([AUTH.md](AUTH.md)). |
 
-Index: `userId` (unique).
+Indexes: `userId` (unique), `classKey`.
 
 ### `facilities`
 
 | Field | Type | Notes |
 |---|---|---|
 | `name` | string | Unique. Bookings and requests refer to it. |
-| `type` | string | `room`, `lab`, `projector`, `hall`, `auditorium` |
+| `type` | string | `room`, `lab`, `projector`, `hall`. Fixed once added. |
 | `bookable` | boolean | `false` means "Stop bookings": nothing new can be booked or requested. |
-| `location`, `capacity`, `features` | string, number \| null, string[] | Shown on the auditorium request page (Q13). Optional for other types. |
+| `capacity` | number \| null | Seats. Required for rooms, labs and halls; `null` for projectors. |
+| `location`, `features` | string, string[] | Optional, shown to people booking |
 | `free`, `bookedBy` | boolean, string | **Deprecated.** Left over from the original design; never read or updated. See [KNOWN_ISSUES.md](KNOWN_ISSUES.md). |
 
 Index: `name` (unique).
 
-### `enrollments`
+### `programs`, `courses`, `semesters`
 
-One document per faculty member.
+- `programs`: `{ name (unique), years 1–6, batches: [string] }`. No batches means one class per year.
+- `courses`: `{ code (unique, capitals, fixed), name }`.
+- `semesters`: `{ name (unique), startDate, endDate }`. They never overlap (checked in code).
 
-| Field | Type | Notes |
-|---|---|---|
-| `facultyId` | string | Unique; a `users.userId` |
-| `staffName` | string | Display name, for example "Dr. Meena" |
-| `courses[]` | subdocuments | `{ courseCode, courseName, lab, studentReps: [userId], students: [userId] }` |
+### `timetableentries`
 
-A course group is identified by `(facultyId, courseCode)`: two faculty members can teach the same course code to different sections (Q7).
-
-### `timetables` and `periods`
-
-`timetables`: `{ userId (unique, the faculty member), periods: [ObjectId → periods] }`.
-
-`periods`: 40 per timetable, `{ periodNo 1–8, day 1–5, periodId "p-d", free, roomNo, lab, courseCode, staffName, startTime, endTime }`. Saving a timetable inserts a new set of 40 and deletes the old set.
-
-### `reservations`
-
-Who is using a room, lab or projector in one period on one date.
+One weekly class, held every week of its semester.
 
 | Field | Type | Notes |
 |---|---|---|
-| `facilityName`, `type` | string | `type` is `room`, `lab` or `projector` |
-| `date`, `periodNo` | string, 1–8 | |
-| `source` | string | `booking` (made by a user) or `timetable` (a class) |
-| `bookedBy` | string \| null | The user who booked, or the faculty member for a class |
-| `facultyId`, `courseCode`, `staffName` | string | The course group a booking belongs to; empty for a personal booking |
-| `cancelledAt` | date \| null | Set when an admin cancels a class for that date only |
-| `createdAt`, `updatedAt` | date | |
+| `semesterId`, `classKey` | ObjectId, string | |
+| `day`, `periodNo` | 1–5, 1–8 | |
+| `courseCode`, `facultyId`, `facilityName` | string | Refer to `courses.code`, `users.userId`, `facilities.name` |
+| `facilityType` | string | `room` or `lab` |
 
 | Index | Purpose |
 |---|---|
-| `one_booking_per_slot`: unique `{facilityName, date, periodNo}` where `source: 'booking'` | The database itself rejects a second booking of a slot, even when two arrive at the same moment. |
-| `one_row_per_class`: unique `{facultyId, date, periodNo, type, facilityName, courseCode}` where `source: 'timetable'` | Re-generating classes never duplicates them. Not unique per room, because timetables may give one room to two faculty members (Q9). |
-| `{date, periodNo}`, `{facultyId, date}`, `{bookedBy, date}` | Availability, and a user's or course group's bookings |
+| `one_class_per_place`: unique `{semesterId, day, periodNo, facilityName}` | The database refuses a room used by two classes |
+| `one_class_per_faculty`: unique `{semesterId, day, periodNo, facultyId}` | The database refuses a faculty member in two places |
+| `{semesterId, classKey}`, `{facilityName}` | A class's timetable; use of a facility |
 
-A booking is also refused when an uncancelled class holds that room in that period. This is checked in code, because the two kinds of row are covered by different indexes.
+A class may have several entries in one period, so there is no unique index on `classKey`.
 
-### `weektables`
+### `classcancellations`
 
-A cache of one user's view of one week: `{ userId, weekStart (UTC midnight of the campus Monday), periods: [40 × { periodNo, day, periodId, free, roomNo, lab, projector, courseCode, staffName, facultyId, ownBookings[], startTime, endTime }] }`. Rebuilt whenever a booking, timetable, enrollment or special day affects that user. Written in batches of 500 through the driver (Phase 7).
+`{ entryId, date, reason, by }`, unique per `{entryId, date}`. `reason` is `freed` (someone freed that date) or `booked` (the room already had a booking when the class was added; removed again when that booking is freed).
 
-Indexes: unique `{userId, weekStart}`, and `{weekStart}`.
+### `reservations`
+
+Bookings made by users: `{ facilityName, type, date, periodNo, bookedBy, classKey }`. `classKey` is the class a student rep booked for, so its other reps see the booking.
+
+`unique_slot` on `{facilityName, date, periodNo}` makes the database refuse a second booking of a slot, even when two arrive at the same moment. A clash between a booking and a timetabled class is checked in code, under a lock per facility that both sides take.
 
 ### `bookinghistories`
 
@@ -113,43 +104,44 @@ An audit trail. One row per booking (`facility.free: false`) and per release (`f
 
 Indexes: `{userId, date:-1}` (a user's own history), `{usageDate}`, `{date:-1, _id:-1}` (admin history, newest first) and `{facility.type, date:-1, _id:-1}` (filtered by type).
 
-### `hallrequests` and `auditoriumrequests`
+### `hallrequests`
+
+Hall bookings and requests. A faculty booking is created as `accepted`.
 
 | Field | Type | Notes |
 |---|---|---|
-| `userId` | string | The requester |
-| `hallName` / `venue` | string | A facility name of type `hall` / `auditorium` |
+| `userId` | string | Who booked or asked |
+| `hallName` | string | A facility name of type `hall` |
 | `date`, `startTime`, `endTime` | string | `HH:MM` |
 | `eventName` | string | |
-| `additionalInfo` | string | Auditorium requests only |
-| `pdf` | `{ data: Buffer, contentType }` | The supporting document, at most 2 MB. Sent only by the `/:id/pdf` endpoints. |
+| `pdf` | `{ data: Buffer, contentType }` | The supporting document, at most 2 MB; faculty bookings usually have none. Sent only by the `/:id/pdf` endpoints. |
 | `bookedAt` | date | When it was submitted |
 | `status` | string | `pending`, `accepted`, `rejected`, `withdrawn` |
 
 | Index | Purpose |
 |---|---|
-| `{hallName / venue, date, status}` | Overlap checks and a hall's accepted slots |
+| `{hallName, date, status}` | Overlap checks and a hall's accepted slots |
 | `{userId, bookedAt:-1}` | A requester's own list |
 | `{status, bookedAt:-1}` | The admin's pending list |
 | `{date, status}` | The usage page (accepted on a date) |
-| `{bookedAt:-1, _id:-1}` | Hall request history, newest first (hall only) |
+| `{bookedAt:-1, _id:-1}` | Hall request history, newest first |
 
 ### `holidaydays` and `specialworkingdays`
 
 `holidaydays`: `{ date (unique), label }`. Nothing can be booked or requested for a hall on these days.
 
-`specialworkingdays`: `{ date (unique, a Saturday), followsDay 1–5 or null, label }`. A Saturday that follows a weekday runs that weekday's timetable (Q8).
+`specialworkingdays`: `{ date (unique, a Saturday), followsDay 1–5 or null, label }`. A Saturday that follows a weekday runs that weekday's class timetables (Q8).
 
 ### `locks`
 
-`{ key (unique), expiresAt }`. Held for at most 30 s while a request is being accepted, so two admins can't accept overlapping requests at once. Removed by a TTL index when they expire.
+`{ key (unique), expiresAt }`. Held for at most 30 s while a hall booking is accepted (per hall and date), or while a booking or timetable change is checked and written (per facility). Removed by a TTL index when they expire.
 
 ## Deleting things
 
 | Deleted | What happens to related data |
 |---|---|
-| A user | History is kept and names them. Future bookings are released, future pending and accepted requests are withdrawn, and their timetable, enrollment entries and week views are removed. The week views of their course groups are rebuilt. |
-| A faculty member's enrollment | Their timetable and future classes are removed too, and their students' views are rebuilt. |
-| A special Saturday | Its classes are removed. Bookings made for it are kept, and the count is returned. |
-| A holiday added over existing bookings | The bookings are kept. |
-| A facility | Refused (409 `FACILITY_IN_USE`) while it has bookings or timetabled classes from today on, or pending or accepted requests (K6). Past bookings, requests and history keep its name. |
+| A user | History is kept and names them. Future bookings are released, and future pending and accepted hall requests withdrawn. Refused for a faculty member with classes in a current or coming semester (`FACULTY_IN_TIMETABLE`). |
+| A weekly class | Its cancellations are deleted and the room is free every week. |
+| A program, course or semester | Refused while student reps or timetables use it. |
+| A special Saturday, or adding a holiday | Classes no longer take place that day. Bookings made for it are kept. |
+| A facility | Refused (409 `FACILITY_IN_USE`) while it has bookings from today on, weekly classes of a semester that hasn't ended, or pending or accepted requests (K6). Past records and history keep its name. |

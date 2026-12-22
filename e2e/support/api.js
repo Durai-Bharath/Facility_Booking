@@ -7,7 +7,6 @@ const { ensureClockEnv } = require('./clock.cjs')
 const API = `http://localhost:${process.env.E2E_BACKEND_PORT || '8199'}/api`
 const PASSWORD = 'Passw0rd!'
 const ADMIN = { userId: 'e2eadmin', password: 'E2eAdmin123' }
-const PERIOD_TIMES = [['08:30', '09:20'], ['09:25', '10:15'], ['10:30', '11:20'], ['11:25', '12:15'], ['13:10', '14:00'], ['14:05', '14:55'], ['15:00', '15:50'], ['15:55', '16:45']]
 
 async function call(token, method, path, body) {
   const isForm = typeof FormData !== 'undefined' && body instanceof FormData
@@ -50,4 +49,4 @@ function pdfForm(fields) {
   return form
 }
 
-module.exports = { API, ADMIN, PASSWORD, PERIOD_TIMES, call, must, login, adminToken, tokenOf, day, pdfForm }
+module.exports = { API, ADMIN, PASSWORD, call, must, login, adminToken, tokenOf, day, pdfForm }

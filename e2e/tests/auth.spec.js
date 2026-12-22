@@ -1,5 +1,5 @@
 const { test, expect, signIn } = require('../support/fixtures')
-const { call, tokenOf } = require('../support/api')
+const { adminToken, call, tokenOf } = require('../support/api')
 const { menuLabels } = require('../support/ui')
 
 test.describe('Signing in and out', () => {
@@ -45,7 +45,7 @@ test.describe('Signing in and out', () => {
   test('a protected link opens after sign-in', async ({ page }) => {
     await page.goto('/messages')
     await expect(page.getByRole('heading', { level: 1, name: 'Sign in' })).toBeVisible()
-    await page.getByLabel('User ID').fill('sec1')
+    await page.getByLabel('User ID').fill('csea1')
     await page.getByLabel('Password').fill('Passw0rd!')
     await page.getByRole('button', { name: 'Sign in' }).click()
     await expect(page).toHaveURL(/\/messages$/)
@@ -66,19 +66,18 @@ test.describe('Signing in and out', () => {
 })
 
 const MENUS = {
-  e2eadmin: ['Home', 'Requests', 'History & Reports', 'Facility Usage', 'Facilities', 'Course Enrollment', 'Timetable & Calendar', 'Users', 'Account'],
-  sec1: ['Home', 'Facility Booking', 'Hall Booking', 'Auditorium Request', 'My Requests', 'Account'],
-  fac1: ['Home', 'Facility Booking', "Today's Periods", 'Hall Booking', 'Auditorium Request', 'My Requests', 'Account'],
-  rep1: ['Home', 'Facility Booking', "Today's Periods", 'Hall Booking', 'My Requests', 'Account'],
-  stu1: ['Home', 'My Timetable', 'Account'],
+  e2eadmin: ['Home', 'Class Timetables', 'Classrooms', 'Labs', 'Projectors', 'Halls', 'Requests', 'History & Reports', 'Facilities', 'Academic Setup', 'Users', 'Account'],
+  csea1: ['Home', 'Classrooms', 'Labs', 'Projectors', 'Halls', 'My Requests', 'Account'],
+  fac1: ['Home', "Today's Periods", 'Classrooms', 'Labs', 'Projectors', 'Halls', 'My Hall Bookings', 'Account'],
+  rep1: ['Home', "Today's Periods", 'Class Timetable', 'Classrooms', 'Labs', 'Projectors', 'Halls', 'My Requests', 'Account'],
 }
 
-// Pages a role must not open, the heading shown instead (Home), and an API call the server must refuse.
+// Pages a role must not open; Home is shown instead.
 const FORBIDDEN = {
-  sec1: { pages: ['/requests', '/register', '/booking', '/rooms?period=1-2'] },
-  fac1: { pages: ['/requests', '/facilities', '/timetable'] },
-  rep1: { pages: ['/auditorium', '/history', '/dashboard'] },
-  stu1: { pages: ['/facilitywiseBooking', '/halls', '/messages', '/rooms?period=1-2'] },
+  csea1: { pages: ['/requests', '/register', '/booking', '/timetable'] },
+  fac1: { pages: ['/requests', '/facilities', '/timetable', '/academic'] },
+  rep1: { pages: ['/history', '/hall-usage', '/academic'] },
+  e2eadmin: { pages: ['/halls', '/booking', '/enrollment', '/auditorium'] },
 }
 
 test.describe('Role access (DECISIONS.md matrix)', () => {
@@ -105,13 +104,13 @@ test.describe('Role access (DECISIONS.md matrix)', () => {
   }
 
   test('the server refuses the same operations even when called directly', async () => {
-    const tokens = Object.fromEntries(await Promise.all(['sec1', 'fac1', 'stu1', 'rep1'].map(async u => [u, await tokenOf(u)])))
-    expect((await call(tokens.sec1, 'POST', '/facilities', { name: 'X', type: 'room' })).status).toBe(403)
+    const tokens = Object.fromEntries(await Promise.all(['csea1', 'fac1', 'rep1', 'e2eadmin'].map(async u => [u, u === 'e2eadmin' ? await adminToken() : await tokenOf(u)])))
+    expect((await call(tokens.csea1, 'POST', '/facilities', { name: 'X', type: 'room', capacity: 5 })).status).toBe(403)
     expect((await call(tokens.fac1, 'GET', '/users')).status).toBe(403)
-    expect((await call(tokens.stu1, 'GET', '/hall-requests')).status).toBe(403)
-    expect((await call(tokens.stu1, 'POST', '/faculty/facilities/book', { date: '2030-01-01', slot: 1, facility: 'KP102', type: 'room' })).status).toBe(403)
-    expect((await call(tokens.rep1, 'POST', '/audi-request', {})).status).toBe(403)
+    expect((await call(tokens.csea1, 'POST', '/timetable/entries', {})).status).toBe(403)
+    expect((await call(tokens.rep1, 'POST', '/courses', { code: 'X1', name: 'X' })).status).toBe(403)
+    expect((await call(tokens.e2eadmin, 'POST', '/bookings', { date: '2030-01-01', periodNo: 1, facilityName: 'KP102', type: 'room' })).status).toBe(403)
     expect((await call(tokens.fac1, 'POST', '/users/fac2/password', { newPassword: 'x' })).status).toBe(403)
-    expect((await call(null, 'GET', '/weekperiod-details')).status).toBe(401)
+    expect((await call(null, 'GET', '/my-day?date=2030-01-01')).status).toBe(401)
   })
 })

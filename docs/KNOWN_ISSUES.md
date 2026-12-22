@@ -7,36 +7,38 @@ What is still open after the re-engineering, ordered by how much it matters. Eac
 | # | Issue | What to do |
 |---|---|---|
 | K1 | **Credentials have been exposed.** `backend/.env` holds real Atlas passwords, a Gmail App Password and a JWT secret, and `users.txt` lists account passwords. Neither file is committed, but they existed in plain text on shared machines (audit C6). | Rotate the Atlas database user passwords, the Gmail App Password and `JWT_SECRET`, and change every account listed in `users.txt`. Changing `JWT_SECRET` signs everyone out once. |
-| K2 | **The data migrations haven't been run on Atlas.** The current code expects the Phase 3 `reservations` data and the Phase 5 auditorium facilities. | Back up, then run `migrate-phase3.js` and `migrate-phase5.js` as described in [MIGRATION.md](MIGRATION.md), as a dry run first. |
+| K2 | **The data migration hasn't been run on Atlas production.** The current code expects classes, semesters and the new roles. | Back up, then run `migrate-class-timetables.js` as described in [MIGRATION.md](MIGRATION.md), as a dry run first. |
 | K3 | **Hosting settings.** The backend needs Node ≥ 20.19, `NODE_ENV=production` and `CORS_ORIGINS`. The frontend needs `VITE_BACKEND_URL`. | See [DEPLOYMENT.md](DEPLOYMENT.md). |
 | K4 | **The Vercel rewrite is untested.** `frontend/vercel.json` sends every path to the app so that reloading `/history` works. Without a Vercel project it couldn't be tried. | After deploying, open any page except `/` and reload it. |
 
 ## Needs a business decision
 
-None. K5 and K6 were decided on 2026-12-21 ([DECISIONS.md](DECISIONS.md)): auditorium requests stay allowed on holidays, and a facility still in use can't be deleted.
+None. See [DECISIONS.md](DECISIONS.md).
 
 ## Agreed behaviour that may surprise users
 
 These follow decisions in [DECISIONS.md](DECISIONS.md) and are working as intended:
 
-- The timetable editor lets two faculty members have the same room in the same period (Q9 left this unchecked). A booking can't take a room that a class holds.
 - Adding a holiday, or removing a special Saturday, keeps bookings already made for that day. The admin can free them.
-- Today's Periods covers Monday to Friday. On a special working Saturday it points to Facility Booking, which handles those days.
-- Users can free their own booking even after its period has started.
-- Everyone who can book sees who holds a taken slot (user id only).
-- Auditorium requests are accepted on holidays; hall requests and bookings are not (K5).
-- A facility can't be deleted while it has bookings, timetabled classes or open requests from today on (K6). To retire one, stop its bookings, or free its bookings and change the timetables first.
+- A class added to a timetable gives way to bookings its room already has; the page lists the dates.
+- Freeing a class releases one date. The other weeks stay reserved until the class is removed from the timetable.
+- Users can free their own booking even after its period has started. A class can be freed only before it starts.
+- Everyone sees who holds a taken slot (name or user id, never the email).
+- Hall requests and bookings are refused on holidays.
+- A facility, program, course, semester or faculty member that is still in use can't be deleted. The message says what uses it.
 
 ## Technical limitations
 
 | # | Limitation | Why it's left | What would change it |
 |---|---|---|---|
-| K7 | No database transactions. Deleting a user, saving a timetable and changing an enrollment are sequences of writes. A failure partway through leaves a partial change. | Each sequence is ordered so that repeating the action finishes it, and bookings undo themselves on failure. Transactions need a replica set, which Atlas has but the test database doesn't. | Wrap those services in `session.withTransaction` and run the tests on an in-memory replica set. |
+| K7 | No database transactions. Deleting a user, renaming a facility and adding a class are sequences of writes. A failure partway through leaves a partial change. | Each sequence is ordered so that repeating the action finishes it, and unique indexes and locks prevent double use. Transactions need a replica set, which Atlas has but the test database doesn't. | Wrap those services in `session.withTransaction` and run the tests on an in-memory replica set. |
 | K8 | Tokens live in `localStorage`, and signing out doesn't revoke a token on the server. | React escapes output and the app inserts no raw HTML, so the XSS risk is low. A copied token is valid until it expires (24 h) unless the password changes. | `httpOnly` cookies with CSRF protection, or a server-side token deny-list. |
 | K9 | No password strength rule (1–72 characters) and no account lockout beyond the per-address login rate limit. | No requirement asked for them. | A minimum length or complexity rule in `validators/schemas.js`. |
-| K10 | Success responses vary (`{ success }`, `{ message }`, plain arrays), and some original URLs are irregular (`/Facilities`, `/allFacilities`, `/audi-…`). | Kept so that existing clients keep working. Errors are uniform (`{ error, code }`). | A versioned `/api/v2` if a second client appears. |
+| K10 | Success responses vary (`{ success }`, `{ message }`, plain arrays), and some original URLs are irregular (`/Facilities`, `/allFacilities`). | Kept so that existing clients keep working. Errors are uniform (`{ error, code }`). | A versioned `/api/v2` if a second client appears. |
 | K11 | `facilities.free` and `facilities.bookedBy` are deprecated fields that never change, but `GET /allFacilities` and `/Facilities` still return them. Nothing reads them. | Removing them means deleting stored data, which needs an approved migration. | A migration that `$unset`s them, plus removal from the schema. |
 | K12 | `GET /users` returns every user without paging (about 200 kB for 2,000 users). | It's admin-only, and the Users page searches the whole list in the browser. | Paging like the history lists. |
+| K14 | Past use of a room by a class follows the timetable as it is now: changing a class mid-semester also changes what is shown for past dates. | The pages show only dates from today on, and bookings have their own history. | Start and end dates per timetable entry. |
+| K15 | Student reps keep their year. At the start of a new academic year, the admin moves each rep to the next year (Users → Edit) or registers new ones. | No rule was given for moving classes up. | A "move all classes up a year" action. |
 | K13 | Two moderate `npm audit` advisories in `minimatch`, inside `nodemon`. | Development tool only, never deployed. `npm audit fix --force` would downgrade nodemon. | A nodemon release with a fixed dependency. |
 
 ## Not tested

@@ -1,5 +1,7 @@
 # Business Decisions
 
+> **The current rules are in [Class timetables and the CSEA role](#class-timetables-and-the-csea-role-2026-12-22) and the [permission matrix](#resulting-permission-matrix-enforced-on-the-server).** Where an older section below says otherwise (secretaries, students, auditoriums, enrollment, Q2b, Q2d, Q3, Q7, Q9, Q13, K5), the newer one applies.
+
 Answers to the open questions in [AUDIT_REPORT.md §9](AUDIT_REPORT.md#9-business-questions-needing-your-decision). These are the agreed rules; the server enforces them from Phase 2 onward.
 
 ## Decided (2026-12-21)
@@ -33,20 +35,17 @@ Answers to the open questions in [AUDIT_REPORT.md §9](AUDIT_REPORT.md#9-busines
 
 ✔ = allowed, ✔own = only the user's own records, – = denied (403).
 
-| Capability | Admin | Secretary | Faculty | Student Rep | Student |
-|---|---|---|---|---|---|
-| Log in, view own timetable / week periods | ✔ | ✔ | ✔ | ✔ | ✔ |
-| View facility availability and usage | ✔ | ✔ | ✔ | ✔ | – |
-| Book room / lab / projector (date-based page) | – | ✔ | ✔ | ✔ (next 7 days) | – |
-| Book on the "today's periods" page | – | – | ✔ | ✔ | read-only |
-| Free a booking | ✔ (any, via admin tools) | ✔own | ✔own | ✔own | – |
-| Submit hall request | – | ✔ | ✔ | ✔ (next 7 days) | – |
-| Submit auditorium request | – | ✔ | ✔ | – | – |
-| View hall/auditorium requests, incl. PDFs | ✔ all | ✔own | ✔own | ✔own | – |
-| Approve / reject / withdraw requests | ✔ | – | – | – | – |
-| View booking history | ✔ all | ✔own | ✔own | ✔own | – |
-| View another user's email | ✔ | – | – | – | – |
-| Users, facilities, timetables, enrollment, holidays, special days, weektable generation | ✔ | – | – | – | – |
+| Capability | Admin | CSEA | Faculty | Student Rep |
+|---|---|---|---|---|
+| See who uses classrooms, labs, projectors and halls | ✔ | ✔ | ✔ | ✔ |
+| Book a classroom, lab or projector | – | ✔ | ✔ | ✔ (today and the next 6 days) |
+| Free a booking | ✔ any | ✔own | ✔own | ✔own |
+| Free or restore one date of a timetabled class | ✔ any | – | classes they teach | their own class |
+| Build a class timetable | ✔ any class | – | – | their own class |
+| Halls | – | request | **book directly** | request (same window) |
+| Accept, reject or withdraw anyone's hall booking | ✔ | – | – | – |
+| See hall requests, PDFs and booking history | ✔ all | ✔own | ✔own | ✔own |
+| Users, facilities, programs, courses, semesters, calendar | ✔ | – | – | – |
 
 In every request the acting user is taken from the login token. A `userId` sent in a request body or query string is ignored for non-admin users.
 
@@ -107,6 +106,38 @@ Details I'll apply unless you say otherwise:
 
 Implementation detail I chose: timetabled classes count as use, so a room that a timetable still assigns can't be deleted until the timetables change.
 
+## Class timetables and the CSEA role (2026-12-22)
+
+Requested changes, and the answers to the questions they raised:
+
+| Topic | Decision |
+|---|---|
+| Roles | **Admin, CSEA** (formerly secretary), **Faculty, Student Rep.** The plain student role is removed. |
+| Class | **Program + year + batch**, for example "BE CSE · Year 2 · Batch P". Programs without batches have one class per year. A class can have **several student reps**. |
+| Programs and batches | **Managed by the admin**, starting with ME CSE, ME CSE (DSCS), and BE CSE with batches P, Q, N. |
+| Auditoriums, course enrollment | **Removed**, with their data. |
+| Capacity | Rooms, labs and halls. Projectors have none. |
+| Editing facilities | Every type, including the name. |
+| Halls | **Faculty book directly.** CSEA and student reps still send a request to the admin. A faculty booking **wins over pending requests**: overlapping ones are rejected. |
+| Class timetable | Filled in by the class's reps or the admin, from dropdowns only. Courses come from **one list the admin manages**. |
+| How long a class holds its room | Every week of the **semester**, whose dates the admin sets. There is no "generate weeks" step any more. |
+| Room and faculty clashes | **Blocked** (replaces Q9). The message names the class that has the room or faculty member. |
+| Several courses in one period | **Allowed** for one class (electives, lab batches). Each is freed separately. |
+| Freeing a class | By any rep of the class, its faculty member or the admin, for **that date only**. Removing it from the timetable ends it for the semester. |
+| Booking pages | Classrooms, labs, projectors and halls are separate pages. Free appears on what the user may release. |
+
+### Details I chose (say if you want them changed)
+
+- **A class added over an existing booking:** the booking stays, the class doesn't use the room on that date, and the rep is told. When the booking is freed, the class gets the room back.
+- **Restoring a freed date** is possible until the class starts, unless someone has booked the room since.
+- **A rep's extra booking** is shown to the class's other reps, but only the rep who made it, or the admin, can free it.
+- **Faculty have a display name** (required), because timetables list them by it.
+- **A faculty member who still teaches in a class timetable can't be deleted.** Change or remove those classes first.
+- **Faculty hall bookings need no PDF**, since nobody reviews them.
+- **Capacity is required** when adding or editing a room, lab or hall.
+- **Renaming a facility** also changes it in bookings, timetables and hall requests. History keeps the name used at the time.
+- **The admin doesn't book**, as before.
+
 ## Still open
 
-Nothing. Q9 (timetable clash check) was not selected.
+Nothing.

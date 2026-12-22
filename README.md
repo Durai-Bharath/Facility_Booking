@@ -1,8 +1,8 @@
 # Facility Booking Management System
 
-A full-stack web application for booking and managing university facilities: classrooms, laboratories, projectors, seminar halls and auditoriums. It also covers faculty timetables, course enrollment and a request/approval workflow for halls and auditoriums.
+A full-stack web application for booking and managing university facilities: classrooms, laboratories, projectors and seminar halls. Student reps keep their class's timetable in it, which reserves rooms for the whole semester.
 
-> **Status:** re-engineered in phases 0–8 (see [docs/AUDIT_REPORT.md](docs/AUDIT_REPORT.md) and [docs/IMPLEMENTATION_LOG.md](docs/IMPLEMENTATION_LOG.md)). Open items, including steps needed before deploying, are in [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md).
+> **Status:** re-engineered in phases 0–8, then extended with class timetables (see [docs/AUDIT_REPORT.md](docs/AUDIT_REPORT.md) and [docs/IMPLEMENTATION_LOG.md](docs/IMPLEMENTATION_LOG.md)). Open items, including steps needed before deploying, are in [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md).
 
 ## Documentation
 
@@ -15,15 +15,16 @@ A full-stack web application for booking and managing university facilities: cla
 | Running it | [Deployment](docs/DEPLOYMENT.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) |
 | Quality | [Testing guide](docs/TESTING.md) · [Test execution report](docs/TEST_REPORT.md) · [Fixed issues](docs/FIXED_ISSUES.md) · [Known issues](docs/KNOWN_ISSUES.md) · [Dev test data](docs/TEST_DATA.md) |
 | Working on it | [Contributing](CONTRIBUTING.md) · [Implementation log](docs/IMPLEMENTATION_LOG.md) · [Audit report](docs/AUDIT_REPORT.md) |
-| Using it | User manuals, one PDF per role: [Admin](manuals/admin_manual.pdf), [Faculty](manuals/faculty_manual.pdf), [Secretary](manuals/secretary_manual.pdf), [Student Rep](manuals/student_rep_manual.pdf), [Student](manuals/student_manual.pdf). To rebuild them, see [CONTRIBUTING](CONTRIBUTING.md#user-manuals). |
+| Using it | User manuals, one PDF per role: [Admin](manuals/admin_manual.pdf), [Faculty](manuals/faculty_manual.pdf), [CSEA](manuals/csea_manual.pdf), [Student Rep](manuals/student_rep_manual.pdf). To rebuild them, see [CONTRIBUTING](CONTRIBUTING.md#user-manuals). |
 
 ## Features
 
-- **Facility booking:** rooms, labs and projectors by period, plus seminar hall and auditorium requests (halls and auditoriums are facilities the admin manages, with location, seats and features) with supporting PDFs. A slot can be booked only once (enforced by the database), only for future periods, and within 60 days (today plus the next 6 days for Student Reps). All dates use India time (IST).
-- **Academic management:** faculty timetables, course enrollment, weekly timetables generated per user, holidays and special working Saturdays
-- **User management:** JWT login, admin registration (single and bulk CSV), user deletion, password change (any user) and admin password reset; changing a password signs out the user's other sessions
-- **Home page:** a summary per role (today's periods, your open requests, requests waiting for a decision) with shortcuts
-- **Approval workflow:** hall and auditorium request approval, with an emailed PDF receipt for approved halls; booking history
+- **Booking:** separate pages for classrooms, labs, projectors and halls. A slot can be used only once (enforced by the database), only for future periods, and within 60 days (today plus the next 6 days for student reps). All dates use India time (IST).
+- **Class timetables:** the student reps of a class, or the admin, fill in its weekly classes from dropdowns. Each class reserves its room every week of the semester. Reps, the faculty member or the admin can free a single date.
+- **Halls:** faculty book directly; CSEA and student reps send a request with a PDF, which the admin accepts or rejects. Accepted bookings get a PDF receipt.
+- **Academic setup:** semesters, programs with years and batches, courses, holidays and special working Saturdays
+- **Users:** JWT login, registration one by one or from CSV, several student reps per class, password change and admin reset
+- **Home page:** a summary per role with shortcuts · **History:** every booking and hall request, with CSV export
 
 ## Tech stack
 
@@ -49,7 +50,7 @@ backend/
     middleware/        auth + authorization, validation, error handler, rate limiting, PDF upload
     models/            Mongoose schemas
     routes/            API route handlers (HTTP only; rules live in services/)
-    services/          booking rules, schedule/week views, request workflow, account deletion
+    services/          booking rules, class timetables, calendar, hall workflow, accounts, facilities
     validators/        request schemas (zod) for every endpoint
   scripts/             maintenance scripts (dry-run by default)
   tests/               unit/ and integration/ tests
@@ -59,7 +60,7 @@ frontend/
     app/               routes.js (every page: path, roles, menu entry), AuthProvider, ErrorBoundary
     components/        layout/ (AppLayout: header + menu, PageHeader) and ui/ (Button, toast +
                        confirm dialog, loading/error/empty states, DataTable, StatusBadge, date picker)
-    features/          one folder per area: auth, home, booking, requests, admin; each has its
+    features/          one folder per area: auth, home, booking, timetable, requests, admin; each has its
                        pages and an api.js with the calls it makes
     hooks/useApi.js    loading / error / data / reload for a page's requests
     lib/               apiClient (axios + 401 handling), session storage, campus (IST) dates,
@@ -169,19 +170,18 @@ Render (backend), Vercel (frontend) and MongoDB Atlas, step by step, including t
 
 | Role | Intended use |
 |---|---|
-| Admin | Users, facilities, timetables, enrollment, calendar; approves hall and auditorium requests; frees any slot. Does not book. |
-| Secretary | Facility booking, hall and auditorium requests |
-| Faculty | Facility booking (incl. today's periods), hall and auditorium requests |
-| Student Representative | Facility booking (incl. today's periods) for today and the next 6 days, hall requests |
-| Student | View own timetable |
+| Admin | Users, facilities, academic setup and every class timetable; decides hall requests; frees any slot. Does not book. |
+| CSEA | Books classrooms, labs and projectors; requests halls |
+| Faculty | Books classrooms, labs, projectors **and halls** directly; frees the classes they teach |
+| Student Representative | Keeps their class's timetable; books for today and the next 6 days; requests halls |
 
 The server enforces these permissions (and the UI follows them). The full role-by-role matrix is in [docs/DECISIONS.md](docs/DECISIONS.md). Requests always act as the signed-in user, and non-admins only see their own requests, history and profile.
 
 ## Maintenance scripts
 
-`backend/scripts/migrate-phase3.js` upgrades data from before Phase 3, and `backend/scripts/migrate-phase5.js` creates the auditorium facilities (see [docs/MIGRATION.md](docs/MIGRATION.md)). Both are dry runs by default.
+`backend/scripts/migrate-class-timetables.js` moves a database of an earlier version to class timetables (see [docs/MIGRATION.md](docs/MIGRATION.md)). It is a dry run by default.
 
-`backend/scripts/api-smoke.js` checks every endpoint against a **running** backend and its real database. It signs in as the `ADMIN_*` account, creates its own `zt_*` users and `ZT *` facilities, runs every role's workflows plus every role against every endpoint, then deletes what it created and confirms nothing tagged is left. Start the server with mail off, then run the script:
+`backend/scripts/api-smoke.js` checks every endpoint against a **running** backend and its real database. It signs in as the `ADMIN_*` account, creates its own records (`zt_*` users, everything else `ZT …`), runs every role's workflows plus every role against every endpoint, then deletes what it created and confirms nothing tagged is left. Start the server with mail off, then run the script:
 
 ```bash
 cd backend && MAIL_USER= MAIL_PASS= npm run dev
@@ -193,9 +193,7 @@ cd backend && node scripts/api-smoke.js http://localhost:8080
 
 It refuses a production configuration unless `--allow-production` is passed.
 
-`backend/scripts/seed-dev.js` clears the **development** database (keeping the admin account) and loads test data through the API: users for every role, facilities, timetables, bookings and requests. What it loads, and the sign-ins, are in [docs/TEST_DATA.md](docs/TEST_DATA.md). It is a dry run unless `--confirm` is passed, and refuses production.
-
-`backend/scripts/drop-enrollments.js` drops the `enrollments` collection. It is a dry run unless `--confirm` is passed, and refuses production unless `--allow-production` is also passed. Take a backup (`mongodump`) first.
+`backend/scripts/seed-dev.js` clears the **development** database (keeping the admin account) and loads test data through the API: programs, courses, a semester, users for every role, facilities, class timetables, bookings and hall requests. What it loads, and the sign-ins, are in [docs/TEST_DATA.md](docs/TEST_DATA.md). It is a dry run unless `--confirm` is passed, and refuses production.
 
 ## Troubleshooting
 

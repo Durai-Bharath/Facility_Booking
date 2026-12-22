@@ -11,7 +11,7 @@ const { test } = require('@playwright/test')
 const ROOT = path.resolve(__dirname, '../../manuals')
 const SRC = path.join(ROOT, 'src')
 const OUT_HTML = path.resolve(__dirname, '../.manuals-html')
-const MANUALS = ['admin', 'faculty', 'secretary', 'student_rep', 'student']
+const MANUALS = ['admin', 'faculty', 'csea', 'student_rep']
 const LOGO = path.resolve(__dirname, '../../frontend/src/assets/logo.png')
 
 const escapeHtml = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')

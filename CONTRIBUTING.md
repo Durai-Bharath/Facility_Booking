@@ -21,7 +21,7 @@
 - **Act as the token's user.** Never take the acting user from the body or the query. For reads, use `scopedUserId`.
 - **Rules live in services.** A route reads validated input, calls a service, and sends the result. Throw `AppError` for expected failures, and let anything else reach the error handler: no empty `catch`.
 - **Use campus time for dates.** `lib/campusTime.js` on both sides; never `new Date().getDay()` or `setHours` on server-local time.
-- **Bookings go through `services/booking.js`.** Never write `weektables` directly; they are rebuilt from reservations.
+- **Bookings go through `services/booking.js`.** Timetable changes go through `services/timetable.js`. Both take the facility's lock, so neither can miss the other.
 - **Frontend:** add a page to `app/routes.js` (path, roles, title, `lazy` component). Put API calls in the feature's `api.js`, load data with `useApi`, and use the UI components and design tokens ([DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md)). Every page needs loading, error and empty states, labelled controls, and a confirmation for destructive actions.
 - **Data changes** to existing databases go in a script under `backend/scripts/`. It must be a dry run by default, refuse production without `--allow-production`, be safe to run twice and be covered by a test. Document it in [MIGRATION.md](docs/MIGRATION.md).
 - **Secrets:** never commit `.env` files, credentials or production URLs. Never log passwords, tokens or connection strings.

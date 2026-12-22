@@ -3,17 +3,17 @@ const { test, expect, signIn } = require('../support/fixtures')
 const { expectNoHorizontalOverflow } = require('../support/ui')
 
 const PAGES = {
-  fac1: ['/home', '/facilitywiseBooking', '/booking', '/halls', '/auditorium', '/messages', '/account'],
-  e2eadmin: ['/requests', '/history', '/dashboard', '/facilities', '/enrollment', '/timetable', '/register'],
-  stu1: ['/booking'],
+  fac1: ['/home', '/booking', '/classrooms', '/labs', '/projectors', '/halls', '/messages', '/account'],
+  rep1: ['/home', '/booking', '/timetable', '/halls'],
+  e2eadmin: ['/timetable', '/classrooms', '/hall-usage', '/requests', '/history', '/facilities', '/academic', '/register'],
 }
 
 test('the menu opens as a drawer, navigates and closes', async ({ page }) => {
   await signIn(page, 'fac1', '/home')
   const menu = page.getByRole('navigation', { name: 'Main menu' })
   await page.getByRole('button', { name: 'Open menu' }).click()
-  await menu.getByRole('link', { name: 'Hall Booking' }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Hall Booking' })).toBeVisible()
+  await menu.getByRole('link', { name: 'Halls' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Halls' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Open menu' })).toBeVisible() // drawer closed again
 })
 

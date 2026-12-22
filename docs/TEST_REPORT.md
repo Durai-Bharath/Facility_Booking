@@ -331,3 +331,8 @@ Reported: other users' bookings visible, "Missing fields" when booking, errors l
 
 - Backend **416 passed**, frontend **109 passed**, lint clean in both. The browser runs include the production build.
 - End-to-end: **43 tests, all passed**, run as three isolated groups side by side (each also repeats the 2 seed tests). Manuals rebuilt: 9 passed.
+
+## Run 13: Daily Timetable for faculty and student reps (2026-12-22)
+
+- Backend **415 passed**, frontend **109 passed**, lint clean in both.
+- End-to-end: **43 tests, all passed**, in isolated groups side by side (each also repeats the 2 seed tests). Manuals rebuilt: 9 passed.

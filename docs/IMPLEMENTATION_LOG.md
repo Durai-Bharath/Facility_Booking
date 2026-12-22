@@ -528,3 +528,5 @@ Ten requested changes. The decisions, including details I chose, are in [DECISIO
 ### Today's Periods for any date and every role (2026-12-22)
 
 The page opens on today and has a date picker with previous and next day; the date is kept in the address. It is now in every role's menu: admin and CSEA choose a class, and CSEA see their own bookings until they do. `GET /my-day` accepts `classKey` for those two roles. Links from a period open Classrooms or Projectors on the same date. Verified by `booking.test.js`, `TodayPage.test.jsx` and an E2E journey over all four roles.
+
+**Later the same day:** renamed **Daily Timetable**, since it shows any date, and limited to faculty and student reps again (page and `GET /my-day`). The class picker for admin and CSEA is gone.

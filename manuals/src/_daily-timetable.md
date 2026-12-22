@@ -1,8 +1,8 @@
-## Today's Periods
+## Daily Timetable
 
-**Today's Periods** opens on today's eight periods with your classes and bookings. To see the timetable of another day, pick a **Date**, or use **Previous day** and **Next day**. **Back to today** returns.
+**Daily Timetable** shows the eight periods of a day with your classes and bookings. It opens on today. To see the timetable of another day, pick a **Date**, or use **Previous day** and **Next day**. **Back to today** returns.
 
-![Today's Periods](images/todays-periods.jpg)
+![Daily Timetable](images/daily-timetable.jpg)
 
 - **Free** on a class releases its room **on the date shown only**. All other weeks stay reserved. The class's student reps, its faculty member and the administrator can all do this, until the class starts.
 - **Restore** takes the room back, unless someone has booked it in the meantime.

@@ -3,9 +3,6 @@ import { ALL_ROLES, ROLES } from '../constants/roles'
 
 const { ADMIN, CSEA, FACULTY, STUDENT_REP } = ROLES
 
-/** Roles with classes of their own; admin and CSEA choose a class to see its day. */
-export const OWN_TIMETABLE = [FACULTY, STUDENT_REP]
-
 /** Classrooms, labs and projectors are three pages from one module. */
 const gridPage = name => lazy(() => import('../features/booking/FacilityGridPage').then(m => ({ default: m[name] })))
 const gridSummary = noun => role => (role === ADMIN ? `Who uses each ${noun} on a date; free a period.` : `Book a ${noun} for a date and period.`)
@@ -24,11 +21,9 @@ export const ROUTES = [
     Component: lazy(() => import('../features/home/HomePage')),
   },
   {
-    path: '/booking', title: "Today's Periods", roles: ALL_ROLES, nav: true,
-    summary: role => (OWN_TIMETABLE.includes(role)
-      ? "Your classes and bookings today or on any date; free the ones you don't need."
-      : "Any class's timetable for today or another date."),
-    Component: lazy(() => import('../features/booking/TodayPage')),
+    path: '/booking', title: 'Daily Timetable', roles: [FACULTY, STUDENT_REP], nav: true,
+    summary: "Your classes and bookings today or on any date; free the ones you don't need.",
+    Component: lazy(() => import('../features/booking/DailyTimetablePage')),
   },
   {
     path: '/timetable', title: role => (role === ADMIN ? 'Class Timetables' : 'Class Timetable'), roles: [STUDENT_REP, ADMIN], nav: true,

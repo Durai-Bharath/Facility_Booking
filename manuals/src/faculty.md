@@ -5,7 +5,7 @@ As a faculty member you can:
 | Page | What it is for |
 |---|---|
 | Home | Your periods today and your upcoming hall bookings, with shortcuts |
-| Today's Periods | Your classes and bookings today or on any date; free the ones you don't need |
+| Daily Timetable | Your classes and bookings today or on any date; free the ones you don't need |
 | Classrooms, Labs, Projectors | Book any open date up to **60 days** ahead; free your classes and bookings |
 | Halls | Book a seminar hall for an event |
 | My Hall Bookings | See, withdraw, and download receipts for your hall bookings |
@@ -16,7 +16,7 @@ Your classes come from the class timetables, which the student reps and the admi
 ![Home for faculty](images/home-faculty.jpg)
 
 @include _start.md
-@include _todays-periods.md
+@include _daily-timetable.md
 @include _booking.md
 ## Halls: booking a seminar hall
 

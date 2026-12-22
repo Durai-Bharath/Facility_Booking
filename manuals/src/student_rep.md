@@ -5,7 +5,7 @@ You represent one class, for example "BE CSE · Year 2 · Batch P". A class can 
 | Page | What it is for |
 |---|---|
 | Home | Your class's periods today and your open requests, with shortcuts |
-| Today's Periods | Your class's timetable and bookings today or on any date; free the ones you don't need |
+| Daily Timetable | Your class's timetable and bookings today or on any date; free the ones you don't need |
 | Class Timetable | Enter your class's weekly timetable, which reserves its rooms for the semester |
 | Classrooms, Labs, Projectors | Book for **today and the next 6 days**; free your classes and bookings |
 | Halls | Request a seminar hall for an event (same window) |
@@ -37,7 +37,7 @@ If the room was already booked by someone on some dates, those bookings stay. Th
 
 A course, faculty member or room missing from the lists? Ask the administrator to add it.
 
-@include _todays-periods.md
+@include _daily-timetable.md
 @include _booking.md
 @include _hall.md
 @include _help.md

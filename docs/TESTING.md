@@ -4,7 +4,7 @@ Four levels, each with one tool, and none of them can touch a real database. The
 
 | Level | Run | Count (22 Dec 2026) |
 |---|---|---|
-| Backend unit + API integration | `cd backend && npm test` | 416 |
+| Backend unit + API integration | `cd backend && npm test` | 415 |
 | Frontend unit + component | `cd frontend && npm test` | 109 |
 | End-to-end (browser) | `cd e2e && npm test` | 43 |
 | Lint | `npm run lint` in `backend/` and `frontend/` | 0 problems |

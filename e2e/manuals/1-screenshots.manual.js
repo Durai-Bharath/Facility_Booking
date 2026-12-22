@@ -50,7 +50,7 @@ test('everyone: sign in, account', async ({ page }) => {
 })
 
 test('faculty screens', async ({ page }) => {
-  await shots(page, 'fac1', [['/home', 'home-faculty'], ['/booking', 'todays-periods', full], ['/classrooms', 'classrooms', full], ['/messages', 'my-hall-bookings']])
+  await shots(page, 'fac1', [['/home', 'home-faculty'], ['/booking', 'daily-timetable', full], ['/classrooms', 'classrooms', full], ['/messages', 'my-hall-bookings']])
   await page.goto('/classrooms')
   await page.getByRole('button', { name: 'Free KP101 period 1' }).click()
   await expect(page.getByRole('alertdialog')).toBeVisible()
@@ -94,12 +94,6 @@ test('admin screens', async ({ page }) => {
   await page.getByRole('tab', { name: 'Programs' }).click()
   await settled(page)
   await shot(page, 'admin-programs')
-  await page.goto('/booking')
-  await page.getByLabel('Program').selectOption({ label: 'BE CSE' })
-  await page.getByLabel('Year').selectOption('2')
-  await page.getByLabel('Batch').selectOption('P')
-  await settled(page)
-  await shot(page, 'admin-today', full)
   await page.goto('/timetable')
   await page.getByLabel('Program').selectOption({ label: 'BE CSE' })
   await page.getByLabel('Year').selectOption('2')

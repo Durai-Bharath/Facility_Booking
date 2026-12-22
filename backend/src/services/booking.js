@@ -8,8 +8,8 @@ const User = require('../models/User');
 const AppError = require('../lib/AppError');
 const time = require('../lib/campusTime');
 const { PERIOD_TIMES } = require('../constants/periods');
-const { PERMISSIONS, ROLES } = require('../constants/roles');
-const { classFromKey, classLabeller } = require('./classes');
+const { ROLES } = require('../constants/roles');
+const { classLabeller } = require('./classes');
 const { recordHistory } = require('./history');
 const schedule = require('./schedule');
 const { describeEntries, facilityLock, facultyName, mayFree } = require('./timetable');
@@ -186,16 +186,15 @@ async function usageOn(user, date) {
 }
 
 /**
- * One day's periods. By default the user's own: the classes they take part in (including freed ones) and
- * the bookings made by them or for their class. Roles with viewClassDay may ask for one class instead.
+ * The signed-in user's day: the classes they take part in (including freed ones) and the bookings made by
+ * them or for their class.
  */
-async function dayFor(user, date, classKey) {
-  const chosen = PERMISSIONS.viewClassDay.includes(user.role) && classKey ? await classFromKey(classKey) : null;
+async function myDay(user, date) {
   const { holiday, patternDay } = await schedule.describeDate(date);
-  const filter = chosen ? { classKey: chosen.classKey } : ownClasses(user);
+  const filter = ownClasses(user);
   const [classes, bookings] = await Promise.all([
     filter ? schedule.classesOn(date, filter).then(describeEntries) : [],
-    Reservation.find({ date, ...(chosen ? { classKey: chosen.classKey } : sharedBookings(user)) }).sort({ periodNo: 1 }).lean(),
+    Reservation.find({ date, ...sharedBookings(user) }).sort({ periodNo: 1 }).lean(),
   ]);
   return {
     date,
@@ -205,4 +204,4 @@ async function dayFor(user, date, classKey) {
   };
 }
 
-module.exports = { BOOKING_WINDOW_DAYS, DEFAULT_WINDOW_DAYS, windowDays, assertBookable, assertWorkingDay, book, release, usageOn, dayFor };
+module.exports = { BOOKING_WINDOW_DAYS, DEFAULT_WINDOW_DAYS, windowDays, assertBookable, assertWorkingDay, book, release, usageOn, myDay };

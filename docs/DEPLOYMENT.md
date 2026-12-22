@@ -62,7 +62,7 @@ The app uses browser routing, so the host must answer every path with `index.htm
 1. `GET https://<backend>/health` returns `{"status":"ok","database":"connected"}`.
 2. Open the frontend and sign in as an admin. Home shows "… waiting for a decision", which means the API and database are reachable.
 3. Open **any page except Home and reload it**: it should load, not show a 404 (this checks the SPA fallback).
-4. Facility Booking (as faculty): book a free period, then free it from Today's Periods.
+4. Classrooms (as faculty): book a free period, then free it from Daily Timetable.
 5. Class Timetables lists the programs (if not, the migration hasn't run). Add the semester, courses, capacities and reps' classes as described in [MIGRATION.md](MIGRATION.md#procedure).
 6. If mail is configured, accept a test hall request and check that the receipt arrives.
 

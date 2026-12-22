@@ -66,18 +66,18 @@ test.describe('Signing in and out', () => {
 })
 
 const MENUS = {
-  e2eadmin: ['Home', "Today's Periods", 'Class Timetables', 'Classrooms', 'Labs', 'Projectors', 'Halls', 'Requests', 'History & Reports', 'Facilities', 'Academic Setup', 'Users', 'Account'],
-  csea1: ['Home', "Today's Periods", 'Classrooms', 'Labs', 'Projectors', 'Halls', 'My Requests', 'Account'],
-  fac1: ['Home', "Today's Periods", 'Classrooms', 'Labs', 'Projectors', 'Halls', 'My Hall Bookings', 'Account'],
-  rep1: ['Home', "Today's Periods", 'Class Timetable', 'Classrooms', 'Labs', 'Projectors', 'Halls', 'My Requests', 'Account'],
+  e2eadmin: ['Home', 'Class Timetables', 'Classrooms', 'Labs', 'Projectors', 'Halls', 'Requests', 'History & Reports', 'Facilities', 'Academic Setup', 'Users', 'Account'],
+  csea1: ['Home', 'Classrooms', 'Labs', 'Projectors', 'Halls', 'My Requests', 'Account'],
+  fac1: ['Home', 'Daily Timetable', 'Classrooms', 'Labs', 'Projectors', 'Halls', 'My Hall Bookings', 'Account'],
+  rep1: ['Home', 'Daily Timetable', 'Class Timetable', 'Classrooms', 'Labs', 'Projectors', 'Halls', 'My Requests', 'Account'],
 }
 
 // Pages a role must not open; Home is shown instead.
 const FORBIDDEN = {
-  csea1: { pages: ['/requests', '/register', '/timetable'] },
+  csea1: { pages: ['/requests', '/register', '/booking', '/timetable'] },
   fac1: { pages: ['/requests', '/facilities', '/timetable', '/academic'] },
   rep1: { pages: ['/history', '/hall-usage', '/academic'] },
-  e2eadmin: { pages: ['/halls', '/enrollment', '/auditorium'] },
+  e2eadmin: { pages: ['/halls', '/booking', '/enrollment', '/auditorium'] },
 }
 
 test.describe('Role access (DECISIONS.md matrix)', () => {

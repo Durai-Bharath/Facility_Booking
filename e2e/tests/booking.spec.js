@@ -80,7 +80,7 @@ test.describe('Classrooms, labs and projectors', () => {
   })
 })
 
-test.describe("Today's Periods", () => {
+test.describe('Daily Timetable', () => {
   test('the faculty member frees a class for today; the reps see it, the room opens up, and a rep takes it back', async ({ page, browser }) => {
     await signIn(page, 'fac1', '/booking')
     await expect(periodRow(page, 3)).toContainText('CS101 Data Structures')
@@ -116,13 +116,13 @@ test.describe("Today's Periods", () => {
     await expect(periodRow(page, 7).getByRole('button', { name: 'Free CS Lab 2 period 7' })).toBeVisible()
   })
 
-  test('every role opens on today and can look at another date', async ({ page }) => {
+  test('opens on today and can show another date', async ({ page }) => {
     // Batch P has its lab in period 5 on Mondays and Wednesdays, not Tuesdays.
     await signIn(page, 'rep1', '/booking')
     await expect(page.getByLabel('Date')).toHaveValue(day(0))
     await expect(periodRow(page, 5)).toContainText('CS102L')
     await page.getByRole('button', { name: 'Next day' }).click()
-    await expect(page.getByRole('heading', { level: 1, name: /^Periods on Tue/ })).toBeVisible()
+    await expect(page.getByText(/^Tue, /)).toBeVisible()
     await expect(periodRow(page, 5)).toContainText('Free period')
     await page.getByLabel('Date').fill(day(9))
     await expect(periodRow(page, 5)).toContainText('CS102L')
@@ -131,15 +131,7 @@ test.describe("Today's Periods", () => {
     await page.getByLabel('Date').fill(day(5))
     await expect(page.getByText("It's a weekend.")).toBeVisible()
     await page.getByRole('button', { name: 'Back to today' }).click()
-    await expect(page.getByRole('heading', { level: 1, name: "Today's Periods" })).toBeVisible()
-
-    for (const userId of ['e2eadmin', 'csea1']) {
-      await signIn(page, userId, `/booking?date=${day(9)}`)
-      await page.getByLabel('Program').selectOption({ label: 'BE CSE' })
-      await page.getByLabel('Year').selectOption('2')
-      await page.getByLabel('Batch').selectOption('P')
-      await expect(periodRow(page, 5)).toContainText('CS102L')
-      await expect(periodRow(page, 5).getByRole('button', { name: /^Free/ })).toHaveCount(userId === 'e2eadmin' ? 1 : 0)
-    }
+    await expect(page.getByLabel('Date')).toHaveValue(day(0))
+    await expect(page.getByRole('heading', { level: 1, name: 'Daily Timetable' })).toBeVisible()
   })
 })

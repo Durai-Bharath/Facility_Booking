@@ -54,7 +54,7 @@ function TodaySummary() {
   const date = todayStr()
   const query = useApi(() => getMyDay(date), [date])
   return (
-    <Card title="Your periods today" actions={<Link to="/booking" className="text-sm font-semibold" aria-label="Open Today's Periods">Open</Link>}>
+    <Card title="Your periods today" actions={<Link to="/booking" className="text-sm font-semibold" aria-label="Open Daily Timetable">Open</Link>}>
       <QueryView query={query} loadingMessage="Loading today..." errorTitle="Could not load today">
         {({ holiday, workingDay, items }) => {
           if (holiday) return <Plain>Holiday{holiday.label ? `: ${holiday.label}` : ''}. No classes today.</Plain>

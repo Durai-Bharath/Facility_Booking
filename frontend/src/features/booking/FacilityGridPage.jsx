@@ -65,7 +65,7 @@ function FacilityGridPage({ type }) {
 
 function Grid({ type, canBook, dates, facilities }) {
   const toast = useToast()
-  // ?date= comes from a link on Today's Periods; other dates open on the default.
+  // ?date= comes from a link on Daily Timetable; other dates open on the default.
   const [params] = useSearchParams()
   const [date, setDate] = useState(() => (dates.includes(params.get('date')) ? params.get('date') : defaultBookingDate(dates)))
   const [filter, setFilter] = useState('')

@@ -43,7 +43,7 @@ function toast(page, text) {
   return page.locator('[aria-live] [role="status"], [aria-live] [role="alert"]').filter({ hasText: text })
 }
 
-/** The row for period N on Today's Periods. */
+/** The row for period N on Daily Timetable. */
 function periodRow(page, n) {
   return page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: `Period ${n}`, exact: true }) })
 }

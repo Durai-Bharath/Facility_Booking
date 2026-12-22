@@ -19,10 +19,9 @@ router.delete('/bookings/:id', auth, requirePermission('releaseBooking'), valida
   res.json({ message: emailed ? 'Booking freed. The user is being emailed.' : 'Booking freed.' });
 });
 
-// The periods of a date: the signed-in user's classes and bookings, or with ?classKey= (admins and
-// CSEA) those of one class. Faculty and student reps always get their own.
+// Classes and bookings of the signed-in faculty member or student rep on any date.
 router.get('/my-day', auth, requirePermission('viewMyDay'), validate(schemas.booking.myDay), async (req, res) => {
-  res.json(await booking.dayFor(req.user, req.query.date, req.query.classKey));
+  res.json(await booking.myDay(req.user, req.query.date));
 });
 
 module.exports = router;

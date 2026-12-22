@@ -41,7 +41,7 @@ Answers to the open questions in [AUDIT_REPORT.md §9](AUDIT_REPORT.md#9-busines
 | Book a classroom, lab or projector | – | ✔ | ✔ | ✔ (today and the next 6 days) |
 | Free a booking | ✔ any | ✔own | ✔own | ✔own |
 | Free or restore one date of a timetabled class | ✔ any | – | classes they teach | their own class |
-| See a day's timetable, any date | ✔ any class | ✔ any class | ✔own | ✔own |
+| Daily Timetable, any date | – | – | ✔own | ✔own |
 | Build a class timetable | ✔ any class | – | – | their own class |
 | Halls | – | request | **book directly** | request (same window) |
 | Accept, reject or withdraw anyone's hall booking | ✔ | – | – | – |
@@ -125,7 +125,7 @@ Requested changes, and the answers to the questions they raised:
 | Room and faculty clashes | **Blocked** (replaces Q9). The message names the class that has the room or faculty member. |
 | Several courses in one period | **Allowed** for one class (electives, lab batches). Each is freed separately. |
 | Freeing a class | By any rep of the class, its faculty member or the admin, for **that date only**. Removing it from the timetable ends it for the semester. |
-| Today's Periods | For **every role**. Opens on today; any other date can be chosen. Faculty and student reps see their own classes and bookings. |
+| Daily Timetable (was Today's Periods) | For **faculty and student reps only**. Opens on today; any other date can be chosen. |
 | Booking pages | Classrooms, labs, projectors and halls are separate pages. Free appears on what the user may release. |
 
 ### Details I chose (say if you want them changed)
@@ -139,7 +139,6 @@ Requested changes, and the answers to the questions they raised:
 - **Capacity is required** when adding or editing a room, lab or hall.
 - **Renaming a facility** also changes it in bookings, timetables and hall requests. History keeps the name used at the time.
 - **The admin doesn't book**, as before.
-- **Admin and CSEA on Today's Periods** have no classes of their own, so they choose a class to see its day. Until then CSEA see their own bookings. Only the admin can free from there.
 
 ## Still open
 

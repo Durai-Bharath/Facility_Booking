@@ -52,7 +52,8 @@ describe('route protection', () => {
     ['faculty', '/booking', '/booking'],
     ['student_rep', '/timetable', '/timetable'],
     ['faculty', '/timetable', '/home'],
-    ['csea', '/booking', '/booking'],
+    ['csea', '/booking', '/home'],
+    ['admin', '/booking', '/home'],
     ['admin', '/labs', '/labs'],
     ['admin', '/halls', '/home'],
   ])('%s opening %s ends on %s (docs/DECISIONS.md)', (role, path, expected) => {

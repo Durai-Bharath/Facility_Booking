@@ -86,6 +86,6 @@ Every seeded user's password is **`Test@123`**. Emails are `<userId>@example.com
 
 - **rep1 → Class Timetable:** choose **+ Add** on Monday P1: KP102 and Dr. Meena Rao are greyed out, because Batch Q has them then. Free one date of a class, then look at Classrooms on that date.
 - **rep2:** sees and edits the same timetable as rep1.
-- **fac1 → Today's Periods or Classrooms:** free a class; its other weeks stay reserved.
+- **fac1 → Daily Timetable or Classrooms:** free a class; its other weeks stay reserved.
 - **fac3 → Halls:** book a hall over csea1's pending request on 25 Dec, and see it rejected.
 - **Admin → Classrooms:** Free appears on every period. **Admin → Facilities:** rename KP101 and see it change in the timetables; deleting it is refused.

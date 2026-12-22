@@ -23,7 +23,7 @@ A full-stack web application for booking and managing university facilities: cla
 - **Class timetables:** the student reps of a class, or the admin, fill in its weekly classes from dropdowns. Each class reserves its room every week of the semester. Reps, the faculty member or the admin can free a single date.
 - **Halls:** faculty book directly; CSEA and student reps send a request with a PDF, which the admin accepts or rejects. Accepted bookings get a PDF receipt.
 - **Academic setup:** semesters, programs with years and batches, courses, holidays and special working Saturdays
-- **Users:** JWT login, registration one by one or from CSV, several student reps per class, password change and admin reset
+- **Users:** JWT login, registration one by one or from CSV, several student reps per class, password change, reset by an emailed link, and admin reset
 - **Email notifications:** hall requests and decisions, freed classes and bookings, holidays on booked dates, account and password changes ([who gets what](docs/NOTIFICATIONS.md))
 - **Home page:** a summary per role with shortcuts · **History:** every booking and hall request, with CSV export
 

@@ -136,6 +136,82 @@ describe('accounts', () => {
   });
 });
 
+describe('forgot password', () => {
+  const ask = (userId) => request(app).post('/api/password-reset').send({ userId });
+  const confirm = (token, newPassword = 'Brand-new-1') => request(app).post('/api/password-reset/confirm').send({ token, newPassword });
+  const login = (password) => request(app).post('/api/login').send({ userId: 'repP1', password });
+  /** Asks for a link and returns its token. The answer comes before the email, so wait for that. */
+  async function linkFor(userId) {
+    await ask(userId).expect(200);
+    await vi.waitFor(() => expect(sendMail).toHaveBeenCalled());
+    const { messages } = await sent();
+    return messages[0].text.match(/http:\/\/localhost:5173\/reset-password#token=([a-f0-9]{64})/)[1];
+  }
+
+  it('emails a link that sets a new password once and signs the user out everywhere', async () => {
+    const token = await linkFor('repP1');
+    expect(JSON.stringify(await User.findOne({ userId: 'repP1' }).lean())).not.toContain(token); // only its hash
+    freezeTime('2026-12-21T08:05:00+05:30');
+    expect((await confirm(token).expect(200)).body).not.toHaveProperty('token');
+    expect([...(await sent())]).toEqual(['repP1: Your password was changed']);
+    await login('Passw0rd!').expect(401);
+    await login('Brand-new-1').expect(200);
+    expect((await call('repP1', 'get', '/courses')).body.code).toBe('PASSWORD_CHANGED');
+    expect((await confirm(token, 'Another-1').expect(400)).body.code).toBe('RESET_LINK_INVALID');
+  });
+
+  it('answers the same for an unknown user ID, and sends nothing', async () => {
+    const known = await ask('repP1').expect(200);
+    await vi.waitFor(() => expect(sendMail).toHaveBeenCalledTimes(1));
+    const unknown = await ask('nobody').expect(200);
+    expect(unknown.body).toEqual(known.body);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(sendMail).toHaveBeenCalledTimes(1);
+  });
+
+  it('expires after 30 minutes; only the first of two simultaneous uses works', async () => {
+    const token = await linkFor('repP1');
+    freezeTime('2026-12-21T08:29:00+05:30');
+    const results = await Promise.all([confirm(token, 'One-1111'), confirm(token, 'Two-2222')]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 400]);
+    await sent();
+    const late = await linkFor('repP1');
+    freezeTime('2026-12-21T09:00:00+05:30');
+    expect((await confirm(late)).status).toBe(400);
+  });
+
+  it('a new link replaces the old one, but not within two minutes', async () => {
+    const first = await linkFor('repP1');
+    await ask('repP1').expect(200);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(sendMail).not.toHaveBeenCalled();
+    freezeTime('2026-12-21T08:03:00+05:30');
+    const second = await linkFor('repP1');
+    expect((await confirm(first)).status).toBe(400);
+    await confirm(second).expect(200);
+  });
+
+  it('an admin reset or a new email address cancels an outstanding link', async () => {
+    const one = await linkFor('repP1');
+    await call('admin1', 'post', '/users/repP1/password', { newPassword: 'Admin-set-1' }).expect(200);
+    expect((await confirm(one)).status).toBe(400);
+    await sent();
+    const two = await linkFor('repP2');
+    await call('admin1', 'put', '/users/repP2', { email: 'other@campus.edu' }).expect(200);
+    expect((await confirm(two)).status).toBe(400);
+  });
+
+  it('checks its input, limits requests, and says so when email is off', async () => {
+    await ask({ $ne: null }).expect(400);
+    await confirm('abc').expect(400);
+    await confirm('a'.repeat(64), '').expect(400);
+    for (let i = 0; i < 5; i += 1) await ask('csea1').expect(200);
+    await ask('csea1').expect(429);
+    const off = await request(buildTestApp()).post('/api/password-reset').send({ userId: 'repP1' }).expect(503);
+    expect(off.body).toMatchObject({ code: 'EMAIL_OFF', error: expect.stringMatching(/administrator/) });
+  });
+});
+
 describe('sending', () => {
   it('a refused sign-in is reported once, never retried, and never fails the action', async () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});

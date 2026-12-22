@@ -1,6 +1,7 @@
 const { test, expect, signIn } = require('../support/fixtures')
-const { adminToken, call, tokenOf } = require('../support/api')
+const { adminToken, call, must, tokenOf, PASSWORD } = require('../support/api')
 const { menuLabels } = require('../support/ui')
+const { mailTo } = require('../support/mailbox.cjs')
 
 test.describe('Signing in and out', () => {
   test('a user signs in, lands on Home and signs out', async ({ page }) => {
@@ -63,6 +64,41 @@ test.describe('Signing in and out', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Sign in' })).toBeVisible()
     expect(await page.evaluate(() => localStorage.getItem('token'))).toBeNull()
   })
+})
+
+test('forgot password: the emailed link sets a new password, once', async ({ page }) => {
+  const email = 'forgetful@e2e-campus.edu' // captured by support/mailbox.cjs, never sent
+  await must(await adminToken(), 'POST', '/register', { userId: 'forgetful', password: PASSWORD, role: 'csea', email })
+
+  await page.goto('/')
+  await page.getByRole('link', { name: 'Forgot password?' }).click()
+  await page.getByLabel('User ID').fill('forgetful')
+  await page.getByRole('button', { name: 'Email me a reset link' }).click()
+  await expect(page.getByRole('status')).toContainText('If forgetful has an account')
+
+  const resetMail = () => mailTo(email).find(m => m.subject === 'Reset your password')
+  await expect.poll(() => Boolean(resetMail())).toBe(true)
+  const link = resetMail().text.match(/https?:\/\/\S+\/reset-password#token=\S+/)[0]
+
+  await page.goto(link)
+  await page.getByLabel('New password', { exact: true }).fill('Remembered-1')
+  await page.getByLabel('Repeat new password').fill('Remembered-1')
+  await page.getByRole('button', { name: 'Set new password' }).click()
+  await expect(page.getByRole('status')).toContainText('Your password was changed')
+  await page.getByLabel('User ID').fill('forgetful')
+  await page.getByLabel('Password').fill('Remembered-1')
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Welcome, forgetful' })).toBeVisible()
+  await page.getByRole('button', { name: 'Sign out' }).click()
+
+  // The same link again is refused.
+  await page.goto('about:blank')
+  await page.goto(link)
+  await page.getByLabel('New password', { exact: true }).fill('Another-1')
+  await page.getByLabel('Repeat new password').fill('Another-1')
+  await page.getByRole('button', { name: 'Set new password' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: "This link doesn't work" })).toBeVisible()
+  expect((await call(null, 'POST', '/login', { userId: 'forgetful', password: PASSWORD })).status).toBe(401)
 })
 
 const MENUS = {

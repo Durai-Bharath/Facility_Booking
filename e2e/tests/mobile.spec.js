@@ -28,3 +28,11 @@ for (const [userId, paths] of Object.entries(PAGES)) {
     }
   })
 }
+
+test('the forgot-password pages fit a phone screen', async ({ page }) => {
+  for (const path of ['/forgot-password', '/reset-password#token=abc']) {
+    await page.goto(path)
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    await expectNoHorizontalOverflow(page)
+  }
+})

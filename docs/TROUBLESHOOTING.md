@@ -53,6 +53,8 @@
 | Symptom | Cause and fix |
 |---|---|
 | No email arrives | Look for `Email is on` or `Email will not be sent: …` in the server log at startup. Then check that the user has a real address: `@example.com` and similar are skipped. |
+| "Reset links can't be emailed right now" | Email is off or the mailbox refused the sign-in. An admin can set the password under Users. |
+| A reset link opens the wrong address | The first entry in `CORS_ORIGINS` isn't the public frontend address. |
 | "the mailbox refused the sign-in" | `MAIL_PASS` isn't an App Password. Create one as described in [NOTIFICATIONS.md](NOTIFICATIONS.md#setting-it-up), then restart the backend. |
 
 ## Tests

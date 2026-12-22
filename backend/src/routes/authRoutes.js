@@ -4,13 +4,14 @@ const User = require('../models/User');
 const { auth, adminOnly } = require('../middleware/auth');
 const AppError = require('../lib/AppError');
 const { createUser } = require('../services/accounts');
+const { RESET_MINUTES, cancelReset, createResetToken, resetWithToken } = require('../services/passwordReset');
 const { validate } = require('../middleware/validate');
 const schemas = require('../validators/schemas');
 const logger = require('../lib/logger');
 const { changedNow, hashPassword, signToken } = require('../lib/passwords');
 
-/** Login and (admin) registration. `loginLimiter` throttles failed login attempts. */
-function createAuthRouter({ loginLimiter }) {
+/** Login, passwords and (admin) registration. The limiters throttle failed logins and reset requests. */
+function createAuthRouter({ loginLimiter, resetLimiter }) {
   const router = express.Router();
 
   router.post('/login', loginLimiter, validate(schemas.auth.login), async (req, res) => {
@@ -25,6 +26,30 @@ function createAuthRouter({ loginLimiter }) {
     return res.json({ success: true, token, userId: user.userId, role: user.role });
   });
 
+  // "Forgot password": emails a one-time link. The answer is always the same and doesn't wait for the
+  // lookup, so it never reveals whether the user ID exists.
+  router.post('/password-reset', resetLimiter, validate(schemas.auth.requestReset), async (req, res) => {
+    const { notify } = req.app.locals;
+    if (!notify.enabled) {
+      return res.status(503).json({ error: 'Reset links can\'t be emailed right now. Ask your administrator to set a new password.', code: 'EMAIL_OFF' });
+    }
+    res.json({ message: 'If this user ID exists, a reset link is on its way to its email address.' });
+    try {
+      const reset = await createResetToken(req.body.userId);
+      if (reset) await notify.resetLink(reset.user, reset.token, RESET_MINUTES);
+    } catch (err) {
+      logger.error('Password reset request failed', err);
+    }
+    return undefined;
+  });
+
+  // The link's page: sets the new password. The token is the proof, so no sign-in is needed.
+  router.post('/password-reset/confirm', validate(schemas.auth.confirmReset), async (req, res) => {
+    const user = await resetWithToken(req.body.token, req.body.newPassword);
+    await req.app.locals.notify.passwordChanged(user.userId);
+    return res.json({ message: 'Password changed. Sign in with your new password.' });
+  });
+
   // Any signed-in user changes their own password (Q14). Other sessions of this user stop working;
   // this one continues with the new token in the response. A wrong current password is a 400, not a
   // 401, so the client does not treat it as an expired session.
@@ -36,6 +61,7 @@ function createAuthRouter({ loginLimiter }) {
     }
     user.password = await hashPassword(newPassword);
     user.passwordChangedAt = changedNow();
+    cancelReset(user);
     await user.save();
     await req.app.locals.notify.passwordChanged(user.userId);
     return res.json({ message: 'Password changed', token: signToken(user, req.app.locals.config.jwt) });

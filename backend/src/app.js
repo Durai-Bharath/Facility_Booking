@@ -2,7 +2,7 @@ const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 
-const { createLoginLimiter } = require('./middleware/rateLimit');
+const { createLoginLimiter, createResetLimiter } = require('./middleware/rateLimit');
 const { errorHandler, notFound } = require('./middleware/errorHandler');
 const { isDatabaseConnected } = require('./db');
 const { createNotifier } = require('./notifications');
@@ -31,7 +31,7 @@ function corsOptions(allowedOrigins) {
 /** Every API router and the path it is mounted at, under /api. */
 function apiRouters(config) {
   return [
-    ['', createAuthRouter({ loginLimiter: createLoginLimiter(config.loginRateLimit) })],
+    ['', createAuthRouter({ loginLimiter: createLoginLimiter(config.loginRateLimit), resetLimiter: createResetLimiter() })],
     ['', userRoutes],
     ['', timetableRoutes],
     ['', bookingHistoryRoutes],

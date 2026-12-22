@@ -10,6 +10,17 @@ The server decides who may do what. The frontend hides pages a role can't use, b
 
 The frontend keeps the token and `{ userId, role }` in `localStorage` (`frontend/src/lib/session.js`) and sends `Authorization: Bearer <token>` on every call (`frontend/src/lib/apiClient.js`). Signing out clears both.
 
+## Forgotten passwords
+
+"Forgot password?" on the sign-in page emails a link to the address on the account (`services/passwordReset.js`).
+
+- The link holds a random 256-bit token after `#`, so it never reaches a server log. The database stores only the token's SHA-256 hash.
+- It works once, for 30 minutes. A newer link, any password change and a change of email address cancel it.
+- The answer is the same whether or not the user ID exists, and it is sent before the lookup, so its timing says nothing either.
+- At most 5 requests per user id and address every 15 minutes, and one email per account every two minutes.
+- Setting the password signs the user out everywhere and sends them a notice.
+- While email is off, the page says so and points to the administrator, who can still set a password.
+
 ## Every request
 
 `auth` middleware (`backend/src/middleware/auth.js`):

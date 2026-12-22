@@ -16,7 +16,11 @@ const userSchema = new mongoose.Schema({
   classKey: { type: String, default: '' },
   // Tokens issued before this moment (whole seconds) are rejected: set on every password change or reset.
   passwordChangedAt: { type: Date, default: null },
+  // An outstanding "forgot password" link (services/passwordReset.js); absent when there is none.
+  resetTokenHash: { type: String },
+  resetTokenExpiresAt: { type: Date },
 });
 userSchema.index({ classKey: 1 });
+userSchema.index({ resetTokenHash: 1 }, { sparse: true });
 
 module.exports = mongoose.model('User', userSchema);

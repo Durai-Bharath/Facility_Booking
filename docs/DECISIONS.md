@@ -137,6 +137,7 @@ Requested changes, and the answers to the questions they raised:
 - **A faculty member who still teaches in a class timetable can't be deleted.** Change or remove those classes first.
 - **Faculty hall bookings need no PDF**, since nobody reviews them.
 - **Capacity is required** when adding or editing a room, lab or hall.
+- **Forgotten password:** the user asks for a link with their User ID; it is emailed to the address on the account, works once and expires after 30 minutes. The admin reset stays.
 - **Emails** go to the people listed in [NOTIFICATIONS.md](NOTIFICATIONS.md). Adding weekly classes, ordinary bookings and own withdrawals send none.
 - **Renaming a facility** also changes it in bookings, timetables and hall requests. History keeps the name used at the time.
 - **The admin doesn't book**, as before.

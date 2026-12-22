@@ -4,9 +4,9 @@ Four levels, each with one tool, and none of them can touch a real database. The
 
 | Level | Run | Count (22 Dec 2026) |
 |---|---|---|
-| Backend unit + API integration | `cd backend && npm test` | 426 |
-| Frontend unit + component | `cd frontend && npm test` | 109 |
-| End-to-end (browser) | `cd e2e && npm test` | 43 |
+| Backend unit + API integration | `cd backend && npm test` | 432 |
+| Frontend unit + component | `cd frontend && npm test` | 112 |
+| End-to-end (browser) | `cd e2e && npm test` | 45 |
 | Lint | `npm run lint` in `backend/` and `frontend/` | 0 problems |
 | Production build | `cd frontend && npm run build` | – |
 
@@ -16,7 +16,7 @@ Four levels, each with one tool, and none of them can touch a real database. The
 
 - Backend tests run with `NODE_ENV=test`, which **skips `backend/.env`**. Each test file starts its own in-memory MongoDB (`mongodb-memory-server`; the first run downloads a binary of about 100 MB).
 - Frontend component tests mock the feature's `api.js` and make no network calls.
-- E2E starts its own backend on an in-memory database (ports 8199 and 4299), builds the frontend with the API pointed at that backend, turns mail off, and fails if the configured production backend URL ends up in the bundle.
+- E2E starts its own backend on an in-memory database (ports 8199 and 4299), builds the frontend with the API pointed at that backend, writes emails to a file instead of sending them, and fails if the configured production backend URL ends up in the bundle.
 - **Time is pinned.** Booking rules depend on "now", so backend tests freeze the clock (`freezeTime`) and E2E shifts it to the next Monday at 08:00 IST, in both the server and the browser. Results don't depend on the day or time zone the tests run in.
 
 ## Backend (`backend/tests`)

@@ -57,6 +57,8 @@ const newUser = z
 const auth = {
   login: { body: z.object({ userId: text(128), password: z.string().min(1, 'is required').max(128) }) },
   register: { body: newUser },
+  requestReset: { body: z.object({ userId }) },
+  confirmReset: { body: z.object({ token: z.string().regex(/^[a-f\d]{64}$/, 'is not a valid reset link'), newPassword }) },
   changePassword: {
     body: z.object({ currentPassword: z.string().min(1, 'is required').max(128), newPassword }),
   },

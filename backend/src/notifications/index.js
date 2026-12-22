@@ -25,8 +25,8 @@ function createNotifier(config, { mailer = createMailer(config.mail) } = {}) {
 
   const usersMatching = (filter) => User.find(filter).select('userId name email role').lean();
 
-  function sendTo(users, content, extra = {}) {
-    const message = render(content, appUrl);
+  function sendTo(users, content, { url = appUrl, ...extra } = {}) {
+    const message = render(content, url);
     return users.map((user) => mailer.send({ to: user.email, ...message, ...extra })).some(Boolean);
   }
   const sendToUser = async (userId, content, extra) => sendTo(await usersMatching({ userId }), content, extra);
@@ -107,12 +107,18 @@ function createNotifier(config, { mailer = createMailer(config.mail) } = {}) {
       const users = await usersMatching({ userId });
       return users.length > 0 && sendTo(users, templates.accountCreated(users[0], ROLE_LABELS[users[0].role]));
     },
+    /** The token goes after '#', which browsers never send to a server, so it stays out of access logs. */
+    resetLink: (user, token, minutes) => sendTo([user], templates.resetLink(user, minutes), { url: `${appUrl}/reset-password#token=${token}` }),
     passwordChanged: (userId) => sendToUser(userId, templates.passwordChanged({ userId })),
     passwordReset: (userId) => sendToUser(userId, templates.passwordReset({ userId })),
   };
 
   return {
     ...Object.fromEntries(Object.entries(events).map(([name, handler]) => [name, event(name, handler)])),
+    /** Whether emails can be sent at the moment. */
+    get enabled() {
+      return mailer.enabled;
+    },
     /** Checks the mailbox sign-in at startup. */
     check: () => mailer.check(),
   };

@@ -15,6 +15,7 @@ The app emails people when something happens that they need to know about and di
 | The admin frees a room, lab or projector booking | The person who booked it |
 | A class is freed for one date, or restored | Its faculty member and all reps of the class, except the person who did it |
 | A date is marked as a holiday | Everyone with a booking or open hall request on that date |
+| Someone chooses **Forgot password?** for an account | The account's owner, with a one-time reset link |
 | An account is created (single or bulk) | The new user, with their user ID |
 | A password is changed by its owner, or reset by the admin | The account's owner |
 
@@ -39,7 +40,7 @@ With either setting empty, email is off and everything else works.
 - `src/lib/mailer.js` queues the messages and sends them one at a time in the background. A mail problem is logged and never fails or delays the action. Dropped connections are retried twice.
 - After Gmail refuses the sign-in, nothing more is tried until the server restarts, so a wrong password can't get the mailbox locked.
 - Each person gets a separate message, so addresses are never shared.
-- Links in emails use the first address in `CORS_ORIGINS`, so list the public frontend address first.
+- **Links in emails use the first address in `CORS_ORIGINS`**, so list the public frontend address first. Reset links don't work otherwise.
 
 ## Limits
 

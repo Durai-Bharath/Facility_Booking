@@ -7,6 +7,7 @@ const schemas = require('../validators/schemas');
 const logger = require('../lib/logger');
 const AppError = require('../lib/AppError');
 const { deleteUser, updateUser } = require('../services/accounts');
+const { cancelReset } = require('../services/passwordReset');
 const { classLabeller } = require('../services/classes');
 const { changedNow, hashPassword } = require('../lib/passwords');
 
@@ -55,6 +56,7 @@ router.post('/users/:userId/password', auth, adminOnly, validate(schemas.users.r
   if (!user) return res.status(404).json({ error: 'User not found', code: 'NOT_FOUND' });
   user.password = await hashPassword(req.body.newPassword);
   user.passwordChangedAt = changedNow();
+  cancelReset(user);
   await user.save();
   await req.app.locals.notify.passwordReset(userId);
   return res.json({ message: `New password set for ${userId}. They are signed out everywhere.` });

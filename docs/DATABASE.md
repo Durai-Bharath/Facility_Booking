@@ -37,9 +37,10 @@ Who uses a room on a date is worked out when asked for, from `reservations` plus
 | `programId`, `year`, `batch` | ObjectId, number, string | Student reps: the class they represent |
 | `classKey` | string | `"<programId>\|<year>\|<batch>"`, derived from the three above; `''` for other roles |
 | `email` | string | Used for receipts and notices. Visible only to admins. |
+| `resetTokenHash`, `resetTokenExpiresAt` | string, date | An outstanding "forgot password" link (hash only); absent otherwise |
 | `passwordChangedAt` | date \| null | Tokens issued before this moment are rejected ([AUTH.md](AUTH.md)). |
 
-Indexes: `userId` (unique), `classKey`.
+Indexes: `userId` (unique), `classKey`, `resetTokenHash` (sparse).
 
 ### `facilities`
 

@@ -1,10 +1,12 @@
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import AuthProvider from './app/AuthProvider'
 import { useAuth } from './app/auth'
-import { HOME_PATH, LOGIN_PATH, ROUTES, canOpen } from './app/routes'
+import { FORGOT_PASSWORD_PATH, HOME_PATH, LOGIN_PATH, RESET_PASSWORD_PATH, ROUTES, canOpen } from './app/routes'
 import FeedbackProvider from './components/ui/FeedbackProvider'
 import AppLayout from './components/layout/AppLayout'
 import LoginPage from './features/auth/LoginPage'
+import ForgotPasswordPage from './features/auth/ForgotPasswordPage'
+import ResetPasswordPage from './features/auth/ResetPasswordPage'
 
 export default function App() {
   return (
@@ -23,6 +25,8 @@ function AppRoutes() {
   return (
     <Routes>
       <Route path={LOGIN_PATH} element={<SignedOutOnly><LoginPage /></SignedOutOnly>} />
+      <Route path={FORGOT_PASSWORD_PATH} element={<SignedOutOnly><ForgotPasswordPage /></SignedOutOnly>} />
+      <Route path={RESET_PASSWORD_PATH} element={<ResetPasswordPage />} />
       <Route element={<RequireSignIn><AppLayout /></RequireSignIn>}>
         {ROUTES.map(route => (
           <Route

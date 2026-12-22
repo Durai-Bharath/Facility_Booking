@@ -36,7 +36,7 @@ Environment variables (all are described in `backend/.env.example`):
 | `NODE_ENV` | `production` (**required**) |
 | `MONGODB_URI` | The production connection string |
 | `JWT_SECRET` | 32 or more random characters: `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`. Changing it signs everyone out. |
-| `CORS_ORIGINS` | The frontend URL(s), comma-separated, for example `https://facility-booking.vercel.app` (**required**) |
+| `CORS_ORIGINS` | The frontend URL(s), comma-separated, for example `https://facility-booking.vercel.app` (**required**). Links in emails, including password reset links, use the first one |
 | `TRUST_PROXY` | Leave unset (defaults to `1` in production, which is right behind Render's proxy) |
 | `MAIL_USER`, `MAIL_PASS` | A Gmail address and an App Password, to send receipts and notices. Leave both unset to switch mail off. |
 | `ADMIN_USERID`, `ADMIN_PASSWORD`, `ADMIN_EMAIL` | Only for a new database: they create the first admin when none exists. Remove them after first login, then change the password. |

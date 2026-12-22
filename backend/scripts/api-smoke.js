@@ -139,6 +139,9 @@ async function workflows() {
   await expect(200, 'admin withdraws a hall booking', 'admin', 'POST', '/admin/free-slot-hall', { hallName: 'ZT Hall', date, startTime: '10:30', endTime: '11:30', userId: 'zt_fac' });
 
   // Passwords and clean-up through the API
+  const { status: asked2 } = await call(null, 'POST', '/password-reset', { userId: 'zt_nobody' });
+  check('reset link request (200, or 503 while email is off)', [200, 503].includes(asked2), `got ${asked2}`);
+  await expect(400, 'an unknown reset link is refused', null, 'POST', '/password-reset/confirm', { token: '0'.repeat(64), newPassword: PASSWORD });
   await expect(200, 'admin resets a password', 'admin', 'POST', '/users/zt_rep2/password', { newPassword: 'Zt-reset-456' });
   await login('rep2', 'zt_rep2', 'Zt-reset-456');
   await expect(200, 'own password change', 'rep2', 'POST', '/account/password', { currentPassword: 'Zt-reset-456', newPassword: PASSWORD });

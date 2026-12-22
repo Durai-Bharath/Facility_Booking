@@ -46,6 +46,8 @@ test('everyone: sign in, account', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('button', { name: /sign in/i })).toBeVisible()
   await shot(page, 'login')
+  await page.getByRole('link', { name: 'Forgot password?' }).click()
+  await shot(page, 'forgot-password')
   await shots(page, 'fac1', [['/account', 'account']])
 })
 

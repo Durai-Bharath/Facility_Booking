@@ -6,7 +6,7 @@ Who may call what is in [DECISIONS.md](DECISIONS.md) and [AUTH.md](AUTH.md). In 
 
 ## Conventions
 
-**Authentication.** Send `Authorization: Bearer <token>` from `POST /api/login`. Every endpoint except login needs it.
+**Authentication.** Send `Authorization: Bearer <token>` from `POST /api/login`. Every endpoint except login and password reset needs it.
 
 **Validation.** Bodies, query strings and route parameters are checked before anything runs. Unknown fields are dropped, so a client can't set fields it shouldn't (for example a `userId` on a booking). Types are strict: dates are `YYYY-MM-DD`, times are `HH:MM` (24-hour), and ids are 24-character hex strings. A `periodNo` is 1–8 and a weekday `day` is 1–5 (Monday–Friday). A `classKey` is `"<programId>|<year>|<batch>"` and identifies one class.
 
@@ -23,6 +23,7 @@ Who may call what is in [DECISIONS.md](DECISIONS.md) and [AUTH.md](AUTH.md). In 
 | Status | `code` | When |
 |---|---|---|
 | 400 | `VALIDATION_ERROR` | Input failed validation (`details` lists every problem) |
+| 400 | `RESET_LINK_INVALID` | The password reset link was used, replaced or has expired |
 | 400 | `BAD_REQUEST`, `WRONG_PASSWORD`, `OWN_ACCOUNT`, `INVALID_FILE_TYPE` | A business rule refused it (past period, holiday, outside the booking window, …) |
 | 401 | `UNAUTHORIZED` | No token, or a bad or expired one |
 | 401 | `PASSWORD_CHANGED` | The token was issued before the user's password was changed or reset |
@@ -35,6 +36,7 @@ Who may call what is in [DECISIONS.md](DECISIONS.md) and [AUTH.md](AUTH.md). In 
 | 409 | `FACILITY_IN_USE`, `PROGRAM_IN_USE`, `COURSE_IN_USE`, `SEMESTER_IN_USE`, `FACULTY_IN_TIMETABLE` | Can't be deleted because something still uses it |
 | 413 | `PAYLOAD_TOO_LARGE` | Upload over 2 MB, or a JSON body over 1 MB |
 | 429 | `TOO_MANY_REQUESTS` | Too many failed logins (10 per user id and address per 15 minutes by default) |
+| 503 | `EMAIL_OFF` | A reset link was asked for while email is off |
 | 500 | `INTERNAL_ERROR` | Anything unexpected (logged on the server) |
 
 **Paged lists** (`/booking-history`, `/hall-requests/filter`) take `limit` (1–500, default 100) and `skip` (default 0). The response body is still a plain array, and the total number of matches is in the `X-Total-Count` header, which CORS exposes to the frontend.
@@ -56,6 +58,14 @@ The authoritative times are `PERIOD_TIMES` in `backend/src/constants/periods.js`
 ### `POST /api/login`
 
 Public. Body: `{ userId, password }`. Returns `{ success: true, token, userId, role }`. Tokens last `JWT_EXPIRES_IN` (default 24 h). A wrong id or password gives `401 INVALID_CREDENTIALS`, and repeated failures give `429` for that user id from that address.
+
+### `POST /api/password-reset`
+
+Public ("Forgot password"). Body: `{ userId }`. Emails a one-time link to the account's address, valid for 30 minutes. The answer is always `200 { message }`, whether or not the user exists. A second request within two minutes sends nothing. Limited to 5 per user id and address every 15 minutes (`429`). When email is off: `503 EMAIL_OFF`.
+
+### `POST /api/password-reset/confirm`
+
+Public. Body: `{ token, newPassword }`, with the token from the link. Sets the password and signs the user out everywhere. An unknown, used or expired token gives `400 RESET_LINK_INVALID`. Returns `{ message }`.
 
 ### `POST /api/account/password`
 

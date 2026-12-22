@@ -5,7 +5,11 @@
 
 ![The sign-in page](images/login.jpg)
 
-If the details are wrong you see "Invalid userId or password". After 10 wrong attempts you must wait 15 minutes before trying again. Your administrator can set a new password for you.
+If the details are wrong you see "Invalid userId or password". After 10 wrong attempts you must wait 15 minutes before trying again. 
+
+**Forgot your password?** Choose **Forgot password?** on the sign-in page and enter your User ID. You get an email with a link to choose a new password. The link works once, for 30 minutes. No email after a few minutes? Look in your spam folder, or ask your administrator to check your email address or set a new password for you.
+
+![Asking for a reset link](images/forgot-password.jpg)
 
 ## Finding your way around
 

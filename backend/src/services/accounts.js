@@ -9,6 +9,7 @@ const time = require('../lib/campusTime');
 const { hashPassword } = require('../lib/passwords');
 const { ROLES } = require('../constants/roles');
 const { resolveClass } = require('./classes');
+const { cancelReset } = require('./passwordReset');
 const schedule = require('./schedule');
 
 const NO_CLASS = { programId: null, year: null, batch: '', classKey: '' };
@@ -37,7 +38,10 @@ async function updateUser(userId, { name, email, program, year, batch }) {
     if (user.role === ROLES.FACULTY && !name) throw AppError.badRequest('Faculty need a name: timetables list them by it');
     user.name = name;
   }
-  if (email !== undefined) user.email = email;
+  if (email !== undefined && email !== user.email) {
+    user.email = email;
+    cancelReset(user); // a link sent to the old address must stop working
+  }
   if (program !== undefined) {
     if (user.role !== ROLES.STUDENT_REP) throw AppError.badRequest('Only student reps belong to a class');
     user.set(await classFieldsFor(user.role, { program, year, batch }));

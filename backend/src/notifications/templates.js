@@ -85,6 +85,13 @@ const templates = {
     details: [],
     outro: 'If this wasn\'t you, tell your administrator at once.',
   }),
+  resetLink: (user, minutes) => ({
+    subject: 'Reset your password',
+    intro: `A new password was requested for your account ${user.userId}. Use the link below to choose one.`,
+    details: [],
+    outro: `The link works once, for ${minutes} minutes. If you didn't ask for it, ignore this email: your password stays the same.`,
+    action: 'Choose a new password',
+  }),
   passwordReset: (user) => ({
     subject: 'Your password was reset',
     intro: `The administrator set a new password for your account ${user.userId}. You were signed out everywhere.`,
@@ -95,14 +102,14 @@ const templates = {
 
 const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-/** Subject, plain text and HTML of a template's result. appUrl links to the site. */
-function render({ subject, intro, details, outro }, appUrl) {
+/** Subject, plain text and HTML of a template's result. url is the link, labelled by the template's `action`. */
+function render({ subject, intro, details, outro, action = 'Open Facility Booking' }, url) {
   const footer = 'This message was sent automatically by Facility Booking.';
   const text = [
     intro,
     details.map(([label, value]) => `${label}: ${value}`).join('\n'),
     outro,
-    appUrl && `Open Facility Booking: ${appUrl}`,
+    url && `${action}: ${url}`,
     footer,
   ].filter(Boolean).join('\n\n');
   const rows = details.map(([label, value]) => `<tr><td style="padding:4px 16px 4px 0;color:#475569">${escapeHtml(label)}</td><td style="padding:4px 0;font-weight:600">${escapeHtml(value)}</td></tr>`).join('');
@@ -110,7 +117,7 @@ function render({ subject, intro, details, outro }, appUrl) {
 <p>${escapeHtml(intro)}</p>
 ${rows && `<table style="border-collapse:collapse;font-size:14px">${rows}</table>`}
 ${outro ? `<p>${escapeHtml(outro)}</p>` : ''}
-${appUrl ? `<p><a href="${escapeHtml(appUrl)}" style="color:#7a5c1a">Open Facility Booking</a></p>` : ''}
+${url ? `<p><a href="${escapeHtml(url)}" style="color:#7a5c1a">${escapeHtml(action)}</a></p>` : ''}
 <p style="font-size:12px;color:#64748b">${footer}</p>
 </div>`;
   return { subject, text, html };

@@ -68,6 +68,44 @@ describe('signing in', () => {
   })
 })
 
+describe('forgot password', () => {
+  it('asks for a link from the sign-in page, without saying whether the user exists', async () => {
+    const user = userEvent.setup()
+    api.post.mockResolvedValueOnce({ data: { message: 'ok' } })
+    open('/')
+    await user.click(screen.getByRole('link', { name: 'Forgot password?' }))
+    await user.click(screen.getByRole('button', { name: 'Email me a reset link' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter your User ID.')
+    await user.type(screen.getByLabelText('User ID'), ' fac1 ')
+    await user.click(screen.getByRole('button', { name: 'Email me a reset link' }))
+    expect(await screen.findByRole('status')).toHaveTextContent('If fac1 has an account')
+    expect(api.post).toHaveBeenCalledWith('/password-reset', { userId: 'fac1' })
+  })
+
+  it('sets the new password with the token from the link, then returns to sign in', async () => {
+    const user = userEvent.setup()
+    api.post.mockResolvedValueOnce({ data: { message: 'ok' } })
+    open('/reset-password#token=abc123')
+    await user.type(screen.getByLabelText('New password'), 'Brand-new-1')
+    await user.type(screen.getByLabelText('Repeat new password'), 'Other')
+    await user.click(screen.getByRole('button', { name: 'Set new password' }))
+    expect(screen.getByText('The two passwords do not match.')).toBeInTheDocument()
+    expect(api.post).not.toHaveBeenCalled()
+    await user.clear(screen.getByLabelText('Repeat new password'))
+    await user.type(screen.getByLabelText('Repeat new password'), 'Brand-new-1')
+    await user.click(screen.getByRole('button', { name: 'Set new password' }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Sign in' })).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Your password was changed')
+    expect(api.post).toHaveBeenCalledWith('/password-reset/confirm', { token: 'abc123', newPassword: 'Brand-new-1' })
+  })
+
+  it('offers a new link when this one is used up or incomplete', async () => {
+    open('/reset-password')
+    expect(screen.getByRole('heading', { level: 1, name: "This link doesn't work" })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Ask for a new link' })).toHaveAttribute('href', '/forgot-password')
+  })
+})
+
 describe('signed-in session', () => {
   it('shows only the menu entries of the role', async () => {
     signInAs({ userId: 'rep1', role: 'student_rep' })

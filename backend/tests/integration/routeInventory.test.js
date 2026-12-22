@@ -25,8 +25,8 @@ function matches(pattern, method, path) {
   return routeMethod === method.toUpperCase() && regex.test(path.split('?')[0]);
 }
 
-/** The one endpoint that needs no token. */
-const PUBLIC_ROUTE = 'POST /api/login';
+/** The endpoints that need no token. */
+const PUBLIC_ROUTES = ['POST /api/login', 'POST /api/password-reset', 'POST /api/password-reset/confirm'];
 
 const apiDoc = readFileSync(new URL('../../../docs/API.md', import.meta.url), 'utf8');
 const documented = [...apiDoc.matchAll(/^### `([A-Z]+ \/api\/[^`]*)`/gm)].map((m) => m[1]);
@@ -37,8 +37,8 @@ describe('route inventory', () => {
     expect(new Set(routes).size).toBe(routes.length);
   });
 
-  it('every route is in the permission matrix (login is the only public one)', () => {
-    const missing = routes.filter((r) => r !== PUBLIC_ROUTE && !MATRIX.some(([method, path]) => matches(r, method, path)));
+  it('every route is in the permission matrix (except the public ones)', () => {
+    const missing = routes.filter((r) => !PUBLIC_ROUTES.includes(r) && !MATRIX.some(([method, path]) => matches(r, method, path)));
     expect(missing).toEqual([]);
   });
 

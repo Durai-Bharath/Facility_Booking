@@ -9,7 +9,8 @@ const FRONTEND_PORT = process.env.E2E_FRONTEND_PORT || '4299'
 process.env.E2E_BACKEND_PORT = BACKEND_PORT
 process.env.E2E_FRONTEND_PORT = FRONTEND_PORT
 const frontendDir = path.resolve(__dirname, '../frontend')
-const distDir = path.resolve(__dirname, '.dist')
+// Own ports and build folder let several runs work side by side (docs/TESTING.md).
+const distDir = path.resolve(__dirname, process.env.E2E_DIST_DIR || '.dist')
 
 module.exports = defineConfig({
   testDir: './tests',

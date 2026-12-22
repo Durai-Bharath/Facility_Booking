@@ -5,6 +5,7 @@ The administrator manages users, facilities, the academic setup and class timeta
 | Page | What it is for |
 |---|---|
 | Home | Hall requests waiting for a decision, with shortcuts |
+| Today's Periods | Any class's timetable for today or another date |
 | Class Timetables | Every class's weekly timetable |
 | Classrooms, Labs, Projectors | Who uses what on a date; free any period |
 | Halls | Hall bookings on a date; withdraw one |
@@ -50,6 +51,12 @@ Choose the **Program**, **Year** and **Batch** to see that class's timetable. It
 - **+ Add** puts a class into a period: pick the course, faculty member and room or lab. Its room is reserved every week of the semester. A room or faculty member another class already has at that time is greyed out, with the name of that class.
 - Choose a class to **free one date**, **edit** it, or **remove** it for the whole semester.
 - Bookings that already hold the room on some dates are kept, and the page lists them.
+
+## Today's Periods
+
+Choose the **Program**, **Year** and **Batch** to see that class's periods. The page opens on today; pick a **Date**, or use **Previous day** and **Next day**, to see another day. **Free** releases a class or booking on the date shown.
+
+![Today's Periods for the administrator](images/admin-today.jpg)
 
 ## Classrooms, Labs, Projectors and Halls
 

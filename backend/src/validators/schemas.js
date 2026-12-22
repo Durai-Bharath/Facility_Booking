@@ -134,7 +134,7 @@ const history = {
 const booking = {
   create: { body: z.object({ date, periodNo, facilityName: text(), type: bookableFacilityType }) },
   byId,
-  myDay: { query: z.object({ date }) },
+  myDay: { query: z.object({ date, classKey: classKey.optional() }) },
 };
 
 // ── Facilities ───────────────────────────────────────────────────────────────

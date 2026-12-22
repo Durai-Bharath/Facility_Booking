@@ -4,9 +4,9 @@ Four levels, each with one tool, and none of them can touch a real database. The
 
 | Level | Run | Count (22 Dec 2026) |
 |---|---|---|
-| Backend unit + API integration | `cd backend && npm test` | 414 |
-| Frontend unit + component | `cd frontend && npm test` | 107 |
-| End-to-end (browser) | `cd e2e && npm test` | 42 |
+| Backend unit + API integration | `cd backend && npm test` | 416 |
+| Frontend unit + component | `cd frontend && npm test` | 109 |
+| End-to-end (browser) | `cd e2e && npm test` | 43 |
 | Lint | `npm run lint` in `backend/` and `frontend/` | 0 problems |
 | Production build | `cd frontend && npm run build` | – |
 
@@ -53,6 +53,8 @@ npm run report                    # HTML report; traces are kept for failed test
 ```
 
 The journeys cover sign-in and sign-out, expired sessions, each role's menu and blocked pages, booking and freeing on the facility pages, a two-browser race for one slot, building a class timetable and freeing one date, direct hall bookings, the request → approval → history flow with the PDF, user, facility and academic setup, and phone layouts without sideways scrolling.
+
+To run groups of specs side by side, give each its own `E2E_BACKEND_PORT`, `E2E_FRONTEND_PORT`, `E2E_DIST_DIR` and `--output` folder; each run then has its own server, database and build.
 
 The same harness also rebuilds the user manuals: `npm run manuals` uses `playwright.manuals.config.js` and the specs in `e2e/manuals/`, which the normal test run never picks up. See [CONTRIBUTING.md](../CONTRIBUTING.md#user-manuals).
 

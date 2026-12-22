@@ -5,7 +5,7 @@ const { expectNoHorizontalOverflow } = require('../support/ui')
 const PAGES = {
   fac1: ['/home', '/booking', '/classrooms', '/labs', '/projectors', '/halls', '/messages', '/account'],
   rep1: ['/home', '/booking', '/timetable', '/halls'],
-  e2eadmin: ['/timetable', '/classrooms', '/hall-usage', '/requests', '/history', '/facilities', '/academic', '/register'],
+  e2eadmin: ['/booking', '/timetable', '/classrooms', '/hall-usage', '/requests', '/history', '/facilities', '/academic', '/register'],
 }
 
 test('the menu opens as a drawer, navigates and closes', async ({ page }) => {

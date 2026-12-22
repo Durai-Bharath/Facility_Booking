@@ -9,8 +9,8 @@ export const getBookableDates = () => api.get('/admin/available-week-dates').the
 export const getAllFacilities = () => api.get('/allFacilities').then(body)
 /** Who uses what on a date, by facility name. Each entry says whether the signed-in user may free it. */
 export const getUsage = date => api.get('/admin/usage-status', { params: { date } }).then(body)
-/** The signed-in user's classes and bookings on a date. */
-export const getMyDay = date => api.get('/my-day', { params: { date } }).then(body)
+/** The signed-in user's classes and bookings on a date, or those of one class (admin and CSEA). */
+export const getMyDay = (date, classKey) => api.get('/my-day', { params: { date, classKey } }).then(body)
 
 /** Book a room, lab or projector: { date, periodNo, facilityName, type }. */
 export const createBooking = booking => api.post('/bookings', booking).then(body)

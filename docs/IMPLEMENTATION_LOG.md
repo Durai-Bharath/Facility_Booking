@@ -524,3 +524,7 @@ Ten requested changes. The decisions, including details I chose, are in [DECISIO
 **API.** Removed: `/weekperiod-details`, `/rooms`, `/labs`, `/projectors`, `/book-*`, `/free-period`, `/faculty/facilities/*`, `/facilities/projectors`, `/facilities/auditoriums`, `/audi-*`, `/enrollment/*`, `/admin/weektable-coverage`, `/admin/generate-weektables`, `/admin/free-slot-period`. Added: `/bookings`, `/my-day`, `/programs`, `/courses`, `/semesters`, `/timetable/*`, `PUT /users/:userId`. See [API.md](API.md).
 
 **Scripts.** `migrate-class-timetables.js` replaces the Phase 3 and 5 migrations and `drop-enrollments.js`. `seed-dev.js` and `api-smoke.js` are rewritten for the new model.
+
+### Today's Periods for any date and every role (2026-12-22)
+
+The page opens on today and has a date picker with previous and next day; the date is kept in the address. It is now in every role's menu: admin and CSEA choose a class, and CSEA see their own bookings until they do. `GET /my-day` accepts `classKey` for those two roles. Links from a period open Classrooms or Projectors on the same date. Verified by `booking.test.js`, `TodayPage.test.jsx` and an E2E journey over all four roles.

@@ -326,3 +326,8 @@ Reported: other users' bookings visible, "Missing fields" when booking, errors l
 - Live check (`scripts/api-smoke.js`) against the running server on a throwaway database: **337/337 checks, 55/55 endpoints** on an empty database, and 335/335 after `seed-dev.js` had filled it (it then uses the existing semester, so it runs two checks fewer).
 - Manuals rebuilt: 9 passed; admin 14 pages, student rep 13, faculty 9, CSEA 8.
 - Not tested: email content, PDF receipt layout, Firefox and Safari, a real screen reader, speed on Atlas.
+
+## Run 12: Today's Periods for any date and every role (2026-12-22)
+
+- Backend **416 passed**, frontend **109 passed**, lint clean in both. The browser runs include the production build.
+- End-to-end: **43 tests, all passed**, run as three isolated groups side by side (each also repeats the 2 seed tests). Manuals rebuilt: 9 passed.

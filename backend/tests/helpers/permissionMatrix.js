@@ -43,7 +43,7 @@ export const MATRIX = [
   ['get', '/api/booking-history', ALL],
   ['post', '/api/bookings', [C, F, R]],
   ['delete', `/api/bookings/${FAKE_ID}`, ALL],
-  ['get', '/api/my-day?date=2026-12-22', [F, R]],
+  ['get', '/api/my-day?date=2026-12-22', ALL],
   ['get', '/api/allFacilities', ALL],
   ['get', '/api/Facilities', [A]],
   ['post', '/api/facilities', [A]],

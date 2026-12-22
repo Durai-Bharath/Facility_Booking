@@ -13,7 +13,7 @@ test('the frontend build talks only to its own /api proxy', () => {
   const configured = fs.existsSync(envFile)
     ? (fs.readFileSync(envFile, 'utf8').match(/^\s*VITE_BACKEND_URL\s*=\s*(\S+)/m) || [])[1]
     : undefined
-  const assets = path.resolve(__dirname, '../.dist/assets')
+  const assets = path.resolve(__dirname, '..', process.env.E2E_DIST_DIR || '.dist', 'assets')
   const bundle = fs.readdirSync(assets).filter(f => f.endsWith('.js')).map(f => fs.readFileSync(path.join(assets, f), 'utf8')).join('\n')
   expect(bundle.length).toBeGreaterThan(1000)
   if (configured) expect(bundle.includes(configured), 'configured VITE_BACKEND_URL found in the E2E bundle').toBe(false)

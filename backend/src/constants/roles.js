@@ -18,8 +18,9 @@ const PERMISSIONS = Object.freeze({
   book: [CSEA, FACULTY, STUDENT_REP],
   // Release a booking: the booker's own, or any for an admin (services/booking.js)
   releaseBooking: [ADMIN, CSEA, FACULTY, STUDENT_REP],
-  // The signed-in user's own classes and bookings on a date
-  viewMyDay: [FACULTY, STUDENT_REP],
+  // The periods of a date: your own classes and bookings; admins and CSEA may choose a class instead
+  viewMyDay: [ADMIN, CSEA, FACULTY, STUDENT_REP],
+  viewClassDay: [ADMIN, CSEA],
   // Halls: faculty book directly; CSEA and student reps send a request for the admin to decide
   requestHall: [CSEA, FACULTY, STUDENT_REP],
   // View hall requests and booking history (non-admins: their own only)

@@ -5,7 +5,7 @@ As a faculty member you can:
 | Page | What it is for |
 |---|---|
 | Home | Your periods today and your upcoming hall bookings, with shortcuts |
-| Today's Periods | Today's classes and bookings; free the ones you don't need |
+| Today's Periods | Your classes and bookings today or on any date; free the ones you don't need |
 | Classrooms, Labs, Projectors | Book any open date up to **60 days** ahead; free your classes and bookings |
 | Halls | Book a seminar hall for an event |
 | My Hall Bookings | See, withdraw, and download receipts for your hall bookings |

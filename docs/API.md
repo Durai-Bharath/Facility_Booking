@@ -211,7 +211,7 @@ A C F R. Frees a booking: the caller's own, or any for an admin, in which case t
 
 ### `GET /api/my-day`
 
-F R. `?date=`. Returns `{ date, holiday, workingDay, items }`: the classes the caller teaches or represents, including freed ones, and the bookings made by them or for their class. Items have the shape shown under `/admin/usage-status`.
+A C F R. `?date=&classKey=`. The periods of any date, past or future. Returns `{ date, holiday, workingDay, items }`: the classes the caller teaches or represents, including freed ones, and the bookings made by them or for their class. Admins and CSEA have no classes of their own and may pass `classKey` to get one class's day; it is ignored for faculty and student reps. Items have the shape shown under `/admin/usage-status`.
 
 ## Facilities
 

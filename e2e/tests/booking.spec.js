@@ -87,11 +87,11 @@ test.describe("Today's Periods", () => {
     await expect(periodRow(page, 3)).toContainText('BE CSE · Year 2 · Batch P')
     await page.getByRole('button', { name: 'Free KP101 period 3' }).click()
     await confirmDialog(page, 'Free')
-    await expect(periodRow(page, 3)).toContainText('Freed for today')
+    await expect(periodRow(page, 3)).toContainText('Freed on this date')
 
     const rep = await newUserPage(browser)
     await signIn(rep, 'rep2', '/booking')
-    await expect(periodRow(rep, 3)).toContainText('Freed for today')
+    await expect(periodRow(rep, 3)).toContainText('Freed on this date')
 
     const csea = await newUserPage(browser)
     await signIn(csea, 'csea1', '/classrooms')
@@ -114,5 +114,32 @@ test.describe("Today's Periods", () => {
     await expect(periodRow(page, 7).getByRole('button')).toHaveCount(0)
     await signIn(page, 'rep1', '/booking')
     await expect(periodRow(page, 7).getByRole('button', { name: 'Free CS Lab 2 period 7' })).toBeVisible()
+  })
+
+  test('every role opens on today and can look at another date', async ({ page }) => {
+    // Batch P has its lab in period 5 on Mondays and Wednesdays, not Tuesdays.
+    await signIn(page, 'rep1', '/booking')
+    await expect(page.getByLabel('Date')).toHaveValue(day(0))
+    await expect(periodRow(page, 5)).toContainText('CS102L')
+    await page.getByRole('button', { name: 'Next day' }).click()
+    await expect(page.getByRole('heading', { level: 1, name: /^Periods on Tue/ })).toBeVisible()
+    await expect(periodRow(page, 5)).toContainText('Free period')
+    await page.getByLabel('Date').fill(day(9))
+    await expect(periodRow(page, 5)).toContainText('CS102L')
+    await page.reload() // the date is kept
+    await expect(page.getByLabel('Date')).toHaveValue(day(9))
+    await page.getByLabel('Date').fill(day(5))
+    await expect(page.getByText("It's a weekend.")).toBeVisible()
+    await page.getByRole('button', { name: 'Back to today' }).click()
+    await expect(page.getByRole('heading', { level: 1, name: "Today's Periods" })).toBeVisible()
+
+    for (const userId of ['e2eadmin', 'csea1']) {
+      await signIn(page, userId, `/booking?date=${day(9)}`)
+      await page.getByLabel('Program').selectOption({ label: 'BE CSE' })
+      await page.getByLabel('Year').selectOption('2')
+      await page.getByLabel('Batch').selectOption('P')
+      await expect(periodRow(page, 5)).toContainText('CS102L')
+      await expect(periodRow(page, 5).getByRole('button', { name: /^Free/ })).toHaveCount(userId === 'e2eadmin' ? 1 : 0)
+    }
   })
 })

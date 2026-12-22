@@ -140,6 +140,32 @@ describe('usage and my day', () => {
   });
 });
 
+describe('any date, and a chosen class', () => {
+  const day = (userId, date, classKey) => call(userId, 'get', `/my-day?date=${date}${classKey ? `&classKey=${encodeURIComponent(classKey)}` : ''}`);
+
+  it('shows the timetable of whatever date is asked for, past or future', async () => {
+    await addClass().expect(201);
+    for (const [date, count] of [['2026-12-16', 1], [WED, 1], ['2026-12-24', 0], ['2027-03-03', 1], ['2027-05-05', 0]]) {
+      expect((await day('repP1', date).expect(200)).body.items).toHaveLength(count);
+    }
+    expect((await day('repP1', '2026-12-16')).body.items[0].canFree).toBe(false);
+    expect((await day('repP1', SAT)).body.workingDay).toBe(false);
+  });
+
+  it('admins and CSEA choose a class; everyone else gets their own whatever they ask for', async () => {
+    await addClass().expect(201);
+    await book('repP1', { periodNo: 6 }).expect(201);
+    await book('csea1', { periodNo: 7, facilityName: 'R2' }).expect(201);
+    const seen = async (userId, key) => (await day(userId, WED, key).expect(200)).body.items.map((i) => `${i.kind}:${i.periodNo}:${i.canFree}`);
+    expect(await seen('admin1', campus.classP)).toEqual(['class:4:true', 'booking:6:true']);
+    expect(await seen('csea1', campus.classP)).toEqual(['class:4:false', 'booking:6:false']);
+    expect(await seen('csea1')).toEqual(['booking:7:true']);
+    expect(await seen('admin1')).toEqual([]);
+    expect(await seen('repQ1', campus.classP)).toEqual([]);
+    expect((await day('admin1', WED, `${'0'.repeat(24)}|2|P`)).status).toBe(400);
+  });
+});
+
 describe('calendar', () => {
   it('a special Saturday runs the timetable of the weekday it follows', async () => {
     await addClass().expect(201);

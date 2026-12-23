@@ -35,11 +35,11 @@
 
 | Message or symptom | Meaning |
 |---|---|
-| "This period has already started" / "This date is in the past" | Only future periods can be booked, in India time (IST). |
+| "Bookings close 5 minutes before the start …" / "The … slot has already started" / "This date is in the past" | A period can be booked until 5 minutes before it starts, and freed until it starts, in India time (IST). The message gives the server's time: if that is wrong, see [The server's clock](#the-servers-clock). |
 | "Bookings can be made at most 60 days ahead" / "Student reps can book only for today and the next 6 days" | The role's booking window. |
 | "… is a holiday" / "… is not a working day" | Weekends, and holidays on the calendar. A special Saturday must be added under Academic Setup. |
 | "KP101 is already booked for this period" | Someone else got it first, or a class holds the room. The page reloads with the current state. |
-| "You already have a room or lab in this period" | One room or lab, plus one projector, per period. |
+| "You already have a room or lab in this period" | One room or lab, plus one of each type of equipment, per period. Admins have no limit. |
 | "You can only free bookings you made yourself" | Ask the person who booked it, or an admin. A timetabled class can be freed by its student reps, its faculty member or an admin. |
 | "Hall already booked for this time slot" | An accepted request overlaps. Pick another time. |
 | "Your account has no class yet" on Class Timetable | The admin sets the rep's program, year and batch under Users → Edit. |
@@ -47,6 +47,26 @@
 | "… is already taken in this period by …" | Another class has that room or faculty member then. Choose another, or ask that class's reps. |
 | A class doesn't appear on a date | Check that the date is inside the semester, isn't a holiday, and that the class wasn't freed (Class Timetable → the class → Free a date). |
 | The server logs "This database still has data from before class timetables" | Run the migration in [MIGRATION.md](MIGRATION.md). |
+
+## The server's clock
+
+Periods open and close by the clock of the computer the **backend** runs on. If it is wrong, a period that hasn't started is refused as "already started", although the browser still offers it.
+
+Check it. "System clock synchronized" should say `yes`, and the time should match your phone:
+
+```bash
+timedatectl
+```
+
+- **Not synchronized:** many campus networks block outside time servers. Ask for the campus time server's address and set it as `NTP=` in `/etc/systemd/timesyncd.conf`, then run `sudo systemctl restart systemd-timesyncd`.
+- **Wrong by about 5½ hours on a computer that also has Windows:** Windows keeps the hardware clock in local time and Linux in UTC, so each start into the other shifts it. `sudo timedatectl set-local-rtc 1` makes Linux do as Windows does.
+- **Set it once by hand**, from a web server's time:
+
+```bash
+sudo date -s "$(curl -sI https://www.google.com | grep -i '^date:' | cut -d' ' -f2-)" && sudo hwclock --systohc
+```
+
+Restart the backend afterwards. Entries made while the clock was wrong keep their wrong times.
 
 ## Email
 

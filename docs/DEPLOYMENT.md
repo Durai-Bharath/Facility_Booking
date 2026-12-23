@@ -41,7 +41,7 @@ Environment variables (all are described in `backend/.env.example`):
 | `CORS_ORIGINS` | The frontend URL(s), comma-separated, for example `https://facility-booking.vercel.app` (**required**). Links in emails, including password reset links, use the first one |
 | `TRUST_PROXY` | Leave unset (defaults to `1` in production, which is right behind Render's proxy) |
 | `MAIL_USER`, `MAIL_PASS` | A Gmail address and an App Password, to send receipts and notices. Leave both unset to switch mail off. |
-| `ADMIN_USERID`, `ADMIN_PASSWORD`, `ADMIN_EMAIL` | Only for a new database: they create the first admin when none exists. Remove them after first login, then change the password. |
+| `ADMIN_USERID`, `ADMIN_PASSWORD`, `ADMIN_EMAIL` | Only for a new database: they create the first admin when none exists. Remove them after first login, then change the password. `ADMIN_NAME` is optional (default "Administrator"). |
 | `JWT_EXPIRES_IN`, `LOGIN_RATE_LIMIT_MAX`, `LOGIN_RATE_LIMIT_WINDOW_MINUTES`, `LOG_LEVEL` | Optional (defaults: `24h`, `10`, `15`, `info`) |
 
 If a setting is wrong, the server logs `Invalid configuration:` followed by every problem, and exits. Render shows this in the deploy log.

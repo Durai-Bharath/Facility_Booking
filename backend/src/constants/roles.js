@@ -14,14 +14,14 @@ const { ADMIN, CSEA, FACULTY, STUDENT_REP } = ROLES;
 const PERMISSIONS = Object.freeze({
   // See which facilities are taken (and by whom) on a date
   viewAvailability: [ADMIN, CSEA, FACULTY, STUDENT_REP],
-  // Book rooms, labs and projectors
-  book: [CSEA, FACULTY, STUDENT_REP],
+  // Book rooms, labs, projectors and other facilities booked by period
+  book: [ADMIN, CSEA, FACULTY, STUDENT_REP],
   // Release a booking: the booker's own, or any for an admin (services/booking.js)
   releaseBooking: [ADMIN, CSEA, FACULTY, STUDENT_REP],
   // The signed-in user's own classes and bookings on a date
   viewMyDay: [FACULTY, STUDENT_REP],
-  // Halls: faculty book directly; CSEA and student reps send a request for the admin to decide
-  requestHall: [CSEA, FACULTY, STUDENT_REP],
+  // Halls: admins and faculty book directly; CSEA and student reps send a request for an admin to decide
+  requestHall: [ADMIN, CSEA, FACULTY, STUDENT_REP],
   // View hall requests and booking history (non-admins: their own only)
   viewRequestsAndHistory: [ADMIN, CSEA, FACULTY, STUDENT_REP],
   // Build class timetables (student reps: their own class only)

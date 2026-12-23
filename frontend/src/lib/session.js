@@ -11,7 +11,7 @@ export function readSession() {
     const user = JSON.parse(localStorage.getItem(USER_KEY) || 'null')
     // A role that no longer exists (a session from an older version) could open no page: sign in again.
     if (!token || !user?.userId || !ALL_ROLES.includes(user.role)) return null
-    return { token, user: { userId: user.userId, role: user.role } }
+    return { token, user: { userId: user.userId, role: user.role, name: user.name || '' } }
   } catch {
     return null
   }
@@ -23,7 +23,7 @@ export function getToken() {
 
 export function saveSession(token, user) {
   localStorage.setItem(TOKEN_KEY, token)
-  localStorage.setItem(USER_KEY, JSON.stringify({ userId: user.userId, role: user.role }))
+  localStorage.setItem(USER_KEY, JSON.stringify({ userId: user.userId, role: user.role, name: user.name || '' }))
 }
 
 export function clearSession() {

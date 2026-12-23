@@ -86,10 +86,10 @@ const USERS = [
   { userId: 'fac2', role: 'faculty', name: 'Dr. Meena Rao' },
   { userId: 'fac3', role: 'faculty', name: 'Dr. Arjun Kumar' },
   { userId: 'fac4', role: 'faculty', name: 'Dr. Priya Sharma' },
-  { userId: 'csea1', role: 'csea' }, { userId: 'csea2', role: 'csea' },
-  { userId: 'rep1', ...BE2('P') }, { userId: 'rep2', ...BE2('P') },
-  { userId: 'rep3', ...BE2('Q') },
-  { userId: 'rep4', ...ME1 }, { userId: 'rep5', ...ME1 },
+  { userId: 'csea1', role: 'csea', name: 'Ravi Menon' }, { userId: 'csea2', role: 'csea', name: 'Divya Nair' },
+  { userId: 'rep1', name: 'Asha Kumar', ...BE2('P') }, { userId: 'rep2', name: 'Vikram Rao', ...BE2('P') },
+  { userId: 'rep3', name: 'Nila Devi', ...BE2('Q') },
+  { userId: 'rep4', name: 'Kiran Das', ...ME1 }, { userId: 'rep5', name: 'Fathima Ali', ...ME1 },
 ];
 
 // Entered by the first rep of each class: [day 1–5, period 1–8, course, faculty, room or lab]
@@ -135,7 +135,7 @@ async function seed() {
 
   for (const f of FACILITIES) await call(admin, 'POST', '/facilities', { body: f });
   for (const p of PROGRAMS) await call(admin, 'POST', '/programs', { body: p });
-  for (const [code, name] of COURSES) await call(admin, 'POST', '/courses', { body: { code, name } });
+  await call(admin, 'POST', '/courses/bulk', { body: { courses: COURSES.map(([code, name]) => ({ code, name })) } });
   const semester = await call(admin, 'POST', '/semesters', { body: { name: 'Even Semester 2026-27', startDate: addDays(today, -8), endDate: addDays(today, 129) } });
   const { failed } = await call(admin, 'POST', '/register/bulk', {
     body: { users: USERS.map((u) => ({ ...u, password: PASSWORD, email: `${u.userId}@example.com` })) },

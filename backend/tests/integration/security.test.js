@@ -106,9 +106,9 @@ describe('accounts are re-checked on every request', () => {
   });
 
   it('a role change takes effect without logging in again', async () => {
-    await User.updateOne({ userId: 'faculty1' }, { role: 'admin' });
-    const res = await book('faculty');
-    expect(res.status).toBe(403);
+    await request(app).get('/api/my-day?date=2027-01-05').set(as('faculty')).expect(200);
+    await User.updateOne({ userId: 'faculty1' }, { role: 'csea' });
+    await request(app).get('/api/my-day?date=2027-01-05').set(as('faculty')).expect(403);
   });
 });
 
@@ -128,7 +128,7 @@ describe('input validation', () => {
   it.each([
     ['date', { date: '2026-02-30' }, /not a valid calendar date/],
     ['periodNo', { periodNo: 9 }, /periodNo must be at most 8/],
-    ['type', { type: 'spaceship' }, /must be room, lab or projector/],
+    ['type', { type: 'spaceship' }, /no facility type "spaceship"/],
     ['facilityName', { facilityName: '   ' }, /facilityName is required/],
   ])('validates %s on a booking', async (_field, fields, message) => {
     const res = await book('faculty', fields);
@@ -160,10 +160,10 @@ describe('input validation', () => {
       .set(as('admin'))
       .send({
         users: [
-          { userId: 'new1', password: 'p', role: 'csea', email: 'n1@example.test' },
-          { userId: 'new1', password: 'p', role: 'csea', email: 'n1b@example.test' },
-          { userId: 'new2', password: 'p', role: 'csea', email: 'not-an-email' },
-          { userId: 'new3', password: 'p', role: 'wizard', email: 'n3@example.test' },
+          { userId: 'new1', password: 'p', role: 'csea', name: 'N', email: 'n1@example.test' },
+          { userId: 'new1', password: 'p', role: 'csea', name: 'N', email: 'n1b@example.test' },
+          { userId: 'new2', password: 'p', role: 'csea', name: 'N', email: 'not-an-email' },
+          { userId: 'new3', password: 'p', role: 'wizard', name: 'N', email: 'n3@example.test' },
           { userId: 'faculty1', password: 'p', role: 'faculty', name: 'Dr F', email: 'f@example.test' },
         ],
       });

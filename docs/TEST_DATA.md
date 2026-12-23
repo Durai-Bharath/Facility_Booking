@@ -23,10 +23,13 @@ Every seeded user's password is **`Test@123`**. Emails are `<userId>@example.com
 | `fac2` | Faculty | Dr. Meena Rao |
 | `fac3` | Faculty | Dr. Arjun Kumar |
 | `fac4` | Faculty | Dr. Priya Sharma |
-| `csea1`, `csea2` | CSEA | |
-| `rep1`, `rep2` | Student Rep | BE CSE · Year 2 · Batch P (both represent the same class) |
-| `rep3` | Student Rep | BE CSE · Year 2 · Batch Q |
-| `rep4`, `rep5` | Student Rep | ME CSE · Year 1 |
+| `csea1` | CSEA | Ravi Menon |
+| `csea2` | CSEA | Divya Nair |
+| `rep1` | Student Rep | Asha Kumar, BE CSE · Year 2 · Batch P |
+| `rep2` | Student Rep | Vikram Rao, the same class |
+| `rep3` | Student Rep | Nila Devi, BE CSE · Year 2 · Batch Q |
+| `rep4` | Student Rep | Kiran Das, ME CSE · Year 1 |
+| `rep5` | Student Rep | Fathima Ali, the same class |
 
 ## Facilities (15)
 
@@ -88,4 +91,4 @@ Every seeded user's password is **`Test@123`**. Emails are `<userId>@example.com
 - **rep2:** sees and edits the same timetable as rep1.
 - **fac1 → Daily Timetable or Classrooms:** free a class; its other weeks stay reserved.
 - **fac3 → Halls:** book a hall over csea1's pending request on 25 Dec, and see it rejected.
-- **Admin → Classrooms:** Free appears on every period. **Admin → Facilities:** rename KP101 and see it change in the timetables; deleting it is refused.
+- **Admin → Classrooms:** Free appears on every period. **Admin → Manage Facilities:** rename KP101 and see it change in the timetables; deleting it is refused. Under **Facility types**, add one and see its page appear in the menu.

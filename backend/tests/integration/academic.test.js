@@ -56,6 +56,20 @@ describe('courses and semesters', () => {
     await admin('delete', `/courses/${list[1]._id}`).expect(200);
   });
 
+  it('many courses at once: good rows are added, each other row says why not', async () => {
+    const res = await admin('post', '/courses/bulk', { courses: [
+      { code: 'ma201', name: 'Probability, and Statistics' }, { code: 'MA201', name: 'Again' }, { code: 'cs101', name: 'DBMS' }, { code: 'CS#1', name: 'X' }, { code: 'CS300' },
+    ] }).expect(200);
+    expect(res.body.created).toEqual(['MA201']);
+    expect(res.body.failed).toEqual([
+      { code: 'MA201', reason: 'Duplicate in this upload' },
+      { code: 'CS101', reason: 'Already in the course list' },
+      { code: 'CS#1', reason: 'code may only contain letters, digits, spaces and . _ -' },
+      { code: 'CS300', reason: 'name is required' },
+    ]);
+    expect((await admin('post', '/courses/bulk', { courses: [] })).status).toBe(400);
+  });
+
   it('semesters cannot overlap or run backwards, and one with timetables cannot be deleted', async () => {
     expect((await admin('post', '/semesters', { name: 'B', startDate: '2027-04-30', endDate: '2027-08-01' })).body.error).toMatch(/overlap Even 2026-27/);
     expect((await admin('post', '/semesters', { name: 'B', startDate: '2027-08-01', endDate: '2027-07-01' })).status).toBe(400);
@@ -67,7 +81,7 @@ describe('courses and semesters', () => {
 });
 
 describe('registering users', () => {
-  const rep = { userId: 'rep9', password: 'p', role: 'student_rep', email: 'r@example.test', program: 'BE CSE', year: 2, batch: 'P' };
+  const rep = { userId: 'rep9', password: 'p', role: 'student_rep', email: 'r@example.test', name: 'Rep Nine', program: 'BE CSE', year: 2, batch: 'P' };
 
   it('student reps need a class that exists; several can represent the same one', async () => {
     await admin('post', '/register', rep).expect(201);
@@ -80,10 +94,12 @@ describe('registering users', () => {
     }
   });
 
-  it('faculty need a name; the removed roles are refused', async () => {
-    expect((await admin('post', '/register', { userId: 'f9', password: 'p', role: 'faculty', email: 'f@example.test' })).body.error).toBe('name is required for a faculty member');
+  it('everyone needs a name; the removed roles are refused', async () => {
+    for (const role of ['admin', 'csea', 'faculty', 'student_rep']) {
+      expect((await admin('post', '/register', { ...rep, role, name: undefined })).body.error).toBe('name is required');
+    }
     for (const role of ['student', 'secretary']) {
-      expect((await admin('post', '/register', { userId: 'x', password: 'p', role, email: 'x@example.test' })).status).toBe(400);
+      expect((await admin('post', '/register', { userId: 'x', password: 'p', role, name: 'X', email: 'x@example.test' })).status).toBe(400);
     }
   });
 
@@ -93,7 +109,7 @@ describe('registering users', () => {
       { ...rep, userId: 'rep10', batch: 'Z' },
       { ...rep, userId: 'rep9' },
       { ...rep, userId: 'fac1', role: 'faculty', name: 'Dr X' },
-      { userId: 'cs9', password: 'p', role: 'csea', email: 'c@example.test', name: '', program: '', year: '', batch: '' },
+      { userId: 'cs9', password: 'p', role: 'csea', email: 'c@example.test', name: 'C Nine', program: '', year: '', batch: '' },
     ] }).expect(200);
     expect(res.body.created).toEqual(['rep9', 'cs9']);
     expect(res.body.failed.map((f) => f.reason)).toEqual(['Choose a batch of BE CSE: P, Q, N', 'Duplicate in this upload', 'A user with ID fac1 already exists.']);
@@ -106,6 +122,8 @@ describe('registering users', () => {
     expect((await admin('put', '/users/fac1', { program: 'BE CSE', year: 3, batch: 'Q' })).status).toBe(400);
     expect((await admin('put', '/users/fac1', { name: '' })).status).toBe(400);
     expect((await admin('put', '/users/fac1', { name: 'Dr. J. Doe' })).body.name).toBe('Dr. J. Doe');
+    await admin('put', '/users/admin1', { name: 'Asha' }).expect(200);
+    expect((await request(app).post('/api/login').send({ userId: 'admin1', password: 'Passw0rd!' })).body.name).toBe('Asha');
   });
 });
 

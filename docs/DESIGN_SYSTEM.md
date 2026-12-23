@@ -41,7 +41,7 @@ Motion: transitions are short colour/opacity changes only. `prefers-reduced-moti
 | `Dialog` | `ui/Dialog.jsx` | Modal with focus trap, Escape, focus restore and an initial focus target. |
 | `useConfirm`, `useToast` | `ui/FeedbackProvider.jsx` | Confirmation dialog (`alertdialog`, focus starts on Cancel) before every destructive action; toasts for results, announced politely (errors assertively). |
 | `DataTable` | `ui/DataTable.jsx` | Table with a caption, header cells with `scope`, and horizontal scroll inside its own frame on narrow screens. |
-| `DayGrid`, `EmptyCell` | `ui/DayGrid.jsx` | Facilities × 8 periods with a sticky first column. Empty cells show a faint dash and a screen-reader word ("Free", "Past"). |
+| `DayGrid`, `EmptyCell` | `ui/DayGrid.jsx` | Facilities × 8 periods with a sticky first column. Empty cells show a faint dash and a screen-reader word ("Free", "Closed", "Past"). |
 | `FilterChips` | `ui/FilterChips.jsx` | Single-choice filter as toggle buttons with counts. |
 | `StatusBadge` | `ui/StatusBadge.jsx` | Pending / accepted / rejected / withdrawn: colour + dot + word. |
 | `LoadingSpinner`, `ErrorState`, `EmptyState`, `QueryView` | `ui/LoadingSpinner.jsx`, `ui/States.jsx` | Every list shows one of loading, error (with *Try again*), empty or data. |

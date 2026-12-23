@@ -1,7 +1,7 @@
 const PDFDocument = require('pdfkit');
 
-/** Render the hall booking confirmation receipt. Resolves with the PDF bytes. */
-function buildHallReceiptPdf(booking) {
+/** Render the hall booking confirmation receipt. bookedBy: the booker's name. Resolves with the PDF bytes. */
+function buildHallReceiptPdf(booking, bookedBy = booking.userId) {
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({ margin: 50, size: 'A4' });
     const chunks = [];
@@ -27,7 +27,7 @@ function buildHallReceiptPdf(booking) {
       ['Event', booking.eventName],
       ['Date', booking.date],
       ['Time', `${booking.startTime} – ${booking.endTime}`],
-      ['Booked By', booking.userId],
+      ['Booked By', bookedBy === booking.userId ? bookedBy : `${bookedBy} (${booking.userId})`],
       ['Status', 'CONFIRMED'],
       [
         'Issued On',

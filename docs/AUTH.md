@@ -8,7 +8,7 @@ The server decides who may do what. The frontend hides pages a role can't use, b
 2. Failed attempts are limited to 10 per user id and client address every 15 minutes (`LOGIN_RATE_LIMIT_*`); after that the server answers `429`. Counting per user id means one person's typos don't lock out a whole campus behind one shared IP. Successful logins don't count. Behind a proxy such as Render's, `TRUST_PROXY` (default `1` in production) makes the real client address visible.
 3. The server returns a JWT signed with `JWT_SECRET` (HS256 only; at least 32 characters, checked at startup) that holds `userId` and `role` and expires after `JWT_EXPIRES_IN` (default `24h`).
 
-The frontend keeps the token and `{ userId, role }` in `localStorage` (`frontend/src/lib/session.js`) and sends `Authorization: Bearer <token>` on every call (`frontend/src/lib/apiClient.js`). Signing out clears both.
+The frontend keeps the token and `{ userId, role, name }` in `localStorage` (`frontend/src/lib/session.js`) and sends `Authorization: Bearer <token>` on every call (`frontend/src/lib/apiClient.js`). Signing out clears both.
 
 ## Forgotten passwords
 
@@ -38,12 +38,12 @@ Permissions are named in one place, `backend/src/constants/roles.js`, and routes
 | Permission | Roles | Used for |
 |---|---|---|
 | `viewAvailability` | every role | Which facilities are taken, and by whom |
-| `book` | CSEA, faculty, student rep | Booking rooms, labs and projectors |
+| `book` | every role | Booking facilities by period |
 | `releaseBooking` | every role | Freeing a booking (own, or any for an admin) |
 | `viewMyDay` | faculty, student rep | Daily Timetable: your own classes and bookings on a date |
 | `editTimetable` | admin, student rep | Class timetables (reps: their own class) |
 | `freeClass` | admin, faculty, student rep | Freeing or restoring one date of a class |
-| `requestHall` | CSEA, faculty, student rep | Booking or requesting halls, withdrawing your own |
+| `requestHall` | every role | Booking or requesting halls, withdrawing your own |
 | `viewRequestsAndHistory` | every role | Hall requests, their PDFs, booking history |
 | `manage` (`adminOnly`) | admin | Users, facilities, programs, courses, semesters, calendar, approvals |
 

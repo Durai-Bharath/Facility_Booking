@@ -1,11 +1,11 @@
 import { HALL_SLOTS } from '../../constants/periods'
-import { addDays, dayOfWeek, hasStarted, inBookingWindow, timesOverlap, todayStr, windowDays } from '../../lib/campusTime'
+import { addDays, bookingClosed, dayOfWeek, inBookingWindow, timesOverlap, todayStr, windowDays } from '../../lib/campusTime'
 
-/** Weekdays from today through the role's window (Q4), plus special working Saturdays in it. */
+/** Weekdays from today through the role's window (Q4; a year for admins, who have none), plus special working Saturdays in it. */
 export function requestableDates(role, specialDays) {
   const today = todayStr()
   const dates = []
-  for (let i = 0; i <= windowDays(role); i += 1) {
+  for (let i = 0; i <= Math.min(windowDays(role), 365); i += 1) {
     const d = addDays(today, i)
     const day = dayOfWeek(d)
     if (day !== 0 && day !== 6) dates.push(d)
@@ -16,9 +16,9 @@ export function requestableDates(role, specialDays) {
 
 const isFree = (slot, bookings) => !bookings.some(b => timesOverlap(b.startTime, b.endTime, slot.start, slot.end))
 
-/** Slot start times that can begin a request: not booked and not yet started. */
+/** Slot start times that can begin a request: not booked and still open for booking. */
 export function freeStarts(bookings, date, slots = HALL_SLOTS) {
-  return slots.filter(s => isFree(s, bookings) && !hasStarted(date, s.start)).map(s => s.start)
+  return slots.filter(s => isFree(s, bookings) && !bookingClosed(date, s.start)).map(s => s.start)
 }
 
 /** End times reachable from `start` without crossing a booking (the range must be continuous). */

@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../app/auth'
+import { useFacilityTypes } from '../../app/facilityTypes'
 import { navItemsFor } from '../../app/routes'
 import { ROLES, roleLabel } from '../../constants/roles'
 import { formatDate, hasStarted, todayStr } from '../../lib/campusTime'
@@ -20,12 +21,13 @@ const { ADMIN, FACULTY, STUDENT_REP } = ROLES
  */
 export default function HomePage() {
   const { user } = useAuth()
-  const shortcuts = navItemsFor(user.role).filter(item => item.path !== '/home')
+  const { types } = useFacilityTypes()
+  const shortcuts = navItemsFor(user.role, types).filter(item => item.path !== '/home')
 
   return (
     <div className="mx-auto max-w-5xl">
       <div className="mb-6">
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">Welcome, {user.userId}</h1>
+        <h1 className="text-2xl font-bold tracking-tight text-slate-900">Welcome, {user.name || user.userId}</h1>
         <p className="mt-1 text-sm text-slate-600">{roleLabel(user.role)} · {formatDate(todayStr())}</p>
       </div>
 

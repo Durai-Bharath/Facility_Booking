@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../app/auth'
-import { addDays, formatDate, hasStarted, inBookingWindow, todayStr } from '../../lib/campusTime'
+import { addDays, bookingClosed, formatDate, hasStarted, inBookingWindow, todayStr } from '../../lib/campusTime'
 import { useApi } from '../../hooks/useApi'
 import Button from '../../components/ui/Button'
 import Card from '../../components/ui/Card'
@@ -69,7 +69,7 @@ function Day({ date }) {
         return (
           <ol className="card divide-y divide-slate-100" aria-label={`Periods on ${formatDate(date)}`}>
             {periodsWith(items).map(period => (
-              <PeriodRow key={period.periodNo} period={period} date={date} started={hasStarted(date, period.start)} canBook={canBook} release={release} />
+              <PeriodRow key={period.periodNo} period={period} date={date} started={hasStarted(date, period.start)} canBook={canBook && !bookingClosed(date, period.start)} release={release} />
             ))}
           </ol>
         )
@@ -89,7 +89,7 @@ function PeriodRow({ period, date, started, canBook, release }) {
         {period.items.length === 0 && (
           <p className="font-medium text-green-800">
             Free period
-            {!started && canBook && <> · <Link to={`/classrooms?date=${date}`} className="font-normal">book a classroom</Link></>}
+            {canBook && <> · <Link to={`/classrooms?date=${date}`} className="font-normal">book a classroom</Link></>}
           </p>
         )}
         {period.items.map(item => <Item key={item.id} item={item} date={date} canBook={canBook} release={release} />)}

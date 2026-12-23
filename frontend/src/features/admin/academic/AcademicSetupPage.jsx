@@ -1,7 +1,11 @@
 import { useState } from 'react'
 import { formatDate } from '../../../lib/campusTime'
 import PageHeader from '../../../components/layout/PageHeader'
+import Card from '../../../components/ui/Card'
 import Tabs from '../../../components/ui/Tabs'
+import BulkImport from '../BulkImport'
+import { addCourses } from '../api'
+import { parseCoursesCsv } from './coursesCsv'
 import Holidays from './Holidays'
 import SetupList from './SetupList'
 import SpecialDays from './SpecialDays'
@@ -45,6 +49,21 @@ const Programs = () => (
   />
 )
 
+const COURSE_COLUMNS = [{ key: 'code', label: 'Code', className: 'font-medium' }, { key: 'name', label: 'Name' }]
+const COURSE_SAMPLE = `code,name
+CS101,DBMS
+MA201,Probability and Statistics`
+
+const BulkCourses = ({ onDone }) => (
+  <Card title="Add many courses">
+    <BulkImport
+      noun="course" idKey="code" sample={COURSE_SAMPLE} columns={COURSE_COLUMNS}
+      hint="Courses that are already in the list are left as they are."
+      parse={parseCoursesCsv} save={addCourses} onDone={onDone}
+    />
+  </Card>
+)
+
 const Courses = () => (
   <SetupList
     kind="courses" noun="Course" nameOf={c => c.code}
@@ -53,7 +72,7 @@ const Courses = () => (
       { name: 'code', label: 'Code', required: true, fixed: true, maxLength: 30, placeholder: 'e.g. CS101' },
       { name: 'name', label: 'Name', required: true, maxLength: 200, placeholder: 'e.g. DBMS' },
     ]}
-    columns={[{ key: 'code', label: 'Code', className: 'font-medium' }, { key: 'name', label: 'Name' }]}
+    columns={COURSE_COLUMNS} bulk={reload => <BulkCourses onDone={reload} />}
     toForm={c => ({ code: c.code, name: c.name })} fromForm={v => v}
   />
 )

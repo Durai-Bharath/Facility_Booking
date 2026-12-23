@@ -13,15 +13,16 @@ const AppError = require('../lib/AppError');
 const time = require('../lib/campusTime');
 const { withLock } = require('../lib/lock');
 const { PERIOD_TIMES } = require('../constants/periods');
+const { KINDS } = require('../constants/facilityTypes');
 const { ROLES } = require('../constants/roles');
 const { classFromKey, classLabeller } = require('./classes');
 const schedule = require('./schedule');
+const { keysOfKind } = require('./facilityTypes');
 const { recordHistory } = require('./history');
+const { displayName } = require('./people');
 
 /** Bookings and timetable changes for one facility take turns, so neither can slip past the other's check. */
 const facilityLock = (name, fn) => withLock(`facility:${name}`, fn);
-
-const facultyName = (user) => user?.name || user?.userId || '';
 
 /** The class a user may work on: their own for a rep, the requested one for an admin. */
 async function classFor(user, requestedKey) {
@@ -59,7 +60,7 @@ async function describeEntries(entries) {
     classLabeller(),
   ]);
   const courseNames = new Map(courses.map((c) => [c.code, c.name]));
-  const facultyNames = new Map(faculty.map((f) => [f.userId, facultyName(f)]));
+  const facultyNames = new Map(faculty.map((f) => [f.userId, displayName(f)]));
   return entries.map((e) => ({
     ...e,
     courseName: courseNames.get(e.courseCode) || '',
@@ -82,14 +83,15 @@ async function getTimetable(user, { semesterId, classKey }) {
 }
 
 /**
- * The dropdown choices for one weekly period: every course, faculty member and bookable room or lab.
+ * The dropdown choices for one weekly period: every course, faculty member and bookable place (rooms, labs and other place types).
  * `usedBy` names the class that already has that faculty member or place in the period.
  */
 async function getOptions({ semesterId, day, periodNo, excludeId }) {
+  const placeTypes = await keysOfKind(KINDS.PLACE);
   const [courses, faculty, places, taken] = await Promise.all([
     Course.find({}).sort({ code: 1 }).lean(),
     User.find({ role: ROLES.FACULTY }).select('userId name').lean(),
-    Facility.find({ type: { $in: ['room', 'lab'] }, bookable: true }).sort({ name: 1 }).lean(),
+    Facility.find({ type: { $in: placeTypes }, bookable: true }).sort({ name: 1 }).lean(),
     TimetableEntry.find({ semesterId, day, periodNo, ...(excludeId && { _id: { $ne: excludeId } }) }).lean(),
   ]);
   const labelFor = await classLabeller();
@@ -100,7 +102,7 @@ async function getOptions({ semesterId, day, periodNo, excludeId }) {
   return {
     courses: courses.map((c) => ({ code: c.code, name: c.name })),
     faculty: faculty
-      .map((f) => ({ userId: f.userId, name: facultyName(f), usedBy: usedBy('facultyId', f.userId) }))
+      .map((f) => ({ userId: f.userId, name: displayName(f), usedBy: usedBy('facultyId', f.userId) }))
       .sort((a, b) => a.name.localeCompare(b.name)),
     places: places.map((p) => ({ name: p.name, type: p.type, capacity: p.capacity ?? null, usedBy: usedBy('facilityName', p.name) })),
   };
@@ -108,10 +110,11 @@ async function getOptions({ semesterId, day, periodNo, excludeId }) {
 
 /** Checks the chosen course, faculty member and place, and that neither of the last two is in use. */
 async function checkChoices({ semesterId, day, periodNo, courseCode, facultyId, facilityName }, excludeId = null) {
+  const placeTypes = await keysOfKind(KINDS.PLACE);
   const [course, faculty, place] = await Promise.all([
     Course.exists({ code: courseCode }),
     User.findOne({ userId: facultyId, role: ROLES.FACULTY }).select('userId name').lean(),
-    Facility.findOne({ name: facilityName, type: { $in: ['room', 'lab'] }, bookable: true }).lean(),
+    Facility.findOne({ name: facilityName, type: { $in: placeTypes }, bookable: true }).lean(),
   ]);
   if (!course) throw AppError.badRequest(`Course ${courseCode} is not in the course list`);
   if (!faculty) throw AppError.badRequest(`${facultyId} is not a registered faculty member`);
@@ -123,7 +126,7 @@ async function checkChoices({ semesterId, day, periodNo, courseCode, facultyId, 
   if (clashes.length) {
     const labelFor = await classLabeller();
     const [clash] = clashes;
-    const what = clash.facilityName === facilityName ? facilityName : facultyName(faculty);
+    const what = clash.facilityName === facilityName ? facilityName : displayName(faculty);
     throw new AppError(409, `${what} is already taken in this period by ${labelFor(clash.classKey)} (${clash.courseCode})`, { code: 'TIMETABLE_CLASH' });
   }
   return place;
@@ -230,7 +233,6 @@ async function getEntryDates(user, id) {
 
 module.exports = {
   facilityLock,
-  facultyName,
   mayFree,
   describeEntries,
   getTimetable,

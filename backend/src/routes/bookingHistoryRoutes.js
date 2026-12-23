@@ -26,7 +26,7 @@ router.get(
     }
     const history = await findPage(
       res,
-      BookingHistory.find(filter).populate('userId', 'userId').sort({ date: -1, _id: -1 }).lean(),
+      BookingHistory.find(filter).populate('userId', 'userId name').sort({ date: -1, _id: -1 }).lean(),
       BookingHistory.countDocuments(filter),
       req.query,
     );

@@ -17,7 +17,7 @@ async function seedInitialAdmin(initialAdmin) {
   }
 
   const password = await bcrypt.hash(initialAdmin.password, 10);
-  await User.create({ userId: initialAdmin.userId, password, role: 'admin', email: initialAdmin.email });
+  await User.create({ userId: initialAdmin.userId, password, role: 'admin', email: initialAdmin.email, name: initialAdmin.name });
   logger.info(`Initial admin account "${initialAdmin.userId}" created.`);
   return 'created';
 }

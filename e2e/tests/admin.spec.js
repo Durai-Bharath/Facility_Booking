@@ -38,6 +38,7 @@ test.describe('User management', () => {
     await form.getByLabel('Year').selectOption('3')
     await form.getByLabel('Batch').selectOption('N')
     for (const userId of ['repn1', 'repn2']) {
+      await form.getByLabel('Name').fill('Rep of N')
       await form.getByLabel('User ID').fill(userId)
       await form.getByLabel('Password').fill(PASSWORD)
       await form.getByLabel('Email').fill(`${userId}@example.test`)
@@ -58,12 +59,12 @@ test.describe('User management', () => {
     await signIn(page, 'e2eadmin', '/register')
     await page.getByRole('tab', { name: 'Bulk register' }).click()
     await page.getByLabel('Users as CSV').fill([
-      `bulk1,${PASSWORD},csea,bulk1@example.test`,
-      `bulk2,${PASSWORD},student_rep,bulk2@example.test,,BE CSE,1,P`,
+      `bulk1,${PASSWORD},csea,bulk1@example.test,Bulk One`,
+      `bulk2,${PASSWORD},student_rep,bulk2@example.test,Bulk Two,BE CSE,1,P`,
       `fac1,${PASSWORD},faculty,dup@example.test,Dr. Dup`,
     ].join('\n'))
     await page.getByRole('button', { name: 'Check and preview' }).click()
-    await expect(page.getByRole('table', { name: 'Users to register' }).getByRole('row')).toHaveCount(4)
+    await expect(page.getByRole('table', { name: 'users to add' }).getByRole('row')).toHaveCount(4)
     await page.getByRole('button', { name: 'Register 3 users' }).click()
     const result = page.getByRole('status').filter({ hasText: 'Created' })
     await expect(result).toContainText('Created (2): bulk1, bulk2')
@@ -74,12 +75,12 @@ test.describe('User management', () => {
 
   test('deleting a user releases their future bookings but keeps history', async ({ page }) => {
     const admin = await adminToken()
-    await must(admin, 'POST', '/register', { userId: 'leaver', password: PASSWORD, role: 'csea', email: 'leaver@example.test' })
+    await must(admin, 'POST', '/register', { userId: 'leaver', name: 'L. Eaver', password: PASSWORD, role: 'csea', email: 'leaver@example.test' })
     await must(await tokenOf('leaver'), 'POST', '/bookings', { date: day(2), periodNo: 6, facilityName: 'P2', type: 'projector' })
 
     await signIn(page, 'e2eadmin', '/projectors')
     await pickDate(page, day(2))
-    await expect(gridCell(page, 'P2', 6)).toContainText('leaver')
+    await expect(gridCell(page, 'P2', 6)).toContainText('L. Eaver')
 
     await page.goto('/register')
     await page.getByRole('tab', { name: 'Manage users' }).click()
@@ -91,7 +92,7 @@ test.describe('User management', () => {
 
     await page.goto('/projectors')
     await pickDate(page, day(2))
-    await expect(gridCell(page, 'P2', 6)).not.toContainText('leaver')
+    await expect(gridCell(page, 'P2', 6)).not.toContainText('Eaver')
     await expect(page.getByRole('button', { name: /Free P2 period 6/ })).toHaveCount(0)
 
     await page.goto('/history')
@@ -104,7 +105,7 @@ test.describe('Passwords (Q14)', () => {
     await must(await adminToken(), 'POST', '/register', { userId: 'pwuser', password: PASSWORD, role: 'faculty', name: 'Dr. P', email: 'pwuser@example.test' })
     const user = await newUserPage(browser)
     await signIn(user, 'pwuser', '/home')
-    await expect(user.getByRole('heading', { level: 1, name: 'Welcome, pwuser' })).toBeVisible()
+    await expect(user.getByRole('heading', { level: 1, name: 'Welcome, Dr. P' })).toBeVisible()
 
     // Tokens carry whole seconds; make sure the reset is in a later second than the user's sign-in.
     await page.waitForTimeout(1100)
@@ -129,7 +130,7 @@ test.describe('Passwords (Q14)', () => {
   })
 
   test('a user changes their own password on the Account page', async ({ page }) => {
-    await must(await adminToken(), 'POST', '/register', { userId: 'selfpw', password: PASSWORD, role: 'csea', email: 'selfpw@example.test' })
+    await must(await adminToken(), 'POST', '/register', { userId: 'selfpw', name: 'S. Elf', password: PASSWORD, role: 'csea', email: 'selfpw@example.test' })
     await signIn(page, 'selfpw', '/account')
     await page.getByLabel('Current password').fill('wrong-one')
     await page.getByLabel('New password', { exact: true }).fill('Brand-new-1')
@@ -201,6 +202,55 @@ test.describe('Facilities', () => {
   })
 })
 
+test.describe('Facility types', () => {
+  test('a type the admin adds gets its own page, where people book it', async ({ page, browser }) => {
+    await signIn(page, 'e2eadmin', '/facilities')
+    await page.getByRole('tab', { name: 'Facility types' }).click()
+    const panel = page.getByRole('tabpanel')
+    await panel.getByLabel('Name').fill('Smart Board')
+    await panel.getByLabel('How it is booked').selectOption('equipment')
+    await panel.getByRole('button', { name: 'Add facility type' }).click()
+    const menu = p => p.getByRole('navigation', { name: 'Main menu' })
+    await expect(menu(page).getByRole('link', { name: 'Smart Board' })).toBeVisible()
+
+    await page.getByRole('tab', { name: 'Facilities', exact: true }).click()
+    await panel.getByRole('combobox', { name: 'Type' }).selectOption({ label: 'Smart Board' })
+    await expect(panel.getByLabel('Capacity (seats)')).toHaveCount(0)
+    await panel.getByLabel('Name', { exact: true }).fill('SB 1')
+    await panel.getByRole('button', { name: 'Add facility' }).click()
+    await expect(page.getByRole('button', { name: 'Edit SB 1' })).toBeVisible()
+
+    const csea = await newUserPage(browser)
+    await signIn(csea, 'csea1')
+    await menu(csea).getByRole('link', { name: 'Smart Board' }).click()
+    await expect(csea.getByRole('heading', { level: 1, name: 'Smart Board' })).toBeVisible()
+    await pickDate(csea, day(2))
+    await csea.getByRole('button', { name: 'Book SB 1 period 4' }).click()
+    await expect(gridCell(csea, 'SB 1', 4)).toContainText('Ravi Menon')
+    await csea.context().close()
+
+    // A type in use stays; once nothing uses it, deleting it takes its page out of the menu.
+    const deleteType = async () => {
+      await page.getByRole('tab', { name: 'Facility types' }).click()
+      await page.getByRole('button', { name: 'Delete Smart Board' }).click()
+      await confirmDialog(page, 'Delete')
+    }
+    await deleteType()
+    await expect(toast(page, /Smart Board.*can't be deleted/)).toBeVisible()
+    await menu(page).getByRole('link', { name: 'Smart Board' }).click()
+    await pickDate(page, day(2))
+    await page.getByRole('button', { name: 'Free SB 1 period 4' }).click()
+    await confirmDialog(page, 'Free')
+    await expect(toast(page, 'Booking freed')).toBeVisible()
+    await page.goto('/facilities')
+    await page.getByRole('button', { name: 'Delete SB 1' }).click()
+    await confirmDialog(page, 'Delete')
+    await expect(toast(page, 'SB 1 deleted.')).toBeVisible()
+    await deleteType()
+    await expect(menu(page).getByRole('link', { name: 'Smart Board' })).toHaveCount(0)
+  })
+})
+
 test.describe('Academic setup', () => {
   test('programs, courses and semesters can be added; what is in use stays', async ({ page }) => {
     await signIn(page, 'e2eadmin', '/academic')
@@ -219,6 +269,14 @@ test.describe('Academic setup', () => {
     await panel.getByLabel('Name').fill('Networks')
     await panel.getByRole('button', { name: 'Add course' }).click()
     await expect(page.getByRole('row').filter({ hasText: 'CS301' })).toContainText('Networks')
+
+    await panel.getByLabel('Courses as CSV').fill('code,name\nCS401,Compilers\nCS402,Cloud, and Edge\nCS101,Again')
+    await panel.getByRole('button', { name: 'Check and preview' }).click()
+    await panel.getByRole('button', { name: 'Add 3 courses' }).click()
+    const result = panel.getByRole('status').filter({ hasText: 'Created' })
+    await expect(result).toContainText('Created (2): CS401, CS402')
+    await expect(result).toContainText('CS101: Already in the course list')
+    await expect(page.getByRole('row').filter({ hasText: 'CS402' })).toContainText('Cloud, and Edge')
 
     await page.getByRole('tab', { name: 'Semesters' }).click()
     await panel.getByLabel('Name').fill('Clash')

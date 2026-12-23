@@ -1,6 +1,6 @@
 const { test, expect, signIn, newUserPage, confirmDialog, toast } = require('../support/fixtures')
 const { day, tokenOf, call, must, pdfForm } = require('../support/api')
-const { pickDate } = require('../support/ui')
+const { pickDate, dayLabel } = require('../support/ui')
 
 const PDF = { name: 'event.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%EOF\n') }
 const requestRow = (page, eventName) => page.getByRole('listitem').filter({ hasText: eventName })
@@ -38,7 +38,7 @@ test.describe('Halls', () => {
     expect(starts).not.toContain('10:30')
     expect(starts).toContain('11:00')
 
-    // The admin sees it under Halls, not among the requests, and can withdraw it.
+    // The admin sees it under Hall Bookings, not among the requests, and can withdraw it.
     await signIn(other, 'e2eadmin', '/requests')
     await expect(tableRow(other, 'Guest lecture')).toHaveCount(0)
     await other.goto('/hall-usage')
@@ -49,6 +49,22 @@ test.describe('Halls', () => {
     await page.reload()
     await expect(requestRow(page, 'Guest lecture')).toContainText('Withdrawn')
     await other.context().close()
+  })
+
+  test('the admin books a hall directly, further ahead than anyone else', async ({ page }) => {
+    const date = day(72) // Wednesday
+    await signIn(page, 'e2eadmin', '/halls')
+    await page.getByRole('radio', { name: /Seminar Hall B/ }).check()
+    for (let i = 0; i < 4 && !(await page.getByRole('option', { name: dayLabel(date) }).count()); i++) await page.getByRole('button', { name: 'Next Month' }).click()
+    await page.getByRole('option', { name: dayLabel(date) }).click()
+    await page.getByLabel('Start time').selectOption('10:00')
+    await page.getByLabel('End time').selectOption('11:00')
+    await expect(page.getByLabel('Supporting PDF')).toHaveCount(0)
+    await page.getByLabel('Event name').fill('Convocation rehearsal')
+    await page.getByRole('button', { name: 'Book hall' }).click()
+    await expect(page.getByRole('status').filter({ hasText: 'Booked: Seminar Hall B' })).toBeVisible()
+    await page.getByRole('link', { name: 'Hall Bookings' }).last().click()
+    await expect(page.getByRole('heading', { level: 1, name: 'Hall Bookings' })).toBeVisible()
   })
 
   test('CSEA requests a hall with a PDF; the admin opens it and accepts; history shows it', async ({ page, browser }) => {

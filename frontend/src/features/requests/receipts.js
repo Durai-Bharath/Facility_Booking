@@ -21,7 +21,7 @@ export async function downloadHallReceipt(req) {
     ['Event', req.eventName || '—'],
     ['Date', req.date],
     ['Time', `${req.startTime} – ${req.endTime}`],
-    ['Booked By', req.userId],
+    ['Booked By', req.userName && req.userName !== req.userId ? `${req.userName} (${req.userId})` : req.userId],
     ['Status', 'CONFIRMED'],
     ['Booked At', new Date(req.bookedAt).toLocaleString()],
   ]

@@ -21,6 +21,8 @@ Written for **Ubuntu 24.04** and a user who can use `sudo`. For Render, Vercel a
 
 ## Step 1. Install Node.js, Nginx and MongoDB
 
+**First check the clock.** Bookings open and close by the server's time, so `timedatectl` must show the right time and "System clock synchronized: yes". If not, see [The server's clock](TROUBLESHOOTING.md#the-servers-clock).
+
 **Node.js 24** (the app needs 20.19 or later) and Nginx:
 
 ```bash
@@ -233,9 +235,9 @@ sudo systemctl restart facility-booking
 ## Step 10. First sign-in and check
 
 1. Open the address **from another computer** and sign in as the admin from `.env`.
-2. Open any page, such as Facilities, and reload it. It should load again, not show a 404.
+2. Open any page, such as Manage Facilities, and reload it. It should load again, not show a 404.
 3. Change the admin's password under **Account**. Then empty the three `ADMIN_*` settings in `.env`.
-4. Under **Academic Setup**, add the programs, courses and semester; under **Facilities**, the rooms; under **Users**, the faculty and student reps. The [admin manual](../manuals/admin_manual.pdf) has the order.
+4. Under **Academic Setup**, add the programs, courses and semester; under **Manage Facilities**, the rooms; under **Users**, the faculty and student reps. The [admin manual](../manuals/admin_manual.pdf) has the order.
 5. If email is on, use **Forgot password?** for a user with a real address, and check that the link in the email opens the site.
 
 ## Moving existing data here

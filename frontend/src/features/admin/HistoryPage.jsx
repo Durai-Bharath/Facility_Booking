@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { KINDS, typeName, useFacilityTypes } from '../../app/facilityTypes'
 import { formatDate } from '../../lib/campusTime'
 import { WEEKDAY_NAMES, parsePeriodId } from '../../constants/periods'
 import { downloadCSV } from '../../lib/download'
@@ -17,8 +18,9 @@ import { EmptyState, QueryView } from '../../components/ui/States'
 import { getAllFacilities } from '../booking/api'
 import { filterHallRequests, getBookingHistory } from './api'
 
-const TYPE_LABELS = { room: 'Room', lab: 'Lab', projector: 'Projector' }
 const userOf = r => r.userId?.userId || r.userId || ''
+/** "Dr. John Doe (fac1)", or just the user ID when there is no name. */
+const withId = (name, id) => (name && name !== id ? `${name} (${id})` : id)
 const formatStamp = value => (value ? new Date(value).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' }) : '')
 
 function periodInfo(periodId) {
@@ -83,27 +85,29 @@ function BookingHistory() {
   const [type, setType] = useState('')
   const [name, setName] = useState('')
   const [date, setDate] = useState('')
-  const facilities = useApi(() => getAllFacilities().then(list => list.filter(f => TYPE_LABELS[f.type])), [])
+  const { types } = useFacilityTypes()
+  const byPeriod = types.filter(t => t.kind !== KINDS.HALL)
+  const facilities = useApi(getAllFacilities, [])
   const filters = useMemo(() => ({ facilityType: type || undefined, facilityName: name || undefined, date: date || undefined }), [type, name, date])
   const history = usePagedApi(page => getBookingHistory({ ...filters, ...page }), [filters])
-  const names = (facilities.data || []).filter(f => !type || f.type === type)
+  const names = (facilities.data || []).filter(f => (type ? f.type === type : byPeriod.some(t => t.key === f.type)))
 
   const csv = useCsvExport(getBookingHistory, filters, list => downloadCSV(
-    ['User', 'Period ID', 'Day', 'Period', 'Facility', 'Type', 'Usage Date', 'Status', 'Logged At'],
+    ['User', 'Name', 'Period ID', 'Day', 'Period', 'Facility', 'Type', 'Usage Date', 'Status', 'Logged At'],
     list.map(r => {
       const p = periodInfo(r.periodId)
-      return [userOf(r), r.periodId, p.day, p.periodNo, r.facility?.name, r.facility?.type, r.usageDate, r.facility?.free === false ? 'Booked' : 'Freed', formatStamp(r.date)]
+      return [userOf(r), r.userId?.name || '', r.periodId, p.day, p.periodNo, r.facility?.name, r.facility?.type, r.usageDate, r.facility?.free === false ? 'Booked' : 'Freed', formatStamp(r.date)]
     }),
     'booking_history.csv',
   ))
 
   const columns = [
-    { key: 'userId', label: 'User', render: userOf },
+    { key: 'userId', label: 'User', render: r => withId(r.userId?.name, userOf(r)) },
     { key: 'periodId', label: 'Period ID' },
     { key: 'day', label: 'Day', render: r => periodInfo(r.periodId).day },
     { key: 'no', label: 'P#', render: r => periodInfo(r.periodId).periodNo },
     { key: 'facility', label: 'Facility', render: r => r.facility?.name },
-    { key: 'type', label: 'Type', render: r => TYPE_LABELS[r.facility?.type] || r.facility?.type },
+    { key: 'type', label: 'Type', render: r => typeName(types, r.facility?.type) },
     { key: 'usageDate', label: 'Usage date', className: 'whitespace-nowrap', render: r => (r.usageDate ? formatDate(String(r.usageDate).slice(0, 10)) : '') },
     { key: 'status', label: 'Status', render: r => (r.facility?.free === false ? 'Booked' : 'Freed') },
     { key: 'logged', label: 'Logged at', className: 'text-xs text-slate-600', render: r => formatStamp(r.date) },
@@ -119,7 +123,7 @@ function BookingHistory() {
           </>
         )}
       >
-        <SelectField label="Facility type" value={type} onChange={e => { setType(e.target.value); setName('') }} placeholder="All types" options={Object.entries(TYPE_LABELS).map(([value, label]) => ({ value, label }))} className="w-40" />
+        <SelectField label="Facility type" value={type} onChange={e => { setType(e.target.value); setName('') }} placeholder="All types" options={byPeriod.map(t => ({ value: t.key, label: t.name }))} className="w-40" />
         <SelectField label="Facility" value={name} onChange={e => setName(e.target.value)} placeholder="All facilities" options={names.map(f => ({ value: f.name, label: f.name }))} className="w-44" />
         <TextField label="Usage date" type="date" value={date} onChange={e => setDate(e.target.value)} className="w-44" />
       </Filters>
@@ -148,12 +152,12 @@ function HallRequestHistory() {
   const requests = usePagedApi(page => filterHallRequests({ ...filters, ...page }), [filters])
 
   const csv = useCsvExport(filterHallRequests, filters, list => downloadCSV(
-    ['User', 'Hall Name', 'Date', 'Start Time', 'End Time', 'Event', 'Status', 'Requested At'],
-    list.map(r => [r.userId, r.hallName, r.date, r.startTime, r.endTime, r.eventName, r.status, formatStamp(r.bookedAt)]),
+    ['User', 'Name', 'Hall Name', 'Date', 'Start Time', 'End Time', 'Event', 'Status', 'Requested At'],
+    list.map(r => [r.userId, r.userName, r.hallName, r.date, r.startTime, r.endTime, r.eventName, r.status, formatStamp(r.bookedAt)]),
     'hall_requests.csv',
   ))
   const columns = [
-    { key: 'userId', label: 'User' },
+    { key: 'userId', label: 'User', render: r => withId(r.userName, r.userId) },
     { key: 'hallName', label: 'Hall' },
     { key: 'date', label: 'Date', className: 'whitespace-nowrap', render: r => formatDate(r.date) },
     { key: 'time', label: 'Time', className: 'whitespace-nowrap tabular-nums', render: r => `${r.startTime}–${r.endTime}` },

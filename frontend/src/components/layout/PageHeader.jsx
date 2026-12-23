@@ -1,6 +1,5 @@
-import { Link, useLocation } from 'react-router-dom'
-import { useAuth } from '../../app/auth'
-import { routeFor, titleFor } from '../../app/routes'
+import { Link } from 'react-router-dom'
+import { usePageTitle } from '../../app/usePageTitle'
 
 /**
  * Page title (the page's only <h1>), optional description and actions. The title defaults to the
@@ -8,10 +7,8 @@ import { routeFor, titleFor } from '../../app/routes'
  * back: optional { to, label } link to the page this one was opened from.
  */
 export default function PageHeader({ title, description, actions, back }) {
-  const { pathname } = useLocation()
-  const { user } = useAuth()
-  const route = routeFor(pathname)
-  const heading = title ?? (route ? titleFor(route, user?.role) : '')
+  const pageTitle = usePageTitle()
+  const heading = title ?? pageTitle
   return (
     <div className="mb-6">
       {back && <BackLink {...back} />}

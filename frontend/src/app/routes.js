@@ -1,11 +1,13 @@
 import { lazy } from 'react'
 import { ALL_ROLES, ROLES } from '../constants/roles'
+import { KINDS } from './facilityTypes'
 
 const { ADMIN, CSEA, FACULTY, STUDENT_REP } = ROLES
 
 /** Classrooms, labs and projectors are three pages from one module. */
 const gridPage = name => lazy(() => import('../features/booking/FacilityGridPage').then(m => ({ default: m[name] })))
-const gridSummary = noun => role => (role === ADMIN ? `Who uses each ${noun} on a date; free a period.` : `Book a ${noun} for a date and period.`)
+const gridSummary = noun => role => `Book a ${noun} for a date and period${role === ADMIN ? ', or free any booking' : ''}.`
+const hallSummary = noun => role => `${[ADMIN, FACULTY].includes(role) ? 'Book' : 'Request'} a ${noun} for an event.`
 
 /**
  * Every signed-in page in one place: its path, who may open it (docs/DECISIONS.md) and its menu
@@ -43,12 +45,16 @@ export const ROUTES = [
     Component: gridPage('ProjectorsPage'),
   },
   {
-    path: '/halls', title: 'Halls', roles: [FACULTY, CSEA, STUDENT_REP], nav: true,
-    summary: role => (role === FACULTY ? 'Book a seminar hall for an event.' : 'Request a seminar hall for an event.'),
+    path: '/halls', title: 'Halls', roles: ALL_ROLES, nav: true, summary: hallSummary('seminar hall'),
     Component: lazy(() => import('../features/requests/HallRequestPage')),
   },
   {
-    path: '/hall-usage', title: 'Halls', roles: [ADMIN], nav: true,
+    // One page per facility type the admin added. Its menu entries come from the list of types: see navItemsFor.
+    path: '/facility/:typeKey', title: '', roles: ALL_ROLES,
+    Component: lazy(() => import('../features/booking/FacilityTypePage')),
+  },
+  {
+    path: '/hall-usage', title: 'Hall Bookings', roles: [ADMIN], nav: true,
     summary: 'Hall bookings on a date; withdraw one.',
     Component: lazy(() => import('../features/admin/HallUsagePage')),
   },
@@ -68,8 +74,8 @@ export const ROUTES = [
     Component: lazy(() => import('../features/admin/HistoryPage')),
   },
   {
-    path: '/facilities', title: 'Facilities', roles: [ADMIN], nav: true,
-    summary: 'Add and edit rooms, labs, projectors and halls.',
+    path: '/facilities', title: 'Manage Facilities', roles: [ADMIN], nav: true,
+    summary: 'Add, edit and delete facilities, and add facility types.',
     Component: lazy(() => import('../features/admin/facilities/FacilitiesPage')),
   },
   {
@@ -106,13 +112,24 @@ export function titleFor(route, role) {
   return forRole(route.title, role)
 }
 
-/** Menu entries for a role, in menu order: { path, label, summary }. */
-export function navItemsFor(role) {
-  return ROUTES
+const typePath = key => `/facility/${key}`
+
+/** Menu entries for a role, in menu order: { path, label, summary }. Added facility types follow Halls. */
+export function navItemsFor(role, types = []) {
+  const items = ROUTES
     .filter(r => r.nav && canOpen(r, role))
     .map(r => ({ path: r.path, label: titleFor(r, role), summary: forRole(r.summary, role) }))
+  const added = types.filter(t => !t.builtIn).map(t => ({
+    path: typePath(t.key), label: t.name, summary: (t.kind === KINDS.HALL ? hallSummary : gridSummary)(t.name.toLowerCase())(role),
+  }))
+  items.splice(items.findIndex(i => i.path === '/halls') + 1, 0, ...added)
+  return items
 }
 
-export function routeFor(pathname) {
-  return ROUTES.find(r => r.path.toLowerCase() === String(pathname).toLowerCase())
+/** The title of the page at a path, or '' for an unknown one. */
+export function titleAt(pathname, role, types = []) {
+  const path = String(pathname).toLowerCase()
+  const route = ROUTES.find(r => r.path.toLowerCase() === path)
+  if (route) return titleFor(route, role)
+  return types.find(t => !t.builtIn && typePath(t.key) === path)?.name ?? ''
 }

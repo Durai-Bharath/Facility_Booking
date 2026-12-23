@@ -3,6 +3,7 @@ import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import App from '../App'
 import api from '../lib/apiClient'
+import { BUILT_IN_TYPES } from './facilityTypes'
 import { SESSION_EXPIRED_NOTICE } from './AuthProvider'
 
 // A stand-in API client. Tests control what the server says; the 401 handler the app registers is captured.
@@ -32,7 +33,7 @@ beforeEach(() => {
 describe('signing in', () => {
   it('stores the session and returns to the page that asked for sign-in', async () => {
     const user = userEvent.setup()
-    api.post.mockResolvedValueOnce({ data: { token: 'new-token', userId: 'fac1', role: 'faculty' } })
+    api.post.mockResolvedValueOnce({ data: { token: 'new-token', userId: 'fac1', role: 'faculty', name: 'Dr. John Doe' } })
     open('/halls')
     expect(window.location.pathname).toBe('/')
 
@@ -45,7 +46,8 @@ describe('signing in', () => {
     expect(window.location.pathname).toBe('/halls')
     expect(api.post).toHaveBeenCalledWith('/login', { userId: 'fac1', password: 'secret' }, { skipAuthRedirect: true })
     expect(localStorage.getItem('token')).toBe('new-token')
-    expect(JSON.parse(localStorage.getItem('user'))).toEqual({ userId: 'fac1', role: 'faculty' })
+    expect(JSON.parse(localStorage.getItem('user'))).toEqual({ userId: 'fac1', role: 'faculty', name: 'Dr. John Doe' })
+    expect(screen.getByRole('banner')).toHaveTextContent('Dr. John Doefac1 · Faculty')
   })
 
   it('keeps the server error on the form after a failed login', async () => {
@@ -114,6 +116,23 @@ describe('signed-in session', () => {
     const labels = [...menu.querySelectorAll('a')].map(a => a.textContent)
     expect(labels).toEqual(['Home', 'Daily Timetable', 'Class Timetable', 'Classrooms', 'Labs', 'Projectors', 'Halls', 'My Requests', 'Account'])
     expect(within(menu).getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('lists the facility types the admin added after Halls, each with its own page', async () => {
+    const types = [...BUILT_IN_TYPES, { _id: '1', key: 'smart-board', name: 'Smart Board', kind: 'equipment', builtIn: false }]
+    api.get.mockImplementation(url => (url === '/facility-types' ? Promise.resolve({ data: types }) : pending()))
+    signInAs({ userId: 'csea1', role: 'csea' })
+    open('/facility/smart-board')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Smart Board' }, { timeout: 5000 })).toBeInTheDocument()
+    const links = within(screen.getByRole('navigation', { name: 'Main menu' })).getAllByRole('link').map(a => a.textContent)
+    expect(links).toEqual(['Home', 'Classrooms', 'Labs', 'Projectors', 'Halls', 'Smart Board', 'My Requests', 'Account'])
+  })
+
+  it('says so when a facility type does not exist', async () => {
+    api.get.mockImplementation(url => (url === '/facility-types' ? Promise.resolve({ data: BUILT_IN_TYPES }) : pending()))
+    signInAs({ userId: 'csea1', role: 'csea' })
+    open('/facility/gone')
+    expect(await screen.findByText("This facility type doesn't exist", {}, { timeout: 5000 })).toBeInTheDocument()
   })
 
   it('signs out from the menu without a page reload', async () => {

@@ -77,16 +77,21 @@ async function workflows() {
   await expect(200, 'edit program', 'admin', 'PUT', `/programs/${program._id}`, { batches: ['P', 'Q'] });
   const course = await expect(201, 'add course', 'admin', 'POST', '/courses', { code: 'ZT 101', name: 'ZT Course' });
   await expect(200, 'edit course', 'admin', 'PUT', `/courses/${course._id}`, { name: 'ZT Course 2' });
+  const many = await expect(200, 'bulk add courses', 'admin', 'POST', '/courses/bulk', { courses: [{ code: 'ZT 102', name: 'ZT Bulk' }, { code: 'ZT 101', name: 'Again' }] });
+  check('bulk courses reports the duplicate', many?.created.length === 1 && many.failed.length === 1);
+  const board = await expect(201, 'add facility type', 'admin', 'POST', '/facility-types', { name: 'ZT Board', kind: 'equipment' });
+  await expect(200, 'rename facility type', 'admin', 'PUT', `/facility-types/${board._id}`, { name: 'ZT Smart Board' });
+  await expect(200, 'list facility types', 'admin', 'GET', '/facility-types');
   const places = {};
-  for (const [name, type, capacity] of [['ZT Room 1', 'room', 10], ['ZT Lab 1', 'lab', 10], ['ZT Projector', 'projector'], ['ZT Hall', 'hall', 50]]) {
+  for (const [name, type, capacity] of [['ZT Room 1', 'room', 10], ['ZT Lab 1', 'lab', 10], ['ZT Projector', 'projector'], ['ZT Hall', 'hall', 50], ['ZT Board 1', board.key]]) {
     places[name] = await expect(201, `add ${name}`, 'admin', 'POST', '/facilities', { name, type, capacity });
   }
   await expect(200, 'edit facility', 'admin', 'PUT', `/facilities/${places['ZT Projector']._id}`, { location: 'ZT Store' });
-  const rep = { password: PASSWORD, role: 'student_rep', program: 'ZT Program', year: 1, batch: 'P' };
+  const rep = { name: 'ZT Rep', password: PASSWORD, role: 'student_rep', program: 'ZT Program', year: 1, batch: 'P' };
   await expect(201, 'register faculty', 'admin', 'POST', '/register', { userId: 'zt_fac', password: PASSWORD, role: 'faculty', name: 'ZT Faculty', email: 'zt_fac@example.test' });
   const bulk = await expect(200, 'bulk register', 'admin', 'POST', '/register/bulk', { users: [
     { userId: 'zt_rep', email: 'zt_rep@example.test', ...rep }, { userId: 'zt_rep2', email: 'zt_rep2@example.test', ...rep },
-    { userId: 'zt_csea', password: PASSWORD, role: 'csea', email: 'zt_csea@example.test' }, { userId: 'zt_bad', password: PASSWORD, role: 'student', email: 'x@example.test' },
+    { userId: 'zt_csea', password: PASSWORD, role: 'csea', name: 'ZT CSEA', email: 'zt_csea@example.test' }, { userId: 'zt_bad', password: PASSWORD, role: 'student', name: 'ZT', email: 'x@example.test' },
   ] });
   check('bulk register reports the bad row', bulk?.created.length === 3 && bulk.failed.length === 1);
   for (const [role, userId] of Object.entries(ROLE_USER)) await login(role, userId, PASSWORD);
@@ -115,6 +120,10 @@ async function workflows() {
   await expect(403, "someone else's booking cannot be freed", 'faculty', 'DELETE', `/bookings/${booked?.id}`);
   await expect(200, 'the admin frees a booking', 'admin', 'DELETE', `/bookings/${booked?.id}`);
   await expect(200, 'rep restores the class', 'student_rep', 'POST', `/timetable/entries/${entry._id}/restore`, { date });
+  for (const name of ['ZT Room 1', 'ZT Board 1']) {
+    const own = await expect(201, `the admin books ${name}`, 'admin', 'POST', '/bookings', { date, periodNo: 8, facilityName: name, type: places[name].type });
+    await expect(200, `the admin frees ${name}`, 'admin', 'DELETE', `/bookings/${own?.id}`);
+  }
   const day = await expect(200, 'my day', 'faculty', 'GET', `/my-day?date=${date}`);
   check('my day shows the class', day?.items.some((i) => i.id === entry._id && i.status === 'on'));
   const usage = await expect(200, 'usage', 'csea', 'GET', `/admin/usage-status?date=${date}`);
@@ -150,6 +159,9 @@ async function workflows() {
   await expect(200, 'bulk delete', 'admin', 'POST', '/users/bulk-delete', { userIds: ['zt_rep2'] });
   for (const userId of Object.values(ROLE_USER)) await expect(200, `delete ${userId}`, 'admin', 'DELETE', `/users/${userId}`);
   for (const f of Object.values(places)) await expect(200, `delete ${f.name}`, 'admin', 'DELETE', `/facilities/${f._id}`);
+  await expect(200, 'delete facility type', 'admin', 'DELETE', `/facility-types/${board._id}`);
+  const extra = (await call('admin', 'GET', '/courses')).data.find((c) => c.code === 'ZT 102');
+  await expect(200, 'delete bulk course', 'admin', 'DELETE', `/courses/${extra?._id}`);
   await expect(200, 'delete course', 'admin', 'DELETE', `/courses/${course._id}`);
   await expect(200, 'delete program', 'admin', 'DELETE', `/programs/${program._id}`);
   if (semester.name === 'ZT Semester') await expect(200, 'delete semester', 'admin', 'DELETE', `/semesters/${semester._id}`);
@@ -182,7 +194,7 @@ async function purge(config) {
   for (const [name, filter] of [
     ['classcancellations', { entryId: { $in: entries } }], ['timetableentries', { courseCode: TAGGED }],
     ['reservations', { bookedBy: users }], ['users', { userId: users }], ['facilities', { name: TAGGED }],
-    ['courses', { code: TAGGED }], ['programs', { name: TAGGED }], ['semesters', { name: 'ZT Semester' }],
+    ['courses', { code: TAGGED }], ['facilitytypes', { name: TAGGED }], ['programs', { name: TAGGED }], ['semesters', { name: 'ZT Semester' }],
   ]) left += (await col(name).deleteMany(filter)).deletedCount;
   // Hall requests and history outlive their users by design; the test's own are removed.
   await col('hallrequests').deleteMany({ userId: users });

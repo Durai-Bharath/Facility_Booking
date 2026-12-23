@@ -356,3 +356,10 @@ Reported: other users' bookings visible, "Missing fields" when booking, errors l
 - The Nginx site (only ports and name changed) in an Nginx 1.27 container, the production build, MongoDB 7 with password checking and the app's limited user, and the backend in production mode under systemd with a read-only system: health, sign-in, reloading inner pages, caching and security headers, compression, a 1.9 MB PDF accepted, a 2.5 MB PDF refused with the app's own message, the backend listening on 127.0.0.1 only, backup and restore as the app user, and restart after a forced kill. All worked, and everything was removed afterwards.
 - The download addresses for MongoDB 8.0 and Node 24 answer.
 - **Not run:** the installation commands themselves on a clean Ubuntu server, MongoDB 8.0 from its package, `ufw`, Certbot and the HTTPS variant.
+
+## Run 17: names, bulk courses, cutoff, admin bookings, facility types (2026-12-23)
+
+- Backend **468 passed**, frontend **121 passed**, lint clean in both.
+- End-to-end: **47 tests, all passed**, in four isolated groups side by side. Manuals rebuilt.
+- Live check on a throwaway local database: **377/377 checks, 62/62 endpoints.** `seed-dev.js` ran on the same database.
+- The 5-minute cutoff is tested with a set clock in the backend and page tests, not in the browser suite, whose day starts at 08:00.

@@ -1,14 +1,14 @@
 const mongoose = require('mongoose');
 
 /**
- * A booking of a room, lab or projector for one period on one date, made by a user.
+ * A booking of a room, lab, projector or other facility booked by period, for one period on one date, made by a user.
  * The unique index means the database itself refuses a second booking of the same slot, including
  * concurrent ones. Timetabled classes are not stored here: see TimetableEntry.
  */
 const reservationSchema = new mongoose.Schema(
   {
     facilityName: { type: String, required: true },
-    type: { type: String, required: true, enum: ['room', 'lab', 'projector'] },
+    type: { type: String, required: true },
     date: { type: String, required: true, match: /^\d{4}-\d{2}-\d{2}$/ },
     periodNo: { type: Number, required: true, min: 1, max: 8 },
     bookedBy: { type: String, required: true },

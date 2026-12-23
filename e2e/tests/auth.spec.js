@@ -12,7 +12,7 @@ test.describe('Signing in and out', () => {
     await page.getByRole('button', { name: 'Sign in' }).click()
 
     await expect(page).toHaveURL(/\/home$/)
-    await expect(page.getByRole('heading', { level: 1, name: 'Welcome, fac1' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'Welcome, Dr. Meena' })).toBeVisible()
     await expect(page).toHaveTitle(/Home/)
 
     await page.getByRole('button', { name: 'Sign out' }).click()
@@ -68,7 +68,7 @@ test.describe('Signing in and out', () => {
 
 test('forgot password: the emailed link sets a new password, once', async ({ page }) => {
   const email = 'forgetful@e2e-campus.edu' // captured by support/mailbox.cjs, never sent
-  await must(await adminToken(), 'POST', '/register', { userId: 'forgetful', password: PASSWORD, role: 'csea', email })
+  await must(await adminToken(), 'POST', '/register', { userId: 'forgetful', name: 'F. Getful', password: PASSWORD, role: 'csea', email })
 
   await page.goto('/')
   await page.getByRole('link', { name: 'Forgot password?' }).click()
@@ -88,7 +88,7 @@ test('forgot password: the emailed link sets a new password, once', async ({ pag
   await page.getByLabel('User ID').fill('forgetful')
   await page.getByLabel('Password').fill('Remembered-1')
   await page.getByRole('button', { name: 'Sign in' }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Welcome, forgetful' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Welcome, F. Getful' })).toBeVisible()
   await page.getByRole('button', { name: 'Sign out' }).click()
 
   // The same link again is refused.
@@ -102,7 +102,7 @@ test('forgot password: the emailed link sets a new password, once', async ({ pag
 })
 
 const MENUS = {
-  e2eadmin: ['Home', 'Class Timetables', 'Classrooms', 'Labs', 'Projectors', 'Halls', 'Requests', 'History & Reports', 'Facilities', 'Academic Setup', 'Users', 'Account'],
+  e2eadmin: ['Home', 'Class Timetables', 'Classrooms', 'Labs', 'Projectors', 'Halls', 'Hall Bookings', 'Requests', 'History & Reports', 'Manage Facilities', 'Academic Setup', 'Users', 'Account'],
   csea1: ['Home', 'Classrooms', 'Labs', 'Projectors', 'Halls', 'My Requests', 'Account'],
   fac1: ['Home', 'Daily Timetable', 'Classrooms', 'Labs', 'Projectors', 'Halls', 'My Hall Bookings', 'Account'],
   rep1: ['Home', 'Daily Timetable', 'Class Timetable', 'Classrooms', 'Labs', 'Projectors', 'Halls', 'My Requests', 'Account'],
@@ -113,7 +113,7 @@ const FORBIDDEN = {
   csea1: { pages: ['/requests', '/register', '/booking', '/timetable'] },
   fac1: { pages: ['/requests', '/facilities', '/timetable', '/academic'] },
   rep1: { pages: ['/history', '/hall-usage', '/academic'] },
-  e2eadmin: { pages: ['/halls', '/booking', '/enrollment', '/auditorium'] },
+  e2eadmin: { pages: ['/messages', '/booking', '/enrollment', '/auditorium'] },
 }
 
 test.describe('Role access (DECISIONS.md matrix)', () => {
@@ -145,7 +145,7 @@ test.describe('Role access (DECISIONS.md matrix)', () => {
     expect((await call(tokens.fac1, 'GET', '/users')).status).toBe(403)
     expect((await call(tokens.csea1, 'POST', '/timetable/entries', {})).status).toBe(403)
     expect((await call(tokens.rep1, 'POST', '/courses', { code: 'X1', name: 'X' })).status).toBe(403)
-    expect((await call(tokens.e2eadmin, 'POST', '/bookings', { date: '2030-01-01', periodNo: 1, facilityName: 'KP102', type: 'room' })).status).toBe(403)
+    expect((await call(tokens.e2eadmin, 'GET', '/my-day?date=2030-01-01')).status).toBe(403)
     expect((await call(tokens.fac1, 'POST', '/users/fac2/password', { newPassword: 'x' })).status).toBe(403)
     expect((await call(null, 'GET', '/my-day?date=2030-01-01')).status).toBe(401)
   })

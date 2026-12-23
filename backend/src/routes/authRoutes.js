@@ -23,7 +23,7 @@ function createAuthRouter({ loginLimiter, resetLimiter }) {
     if (!match) return res.status(401).json({ error: 'Invalid userId or password', code: 'INVALID_CREDENTIALS' });
 
     const token = signToken(user, req.app.locals.config.jwt);
-    return res.json({ success: true, token, userId: user.userId, role: user.role });
+    return res.json({ success: true, token, userId: user.userId, role: user.role, name: user.name || '' });
   });
 
   // "Forgot password": emails a one-time link. The answer is always the same and doesn't wait for the

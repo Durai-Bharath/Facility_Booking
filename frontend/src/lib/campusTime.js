@@ -5,7 +5,10 @@
 export const CAMPUS_TIME_ZONE = 'Asia/Kolkata'
 
 /** How many days ahead each role may book or request (Q4); today is day 0. */
-export const WINDOW_DAYS = { student_rep: 6, default: 60 }
+export const WINDOW_DAYS = { student_rep: 6, admin: Infinity, default: 60 }
+
+/** Bookings close this many minutes before the start; freeing stays possible until the start. */
+export const BOOKING_CUTOFF_MINUTES = 5
 
 export function windowDays(role) {
   return WINDOW_DAYS[role] ?? WINDOW_DAYS.default
@@ -54,6 +57,11 @@ export function hasStarted(dateStr, startTime, now = new Date()) {
   const diff = daysFromToday(dateStr, now)
   if (diff !== 0) return diff < 0
   return minutesOf(startTime) <= nowMinutes(now)
+}
+
+/** True once it is too late to book something that starts at this campus date and time. */
+export function bookingClosed(dateStr, startTime, now = new Date()) {
+  return daysFromToday(dateStr, now) * 1440 + minutesOf(startTime) - nowMinutes(now) < BOOKING_CUTOFF_MINUTES
 }
 
 /** Whether a role may still book this date (ignoring the time of day). */

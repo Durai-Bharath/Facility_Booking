@@ -29,7 +29,7 @@ export default function AuthProvider({ children }) {
 
   const login = useCallback(async (userId, password) => {
     const data = await loginRequest(userId, password)
-    const next = { userId: data.userId, role: data.role }
+    const next = { userId: data.userId, role: data.role, name: data.name || '' }
     saveSession(data.token, next)
     setNotice('')
     setUser(next)
@@ -44,6 +44,15 @@ export default function AuthProvider({ children }) {
     return data
   }, [])
 
+  /** After the signed-in user's own name was edited. */
+  const setName = useCallback(name => {
+    const current = readSession()
+    if (!current) return
+    const next = { ...current.user, name }
+    saveSession(current.token, next)
+    setUser(next)
+  }, [])
+
   useEffect(() => onUnauthorized(code => logout(SIGNED_OUT_NOTICES[code] ?? SESSION_EXPIRED_NOTICE)), [logout])
 
   // Signing in or out in another tab applies here too.
@@ -53,6 +62,6 @@ export default function AuthProvider({ children }) {
     return () => window.removeEventListener('storage', onStorage)
   }, [])
 
-  const value = useMemo(() => ({ user, login, logout, notice, changePassword }), [user, login, logout, notice, changePassword])
+  const value = useMemo(() => ({ user, login, logout, notice, changePassword, setName }), [user, login, logout, notice, changePassword, setName])
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

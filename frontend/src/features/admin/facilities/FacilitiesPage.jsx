@@ -12,14 +12,31 @@ import PageHeader from '../../../components/layout/PageHeader'
 import { SelectField, TextField } from '../../../components/ui/Field'
 import { EmptyState, QueryView } from '../../../components/ui/States'
 import { addFacility, deleteFacility, getFacilities, updateFacility } from '../api'
-import { EMPTY_FACILITY, FACILITY_TYPES, describeDetails, detailsFromForm, facilityErrors, formFrom, hasCapacity, typeLabel } from './facilityTypes'
+import { hasSeats, typeName, useFacilityTypes } from '../../../app/facilityTypes'
+import Tabs from '../../../components/ui/Tabs'
+import FacilityTypes from './FacilityTypes'
+import { EMPTY_FACILITY, describeDetails, detailsFromForm, facilityErrors, formFrom } from './facilityForm'
+
+const TABS = [{ key: 'facilities', label: 'Facilities' }, { key: 'types', label: 'Facility types' }]
+
+/** Facilities of every type, and the types themselves. */
+export default function FacilitiesPage() {
+  const [tab, setTab] = useState(TABS[0].key)
+  return (
+    <div className="mx-auto max-w-5xl">
+      <PageHeader description="Everything people can book or request, and the types of facility there are." />
+      <Tabs label="Manage facilities" tabs={TABS} value={tab} onChange={setTab}>
+        {tab === 'facilities' ? <Facilities /> : <FacilityTypes />}
+      </Tabs>
+    </div>
+  )
+}
 
 /** Add, edit and delete facilities of every type, and stop or allow their bookings. */
-export default function FacilitiesPage() {
+function Facilities() {
   const query = useApi(getFacilities, [])
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
-      <PageHeader description="Everything people can book or request. People see the capacity and location when they book." />
+    <div className="space-y-6">
       <AddFacilityForm onAdded={query.reload} />
       <QueryView
         query={query}
@@ -34,12 +51,12 @@ export default function FacilitiesPage() {
   )
 }
 
-function FacilityFields({ type, values, errors, onChange }) {
+function FacilityFields({ seats, values, errors, onChange }) {
   const set = key => e => onChange({ ...values, [key]: e.target.value })
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
       <TextField label="Name" required maxLength={100} value={values.name} onChange={set('name')} error={errors.name} />
-      {hasCapacity(type) && (
+      {seats && (
         <TextField label="Capacity (seats)" required type="number" inputMode="numeric" min={1} value={values.capacity} onChange={set('capacity')} error={errors.capacity} />
       )}
       <TextField label="Location" maxLength={200} value={values.location} onChange={set('location')} placeholder="e.g. Block A" />
@@ -50,7 +67,9 @@ function FacilityFields({ type, values, errors, onChange }) {
 
 function AddFacilityForm({ onAdded }) {
   const toast = useToast()
+  const { types } = useFacilityTypes()
   const [type, setType] = useState('room')
+  const seats = hasSeats(types.find(t => t.key === type))
   const [bookable, setBookable] = useState(true)
   const [values, setValues] = useState(EMPTY_FACILITY)
   const [errors, setErrors] = useState({})
@@ -58,12 +77,12 @@ function AddFacilityForm({ onAdded }) {
 
   const handleSubmit = async e => {
     e.preventDefault()
-    const problems = facilityErrors(values, type)
+    const problems = facilityErrors(values, seats)
     setErrors(problems)
     if (Object.keys(problems).length) return
     setSaving(true)
     try {
-      await addFacility({ type, bookable, ...detailsFromForm(values, type) })
+      await addFacility({ type, bookable, ...detailsFromForm(values, seats) })
       toast.success(`${values.name.trim()} added.`)
       setValues(EMPTY_FACILITY)
       onAdded()
@@ -78,8 +97,8 @@ function AddFacilityForm({ onAdded }) {
     <Card title="Add a facility">
       <form onSubmit={handleSubmit} noValidate className="space-y-4">
         {errors.form && <Notice kind="error">{errors.form}</Notice>}
-        <SelectField label="Type" className="sm:max-w-xs" value={type} onChange={e => { setType(e.target.value); setErrors({}) }} options={FACILITY_TYPES} />
-        <FacilityFields type={type} values={values} errors={errors} onChange={setValues} />
+        <SelectField label="Type" className="sm:max-w-xs" value={type} onChange={e => { setType(e.target.value); setErrors({}) }} options={types.map(t => ({ value: t.key, label: t.name }))} hint="Missing one? Add it under Facility types." />
+        <FacilityFields seats={seats} values={values} errors={errors} onChange={setValues} />
         <div className="flex flex-wrap items-center justify-between gap-4">
           <label className="flex items-center gap-2 text-sm text-slate-800">
             <input type="checkbox" checked={bookable} onChange={e => setBookable(e.target.checked)} className="h-4 w-4" />
@@ -95,6 +114,7 @@ function AddFacilityForm({ onAdded }) {
 function FacilityList({ facilities, onChanged }) {
   const toast = useToast()
   const confirm = useConfirm()
+  const { types } = useFacilityTypes()
   const [busyId, setBusyId] = useState(null)
   const [filter, setFilter] = useState('all')
   const [search, setSearch] = useState('')
@@ -102,8 +122,8 @@ function FacilityList({ facilities, onChanged }) {
 
   const chips = useMemo(() => [
     { value: 'all', label: 'All', count: facilities.length },
-    ...FACILITY_TYPES.map(t => ({ value: t.value, label: t.label, count: facilities.filter(f => f.type === t.value).length })),
-  ], [facilities])
+    ...types.map(t => ({ value: t.key, label: t.name, count: facilities.filter(f => f.type === t.key).length })),
+  ], [facilities, types])
   const term = search.trim().toLowerCase()
   const shown = facilities
     .filter(f => (filter === 'all' || f.type === filter) && (!term || f.name.toLowerCase().includes(term)))
@@ -137,7 +157,7 @@ function FacilityList({ facilities, onChanged }) {
 
   const columns = [
     { key: 'name', label: 'Name', className: 'font-medium' },
-    { key: 'type', label: 'Type', render: f => typeLabel(f.type) },
+    { key: 'type', label: 'Type', render: f => typeName(types, f.type) },
     { key: 'capacity', label: 'Capacity', className: 'tabular-nums', render: f => f.capacity ?? <span className="text-slate-400">—</span> },
     { key: 'details', label: 'Details', render: f => describeDetails(f) || <span className="text-slate-400">—</span> },
     { key: 'bookable', label: 'Bookings', render: f => (f.bookable ? 'Open' : <span className="font-medium text-amber-800">Stopped</span>) },
@@ -172,18 +192,20 @@ function FacilityList({ facilities, onChanged }) {
 
 function EditFacilityDialog({ facility, onClose, onSaved }) {
   const toast = useToast()
+  const { types } = useFacilityTypes()
+  const seats = hasSeats(types.find(t => t.key === facility.type))
   const [values, setValues] = useState(() => formFrom(facility))
   const [errors, setErrors] = useState({})
   const [saving, setSaving] = useState(false)
 
   const save = async e => {
     e.preventDefault()
-    const problems = facilityErrors(values, facility.type)
+    const problems = facilityErrors(values, seats)
     setErrors(problems)
     if (Object.keys(problems).length) return
     setSaving(true)
     try {
-      await updateFacility(facility._id, detailsFromForm(values, facility.type))
+      await updateFacility(facility._id, detailsFromForm(values, seats))
       toast.success(`${values.name.trim()} updated.`)
       onSaved()
     } catch (err) {
@@ -193,10 +215,10 @@ function EditFacilityDialog({ facility, onClose, onSaved }) {
   }
 
   return (
-    <Dialog title={`Edit ${facility.name}`} description={`${typeLabel(facility.type)}. A new name also changes in existing bookings and timetables.`} onClose={onClose} size="lg">
+    <Dialog title={`Edit ${facility.name}`} description={`${typeName(types, facility.type)}. A new name also changes in existing bookings and timetables.`} onClose={onClose} size="lg">
       <form onSubmit={save} noValidate className="space-y-4">
         {errors.form && <Notice kind="error">{errors.form}</Notice>}
-        <FacilityFields type={facility.type} values={values} errors={errors} onChange={setValues} />
+        <FacilityFields seats={seats} values={values} errors={errors} onChange={setValues} />
         <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
           <Button variant="secondary" onClick={onClose}>Cancel</Button>
           <Button type="submit" loading={saving}>Save</Button>

@@ -14,8 +14,9 @@ programs (years, batches) ── a class = program + year + batch, identified by
 semesters ──< timetableentries   one weekly class: classKey, day, period, course, faculty, room or lab
 courses  ───┘      └──< classcancellations   one date on which that class doesn't use its room
   
-facilities (rooms, labs, projectors, halls)
-  ├──< reservations     a user's booking of a room, lab or projector for one period on one date
+facilitytypes (types the admin added; the four built-in ones are in code)
+facilities (rooms, labs, projectors, halls and added types)
+  ├──< reservations     a user's booking of a facility for one period on one date
   └──< hallrequests     hall bookings and requests, with their PDF
 bookinghistories (audit trail; outlives deleted users)
 holidaydays, specialworkingdays (the campus calendar)
@@ -33,7 +34,7 @@ Who uses a room on a date is worked out when asked for, from `reservations` plus
 | `userId` | string | Unique. The login name and the key other collections use. |
 | `password` | string | bcrypt hash. Never sent in a response. |
 | `role` | string | `admin`, `csea`, `faculty`, `student_rep` |
-| `name` | string | Display name; required for faculty |
+| `name` | string | Required for new accounts. Older ones without it are shown by user ID. |
 | `programId`, `year`, `batch` | ObjectId, number, string | Student reps: the class they represent |
 | `classKey` | string | `"<programId>\|<year>\|<batch>"`, derived from the three above; `''` for other roles |
 | `email` | string | Used for receipts and notices. Visible only to admins. |
@@ -47,13 +48,17 @@ Indexes: `userId` (unique), `classKey`, `resetTokenHash` (sparse).
 | Field | Type | Notes |
 |---|---|---|
 | `name` | string | Unique. Bookings and requests refer to it. |
-| `type` | string | `room`, `lab`, `projector`, `hall`. Fixed once added. |
+| `type` | string | Key of a facility type: `room`, `lab`, `projector`, `hall` or an added one. Fixed once added. |
 | `bookable` | boolean | `false` means "Stop bookings": nothing new can be booked or requested. |
-| `capacity` | number \| null | Seats. Required for rooms, labs and halls; `null` for projectors. |
+| `capacity` | number \| null | Seats. Required for places and halls; `null` for equipment. |
 | `location`, `features` | string, string[] | Optional, shown to people booking |
 | `free`, `bookedBy` | boolean, string | **Deprecated.** Left over from the original design; never read or updated. See [KNOWN_ISSUES.md](KNOWN_ISSUES.md). |
 
 Index: `name` (unique).
+
+### `facilitytypes`
+
+`{ key (unique, fixed), name (unique, ignoring case), kind }`, only for types the admin added. `kind` is `place`, `equipment` or `hall` and decides how facilities of the type are booked. The built-in types are in `backend/src/constants/facilityTypes.js`.
 
 ### `programs`, `courses`, `semesters`
 
@@ -70,7 +75,7 @@ One weekly class, held every week of its semester.
 | `semesterId`, `classKey` | ObjectId, string | |
 | `day`, `periodNo` | 1–5, 1–8 | |
 | `courseCode`, `facultyId`, `facilityName` | string | Refer to `courses.code`, `users.userId`, `facilities.name` |
-| `facilityType` | string | `room` or `lab` |
+| `facilityType` | string | Key of a type of kind `place`, such as `room` or `lab` |
 
 | Index | Purpose |
 |---|---|

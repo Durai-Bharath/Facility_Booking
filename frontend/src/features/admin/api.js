@@ -32,11 +32,13 @@ export const deleteUsers = userIds => api.post('/users/bulk-delete', { userIds }
 /** Admin sets a new password for another user (Q14); that user's sessions end. */
 export const resetUserPassword = (userId, newPassword) => api.post(`/users/${encodeURIComponent(userId)}/password`, { newPassword }).then(body)
 
-// Academic setup. kind: 'programs' | 'courses' | 'semesters'
+// Academic setup and facility types. kind: 'programs' | 'courses' | 'semesters' | 'facility-types'
 export const getAll = kind => api.get(`/${kind}`).then(body)
 export const createOne = (kind, item) => api.post(`/${kind}`, item).then(body)
 export const updateOne = (kind, id, item) => api.put(`/${kind}/${id}`, item).then(body)
 export const deleteOne = (kind, id) => api.delete(`/${kind}/${id}`).then(body)
+/** Adds many courses at once: resolves to { created, failed }. */
+export const addCourses = courses => api.post('/courses/bulk', { courses }).then(body)
 export const getPrograms = () => getAll('programs')
 
 // Calendar

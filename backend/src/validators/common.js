@@ -57,8 +57,8 @@ const newUserId = userId.regex(/^[A-Za-z0-9._@-]+$/, 'may only contain letters, 
 
 const role = z.enum(ALL_ROLES, { error: `must be one of: ${ALL_ROLES.join(', ')}` });
 
-const facilityType = z.enum(['room', 'lab', 'projector', 'hall'], { error: 'must be room, lab, projector or hall' });
-const bookableFacilityType = z.enum(['room', 'lab', 'projector'], { error: 'must be room, lab or projector' });
+/** The key of a facility type; whether it exists is checked against the list of types (services/facilityTypes.js). */
+const facilityType = text().regex(/^[a-z0-9-]+$/, 'is not a facility type');
 
 /** Refinement: endTime must be after startTime (both HH:MM). */
 const endAfterStart = (value) => value.endTime > value.startTime;
@@ -80,7 +80,6 @@ module.exports = {
   facilityType,
   paging,
   MAX_PAGE_SIZE,
-  bookableFacilityType,
   endAfterStart,
   endAfterStartIssue,
   userIdList,

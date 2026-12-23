@@ -45,6 +45,7 @@ export default function AccountPage() {
       <PageHeader />
       <Card title="Your details">
         <dl className="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
+          <div><dt className="text-slate-600">Name</dt><dd className="font-semibold">{user.name || 'Not set. Ask an administrator to add it.'}</dd></div>
           <div><dt className="text-slate-600">User ID</dt><dd className="font-semibold">{user.userId}</dd></div>
           <div><dt className="text-slate-600">Role</dt><dd className="font-semibold">{roleLabel(user.role)}</dd></div>
         </dl>

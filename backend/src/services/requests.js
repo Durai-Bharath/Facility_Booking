@@ -1,6 +1,6 @@
 /**
  * Hall bookings (docs/DECISIONS.md Q1, Q4, Q6).
- * Faculty book a hall directly: the booking is accepted at once. CSEA and student reps send a request:
+ * Admins and faculty book a hall directly: the booking is accepted at once. CSEA and student reps send a request:
  *   pending ──accept──▶ accepted ──withdraw──▶ withdrawn
  *      │  └──reject──▶ rejected
  *      └──withdraw──▶ withdrawn
@@ -39,10 +39,10 @@ async function rejectOverlappingPending(request) {
   return rejected;
 }
 
-const booksDirectly = (user) => user.role === ROLES.FACULTY;
+const booksDirectly = (user) => [ROLES.ADMIN, ROLES.FACULTY].includes(user.role);
 
 /**
- * Create a hall booking (faculty: accepted at once) or a pending request (CSEA, student reps).
+ * Create a hall booking (admins and faculty: accepted at once) or a pending request (CSEA, student reps).
  * Returns { request, overlapped }: overlapped are the pending requests this booking rejected.
  */
 async function submit(user, fields) {

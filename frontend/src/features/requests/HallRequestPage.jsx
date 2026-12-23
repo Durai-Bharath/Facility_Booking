@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../app/auth'
+import { BUILT_IN_TYPES } from '../../app/facilityTypes'
 import { ROLES } from '../../constants/roles'
 import { formatDate } from '../../lib/campusTime'
 import { getErrorMessage } from '../../lib/errors'
@@ -18,18 +19,21 @@ import { getHallSlots, getHalls, submitHallRequest } from './api'
 import { VenueRadioGroup } from './components'
 import { barSegment, freeStarts, requestableDates, validEnds } from './hallSlots'
 
+const SEMINAR_HALL = BUILT_IN_TYPES.find(t => t.key === 'hall')
+
 /**
- * A hall for a continuous time range. Faculty book it directly; CSEA and student reps send a request
+ * A hall of one type for a continuous time range. Admins and faculty book it directly; CSEA and student reps send a request
  * with a supporting PDF, which an admin accepts or rejects (Q1).
  */
-export default function HallRequestPage() {
+export default function HallRequestPage({ type = SEMINAR_HALL }) {
   const { user } = useAuth()
   const setup = useApi(async () => {
-    const [halls, specialDays] = await Promise.all([getHalls(), getSpecialDays()])
+    const [halls, specialDays] = await Promise.all([getHalls([type.key]), getSpecialDays()])
     return { halls: halls.sort((a, b) => a.name.localeCompare(b.name)), dates: requestableDates(user.role, specialDays) }
-  }, [user.role])
+  }, [user.role, type.key])
   const [sent, setSent] = useState(null)
-  const direct = user.role === ROLES.FACULTY
+  const isAdmin = user.role === ROLES.ADMIN
+  const direct = isAdmin || user.role === ROLES.FACULTY
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
@@ -41,7 +45,7 @@ export default function HallRequestPage() {
       {sent && (
         <Notice kind="success" role="status" title={`${sent.confirmed ? 'Booked:' : 'Request sent for'} ${sent.hall} on ${formatDate(sent.date)}, ${sent.start}–${sent.end}.`}>
           {sent.confirmed
-            ? <>See or withdraw it in <Link to="/messages">My Hall Bookings</Link>.</>
+            ? <>See or withdraw it in {isAdmin ? <Link to="/hall-usage">Hall Bookings</Link> : <Link to="/messages">My Hall Bookings</Link>}.</>
             : <>It is waiting for approval. Follow it in <Link to="/messages">My Requests</Link>.</>}
         </Notice>
       )}
@@ -50,7 +54,7 @@ export default function HallRequestPage() {
         loadingMessage="Loading halls..."
         errorTitle="Could not load halls"
         isEmpty={d => d.halls.length === 0 || d.dates.length === 0}
-        empty={<EmptyState title="No halls available">Ask the administrator to add hall facilities.</EmptyState>}
+        empty={<EmptyState title="No halls available">{isAdmin ? 'Add one under Manage Facilities first.' : 'Ask the administrator to add one.'}</EmptyState>}
       >
         {({ halls, dates }) => <HallRequestForm halls={halls} dates={dates} direct={direct} onSent={setSent} />}
       </QueryView>

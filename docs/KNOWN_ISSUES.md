@@ -22,7 +22,9 @@ These follow decisions in [DECISIONS.md](DECISIONS.md) and are working as intend
 - Adding a holiday, or removing a special Saturday, keeps bookings already made for that day. The admin can free them.
 - A class added to a timetable gives way to bookings its room already has; the page lists the dates.
 - Freeing a class releases one date. The other weeks stay reserved until the class is removed from the timetable.
-- Users can free their own booking even after its period has started. A class can be freed only before it starts.
+- Bookings close 5 minutes before the period starts. Bookings and classes can be freed until it starts, by anyone who may free them.
+- Accounts from before names were required are shown by user ID until the admin adds a name.
+- All times come from the server's clock. If that is wrong, periods open and close at the wrong time ([TROUBLESHOOTING.md](TROUBLESHOOTING.md#the-servers-clock)).
 - Everyone sees who holds a taken slot (name or user id, never the email).
 - Hall requests and bookings are refused on holidays.
 - A facility, program, course, semester or faculty member that is still in use can't be deleted. The message says what uses it.

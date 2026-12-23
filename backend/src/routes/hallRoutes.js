@@ -11,7 +11,16 @@ const { findPage } = require('../lib/paging');
 const { escapeRegex } = require('../lib/escapeRegex');
 const schemas = require('../validators/schemas');
 const requests = require('../services/requests');
+const { KINDS } = require('../constants/facilityTypes');
+const { keysOfKind } = require('../services/facilityTypes');
+const { namesOf } = require('../services/people');
 const { singlePdf } = require('../middleware/upload');
+
+/** Hall requests as the API returns them, with the requester's name. */
+async function present(list) {
+  const nameOf = await namesOf(list.map((r) => r.userId));
+  return list.map((r) => ({ ...serializeRequest(r), userName: nameOf(r.userId) }));
+}
 
 /** Tells the requester the decision, and everyone whose overlapping request it rejected. */
 async function notifyOutcome(notify, { request, overlapped }) {
@@ -20,7 +29,7 @@ async function notifyOutcome(notify, { request, overlapped }) {
   await notify.hallsOverlapped(overlapped);
 }
 
-// Book a hall. Faculty book directly (status 'accepted'); CSEA and student reps send a request with a
+// Book a hall. Admins and faculty book directly (status 'accepted'); CSEA and student reps send a request with a
 // supporting PDF for the admin to decide (status 'pending'). The requester is the signed-in user.
 router.post(
   '/hall-request',
@@ -34,7 +43,7 @@ router.post(
       return res.status(400).json({ error: 'Supporting PDF is required', code: 'BAD_REQUEST' });
     }
 
-    const hall = await Facility.exists({ name: hallName, type: 'hall', bookable: true });
+    const hall = await Facility.exists({ name: hallName, type: { $in: await keysOfKind(KINDS.HALL) }, bookable: true });
     if (!hall) return res.status(404).json({ error: `No bookable hall named "${hallName}"`, code: 'NOT_FOUND' });
 
     const holiday = await HolidayDay.findOne({ date });
@@ -64,7 +73,7 @@ router.get(
     const userId = isAdmin(req) ? req.query.userId : req.user.userId;
     if (userId) filter.userId = userId;
     const list = await HallRequest.find(filter).select(WITHOUT_PDF_BYTES).sort({ bookedAt: -1 }).lean();
-    return res.json(list.map(serializeRequest));
+    return res.json(await present(list));
   },
 );
 
@@ -85,7 +94,7 @@ router.get(
       HallRequest.countDocuments(filter),
       req.query,
     );
-    return res.json(page.map(serializeRequest));
+    return res.json(await present(page));
   },
 );
 
@@ -133,7 +142,7 @@ router.get(
   async (req, res) => {
     const { hallName, date } = req.query;
     const bookings = await HallRequest.find({ hallName, date, status: 'accepted' }).select(WITHOUT_PDF_BYTES).lean();
-    return res.json(bookings.map(serializeRequest));
+    return res.json(await present(bookings));
   },
 );
 

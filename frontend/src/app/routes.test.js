@@ -3,7 +3,7 @@ import { ROUTES, canOpen, navItemsFor } from './routes'
 
 // The menu each role sees, from docs/DECISIONS.md (the permission matrix).
 const EXPECTED_MENUS = {
-  admin: ['Home', 'Class Timetables', 'Classrooms', 'Labs', 'Projectors', 'Halls', 'Requests', 'History & Reports', 'Facilities', 'Academic Setup', 'Users'],
+  admin: ['Home', 'Class Timetables', 'Classrooms', 'Labs', 'Projectors', 'Halls', 'Hall Bookings', 'Requests', 'History & Reports', 'Manage Facilities', 'Academic Setup', 'Users'],
   csea: ['Home', 'Classrooms', 'Labs', 'Projectors', 'Halls', 'My Requests'],
   faculty: ['Home', 'Daily Timetable', 'Classrooms', 'Labs', 'Projectors', 'Halls', 'My Hall Bookings'],
   student_rep: ['Home', 'Daily Timetable', 'Class Timetable', 'Classrooms', 'Labs', 'Projectors', 'Halls', 'My Requests'],

@@ -6,7 +6,7 @@ const userSchema = new mongoose.Schema({
   password: { type: String, required: true },
   role: { type: String, required: true, enum: ALL_ROLES },
   email: { type: String, required: true },
-  // Display name; faculty are listed by it in timetables, e.g. "Dr. John Doe".
+  // Display name, e.g. "Dr. John Doe". Required for new accounts; '' only on accounts from before that.
   name: { type: String, default: '' },
   // Student reps only: the class they represent. A class can have several reps.
   // classKey is derived from the other three (services/classes.js).

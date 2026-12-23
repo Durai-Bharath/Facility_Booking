@@ -55,7 +55,7 @@ describe('route protection', () => {
     ['csea', '/booking', '/home'],
     ['admin', '/booking', '/home'],
     ['admin', '/labs', '/labs'],
-    ['admin', '/halls', '/home'],
+    ['admin', '/halls', '/halls'],
   ])('%s opening %s ends on %s (docs/DECISIONS.md)', (role, path, expected) => {
     renderAt(path, { userId: `${role}1`, role })
     expect(window.location.pathname).toBe(expected)

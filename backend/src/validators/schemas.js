@@ -16,11 +16,11 @@ const {
   role,
   facilityType,
   paging,
-  bookableFacilityType,
   endAfterStart,
   endAfterStartIssue,
   userIdList,
 } = require('./common');
+const { KINDS } = require('../constants/facilityTypes');
 const { PERIODS_PER_DAY } = require('../constants/periods');
 const { ROLES } = require('../constants/roles');
 
@@ -34,24 +34,23 @@ const year = integer(1, 6);
 /** A batch such as "P", or '' for programs without batches. */
 const batch = z.string().trim().max(20, 'must be at most 20 characters').regex(/^[A-Za-z0-9 -]*$/, 'may only contain letters, digits, spaces and -');
 
-/** Faculty need a name (timetables list them by it); student reps need the class they represent. */
+/** Everyone needs a name; student reps also need the class they represent. */
 const newUser = z
   .object({
     userId: newUserId,
     password: newPassword,
     role,
     email,
-    name: optionalText(),
+    name: text(),
     program: optionalText(),
     year: z.preprocess((v) => (v === '' ? undefined : v), year.optional()),
     batch: batch.optional(),
   })
   .superRefine((user, ctx) => {
-    const require = (field) => {
-      if (!user[field]) ctx.addIssue({ code: 'custom', path: [field], message: `is required for a ${user.role === ROLES.FACULTY ? 'faculty member' : 'student rep'}` });
-    };
-    if (user.role === ROLES.FACULTY) require('name');
-    if (user.role === ROLES.STUDENT_REP) ['program', 'year'].forEach(require);
+    if (user.role !== ROLES.STUDENT_REP) return;
+    for (const field of ['program', 'year']) {
+      if (!user[field]) ctx.addIssue({ code: 'custom', path: [field], message: 'is required for a student rep' });
+    }
   });
 
 const auth = {
@@ -79,7 +78,7 @@ const users = {
   update: {
     params: z.object({ userId }),
     body: z
-      .object({ name: optionalText(), email: email.optional(), program: text().optional(), year: year.optional(), batch: batch.optional() })
+      .object({ name: text().optional(), email: email.optional(), program: text().optional(), year: year.optional(), batch: batch.optional() })
       .refine((v) => v.program === undefined || v.year !== undefined, { message: 'is required with the program', path: ['year'] }),
   },
   resetPassword: { params: z.object({ userId }), body: z.object({ newPassword }) },
@@ -96,15 +95,19 @@ const semesterBody = z
   .object({ name: text(), startDate: date, endDate: date })
   .refine((s) => s.endDate > s.startDate, { message: 'must be after the start date', path: ['endDate'] });
 
+const newCourse = z.object({
+  code: text(30).regex(/^[A-Za-z0-9 ._-]+$/, 'may only contain letters, digits, spaces and . _ -').transform((v) => v.toUpperCase()),
+  name: text(200),
+});
+
 const academic = {
   byId,
   createProgram: { body: z.object({ name: text(), years: year, batches: batches.default([]) }) },
   updateProgram: { ...byId, body: z.object({ name: text().optional(), years: year.optional(), batches: batches.optional() }) },
-  createCourse: {
-    body: z.object({
-      code: text(30).regex(/^[A-Za-z0-9 ._-]+$/, 'may only contain letters, digits, spaces and . _ -').transform((v) => v.toUpperCase()),
-      name: text(200),
-    }),
+  createCourse: { body: newCourse },
+  // Each entry is validated individually so one bad row is reported without rejecting the rest.
+  createCourses: {
+    body: z.object({ courses: z.array(z.record(z.string(), z.unknown())).min(1, 'must contain at least one course').max(1000, 'may contain at most 1000 courses') }),
   },
   updateCourse: { ...byId, body: z.object({ name: text(200) }) },
   semester: { body: semesterBody },
@@ -134,7 +137,7 @@ const history = {
 // ── Bookings ─────────────────────────────────────────────────────────────────
 
 const booking = {
-  create: { body: z.object({ date, periodNo, facilityName: text(), type: bookableFacilityType }) },
+  create: { body: z.object({ date, periodNo, facilityName: text(), type: facilityType }) },
   byId,
   myDay: { query: z.object({ date }) },
 };
@@ -155,6 +158,12 @@ const facilities = {
       .object({ name: text().optional(), bookable: z.boolean().optional(), ...facilityDetails })
       .refine((v) => Object.values(v).some((x) => x !== undefined), { message: 'nothing to update' }),
   },
+  remove: { params: z.object({ id: objectId }) },
+};
+
+const facilityTypes = {
+  create: { body: z.object({ name: text(50), kind: z.enum(Object.values(KINDS), { error: 'must be place, equipment or hall' }) }) },
+  rename: { params: z.object({ id: objectId }), body: z.object({ name: text(50) }) },
   remove: { params: z.object({ id: objectId }) },
 };
 
@@ -202,4 +211,4 @@ const admin = {
   },
 };
 
-module.exports = { auth, users, timetable, academic, history, booking, facilities, requests, admin };
+module.exports = { auth, users, timetable, academic, history, booking, facilities, facilityTypes, requests, admin };

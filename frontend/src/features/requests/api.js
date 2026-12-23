@@ -2,9 +2,10 @@ import api from '../../lib/apiClient'
 
 const body = res => res.data
 
-export const getHalls = () => api.get('/allFacilities').then(res => res.data.filter(f => f.type === 'hall'))
+/** The bookable facilities of these hall types. */
+export const getHalls = typeKeys => api.get('/allFacilities').then(res => res.data.filter(f => typeKeys.includes(f.type)))
 export const getHallSlots = (hallName, date) => api.get('/hall-requests/slots', { params: { hallName, date } }).then(body)
-/** Resolves to { status }: 'accepted' for faculty, 'pending' for everyone else. */
+/** Resolves to { status }: 'accepted' for admins and faculty, 'pending' for everyone else. */
 export const submitHallRequest = formData => api.post('/hall-request', formData).then(body)
 
 /** The signed-in user's own hall bookings and requests (the server scopes them). */

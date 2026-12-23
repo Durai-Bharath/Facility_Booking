@@ -59,7 +59,7 @@ function RegisterForm({ programs, onDone }) {
           <p className="-mt-2 text-xs text-slate-600">A class can have several student reps. They share one timetable.</p>
         </>
       )}
-      {form.role === ROLES.FACULTY && <TextField label="Name" maxLength={100} placeholder="e.g. Dr. John Doe" {...field('name')} />}
+      <TextField label="Name" autoComplete="off" maxLength={100} placeholder={form.role === ROLES.FACULTY ? 'e.g. Dr. John Doe' : 'e.g. Asha Kumar'} {...field('name')} />
       <TextField label="User ID" autoComplete="off" maxLength={64} {...field('userId')} />
       <TextField label="Password" type="password" autoComplete="new-password" maxLength={MAX_PASSWORD} {...field('password')} />
       <TextField label="Email" type="email" autoComplete="off" placeholder="user@ceg.ac.in" {...field('email')} />

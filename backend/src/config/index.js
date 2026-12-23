@@ -39,6 +39,7 @@ const envSchema = z.object({
   ADMIN_USERID: optionalString,
   ADMIN_PASSWORD: optionalString,
   ADMIN_EMAIL: optionalString,
+  ADMIN_NAME: optionalString,
 });
 
 /**
@@ -127,7 +128,7 @@ function buildConfig(rawEnv) {
       pass: env.MAIL_PASS,
     }),
     initialAdmin: env.ADMIN_USERID
-      ? Object.freeze({ userId: env.ADMIN_USERID, password: env.ADMIN_PASSWORD, email: env.ADMIN_EMAIL })
+      ? Object.freeze({ userId: env.ADMIN_USERID, password: env.ADMIN_PASSWORD, email: env.ADMIN_EMAIL, name: env.ADMIN_NAME || 'Administrator' })
       : null,
   });
 }

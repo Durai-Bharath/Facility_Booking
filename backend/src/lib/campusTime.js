@@ -95,6 +95,16 @@ function hasStarted(dateStr, startTime, now = new Date()) {
   return minutesOf(startTime) <= nowMinutes(now);
 }
 
+/** Minutes from now until a campus date and time; negative once it has passed. */
+function minutesUntil(dateStr, startTime, now = new Date()) {
+  return daysFromToday(dateStr, now) * 1440 + minutesOf(startTime) - nowMinutes(now);
+}
+
+/** The campus clock time now, 'HH:MM'. */
+function clockTime(now = new Date()) {
+  return timeFormatter.format(now);
+}
+
 module.exports = {
   CAMPUS_TIME_ZONE,
   campusDateOf,
@@ -111,4 +121,6 @@ module.exports = {
   currentMonday,
   dateInWeek,
   hasStarted,
+  minutesUntil,
+  clockTime,
 };

@@ -20,12 +20,12 @@ async function newUserPage(browser) {
 /** Signs in through the API and stores the session the way the app does, then opens `path`. */
 async function signIn(page, userId, path = '/home') {
   const password = userId === ADMIN.userId ? ADMIN.password : PASSWORD
-  const { token, role } = await login(userId, password)
+  const { token, role, name } = await login(userId, password)
   await page.goto('/')
-  await page.evaluate(([t, u, r]) => {
+  await page.evaluate(([t, u, r, n]) => {
     localStorage.setItem('token', t)
-    localStorage.setItem('user', JSON.stringify({ userId: u, role: r }))
-  }, [token, userId, role])
+    localStorage.setItem('user', JSON.stringify({ userId: u, role: r, name: n }))
+  }, [token, userId, role, name])
   await page.goto(path)
   return token
 }

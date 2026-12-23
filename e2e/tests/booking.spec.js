@@ -35,14 +35,17 @@ test.describe('Classrooms, labs and projectors', () => {
     await confirmDialog(page, 'Free')
     await expect(page.getByRole('button', { name: 'Book KP102 period 2' })).toBeVisible()
 
-    // The admin frees what CSEA booked, but never books.
+    // The admin frees what CSEA booked, and books several rooms in one period.
     await must(await tokenOf('csea1'), 'POST', '/bookings', { date, periodNo: 7, facilityName: 'KP102', type: 'room' })
     await signIn(other, 'e2eadmin', '/classrooms')
     await pickDate(other, date)
-    await expect(other.getByRole('button', { name: /^Book / })).toHaveCount(0)
     await other.getByRole('button', { name: 'Free KP102 period 7' }).click()
     await confirmDialog(other, 'Free')
     await expect(toast(other, 'Booking freed')).toBeVisible()
+    for (const room of ['KP102', 'KP103']) {
+      await other.getByRole('button', { name: `Book ${room} period 8` }).click()
+      await expect(gridCell(other, room, 8)).toContainText('Administrator')
+    }
     await other.context().close()
   })
 
@@ -59,7 +62,7 @@ test.describe('Classrooms, labs and projectors', () => {
 
     await page.getByRole('button', { name: 'Book KP103 period 4' }).click()
     await expect(toast(page, /already/i)).toBeVisible()
-    await expect(gridCell(page, 'KP103', 4)).toContainText('csea1')
+    await expect(gridCell(page, 'KP103', 4)).toContainText('Ravi Menon')
     await other.context().close()
   })
 
@@ -110,7 +113,7 @@ test.describe('Daily Timetable', () => {
   test("a rep's booking is shown to the class's other rep, who cannot free it", async ({ page }) => {
     await must(await tokenOf('rep1'), 'POST', '/bookings', { date: day(0), periodNo: 7, facilityName: 'CS Lab 2', type: 'lab' })
     await signIn(page, 'rep2', '/booking')
-    await expect(periodRow(page, 7)).toContainText('Booked by rep1')
+    await expect(periodRow(page, 7)).toContainText('Booked by Asha Kumar')
     await expect(periodRow(page, 7).getByRole('button')).toHaveCount(0)
     await signIn(page, 'rep1', '/booking')
     await expect(periodRow(page, 7).getByRole('button', { name: 'Free CS Lab 2 period 7' })).toBeVisible()

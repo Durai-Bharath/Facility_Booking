@@ -542,3 +542,20 @@ New `src/notifications/` module, called by the routes after each event listed in
 ### Guide for your own server (2026-12-22)
 
 [DEPLOYMENT_LOCAL.md](DEPLOYMENT_LOCAL.md), with `deploy/nginx/facility-booking.conf` and `deploy/systemd/facility-booking.service`. New optional `HOST` setting, so the backend can listen on the local machine only. The files were tested with Nginx 1.27, a password-protected MongoDB 7 and the backend in a systemd sandbox; see Run 16 in [TEST_REPORT.md](TEST_REPORT.md).
+
+## Names, bulk courses, same-day booking, admin bookings and facility types (2026-12-23)
+
+Six requested changes. The decisions are in [DECISIONS.md](DECISIONS.md#names-facility-types-and-admin-bookings-2026-12-23).
+
+| # | Change | Verified by |
+|---|---|---|
+| 1 | Every new account needs a name; names replace user IDs in lists, receipts and the page header. The admin can edit their own row | `academic.test.js`, `auth.test.jsx`, E2E users |
+| 2 | `POST /courses/bulk` and "Add many courses" under Academic Setup → Courses, sharing `BulkImport` with user registration | `academic.test.js`, `coursesCsv.test.js`, `AcademicSetupPage.test.jsx`, E2E |
+| 3 | Booking closes 5 minutes before the start; freeing is refused once the period has started. Refusals give the server's time | `booking.test.js`, `FacilityGridPage.test.jsx` |
+| 4 | Admins book by period and book halls directly | `booking.test.js`, `requests.test.js`, E2E booking and halls |
+| 5 | Facility types (`/facility-types`), with a kind that decides how they are booked and a page each | `facilityTypes.test.js`, `FacilitiesPage.test.jsx`, E2E |
+| 6 | "Facilities" is now "Manage Facilities"; the admin's hall list is "Hall Bookings" | Menu tests |
+
+**The reported error in item 3** ("This period has already started" at 14:45 for the 15:00 period) wasn't a fault in the rule. The clock of the computer running the backend was about 5 h 27 min fast, so for the server it was already evening. The steps to fix that are in [TROUBLESHOOTING.md](TROUBLESHOOTING.md#the-servers-clock).
+
+No data migration is needed.

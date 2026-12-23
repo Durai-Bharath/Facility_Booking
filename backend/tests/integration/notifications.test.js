@@ -125,7 +125,7 @@ describe('classes and bookings', () => {
 
 describe('accounts', () => {
   it('tells new users and warns about password changes, never with a password', async () => {
-    const user = { userId: 'new1', password: 'Secret-9', role: 'csea', email: 'new1@campus.edu' };
+    const user = { userId: 'new1', password: 'Secret-9', role: 'csea', name: 'New One', email: 'new1@campus.edu' };
     await call('admin1', 'post', '/register', user).expect(201);
     await call('admin1', 'post', '/register/bulk', { users: [{ ...user, userId: 'new2', email: 'new2@campus.edu' }, { ...user, userId: 'new3', email: 'bad' }] }).expect(200);
     await call('admin1', 'post', '/users/new1/password', { newPassword: 'Secret-10' }).expect(200);

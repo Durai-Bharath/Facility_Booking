@@ -27,7 +27,7 @@ async function createUser({ userId, password, role, email, name, ...classChoice 
     throw new AppError(409, `A user with ID ${userId} already exists.`, { code: 'DUPLICATE' });
   }
   const classFields = await classFieldsFor(role, classChoice);
-  return User.create({ userId, password: await hashPassword(password), role, email, name: name || '', ...classFields });
+  return User.create({ userId, password: await hashPassword(password), role, email, name, ...classFields });
 }
 
 /** Changes a user's name, email or (student reps) class. The role and user ID never change. */
@@ -35,7 +35,6 @@ async function updateUser(userId, { name, email, program, year, batch }) {
   const user = await User.findOne({ userId });
   if (!user) throw AppError.notFound('User not found');
   if (name !== undefined) {
-    if (user.role === ROLES.FACULTY && !name) throw AppError.badRequest('Faculty need a name: timetables list them by it');
     user.name = name;
   }
   if (email !== undefined && email !== user.email) {

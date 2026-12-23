@@ -88,8 +88,33 @@ describe('booking rules', () => {
     await book('fac2', { facilityName: 'R2' }).expect(201);
   });
 
-  it('does not let the admin book', async () => {
-    expect((await book('admin1')).status).toBe(403);
+  it('closes 5 minutes before the start, on the same day too, and freeing closes at the start', async () => {
+    const today = '2026-12-21';
+    const at = (clock) => freezeTime(`${today}T${clock}:00+05:30`);
+    const p7 = (facilityName) => book('csea1', { date: today, periodNo: 7, facilityName }); // 15:00
+    at('14:45');
+    const { id } = (await p7('R1').expect(201)).body;
+    await call('csea1', 'delete', `/bookings/${id}`).expect(200);
+    at('14:55');
+    const last = (await p7('R1').expect(201)).body.id;
+    at('14:56');
+    expect((await p7('R2')).body.error).toBe("Bookings close 5 minutes before the start (15:00). The server's time is 14:56.");
+    const canFree = async () => (await usage('csea1', today)).R1.usage[0].canFree;
+    expect(await canFree()).toBe(true);
+    at('15:00');
+    expect((await p7('R2')).body.error).toBe("The 15:00 slot has already started. The server's time is 15:00.");
+    expect(await canFree()).toBe(false);
+    expect((await call('csea1', 'delete', `/bookings/${last}`)).body.error).toMatch(/already started/);
+  });
+
+  it('lets the admin book any number of rooms, any time ahead, but never a taken slot', async () => {
+    await book('admin1').expect(201);
+    await book('admin1', { facilityName: 'R2' }).expect(201);
+    await book('admin1', { date: '2027-12-22', periodNo: 1 }).expect(201);
+    await addClass({ periodNo: 5 }).expect(201);
+    expect((await book('admin1', { periodNo: 5 })).status).toBe(409);
+    expect((await book('admin1', { date: SAT })).status).toBe(400);
+    expect((await call('admin1', 'get', '/admin/available-week-dates')).body.at(-1)).toBe('2027-12-21');
   });
 });
 
@@ -125,7 +150,7 @@ describe('usage and my day', () => {
     const map = await usage('csea1');
     expect(map.R1.usage[0]).toMatchObject({ kind: 'class', courseCode: 'CS101', courseName: 'DBMS', bookedByName: 'Dr. John Doe', classLabel: 'BE CSE · Year 2 · Batch P' });
     expect(map.R2.usage[0]).toMatchObject({ kind: 'booking', bookedBy: 'fac2', bookedByName: 'Dr. Jane Roe' });
-    expect(map.H1.usage[0]).toMatchObject({ kind: 'hall', eventName: 'Talk', bookedBy: 'fac1' });
+    expect(map.H1.usage[0]).toMatchObject({ kind: 'hall', eventName: 'Talk', bookedBy: 'fac1', bookedByName: 'Dr. John Doe' });
     expect(JSON.stringify(map)).not.toMatch(/example\.test/);
   });
 

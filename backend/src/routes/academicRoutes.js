@@ -10,6 +10,7 @@ const { auth, adminOnly } = require('../middleware/auth');
 const { validate } = require('../middleware/validate');
 const schemas = require('../validators/schemas');
 const classes = require('../services/classes');
+const { addCourses } = require('../services/courses');
 const { yieldToBookings } = require('../services/schedule');
 
 const S = schemas.academic;
@@ -41,6 +42,11 @@ router.get('/courses', auth, async (req, res) => {
 
 router.post('/courses', auth, adminOnly, validate(S.createCourse), async (req, res) => {
   res.status(201).json(await Course.create(req.body));
+});
+
+// Adds the good rows and says why each other one was left out: { created: [code], failed: [{ code, reason }] }.
+router.post('/courses/bulk', auth, adminOnly, validate(S.createCourses), async (req, res) => {
+  res.json(await addCourses(req.body.courses));
 });
 
 // Only the name can change: timetables refer to the code.

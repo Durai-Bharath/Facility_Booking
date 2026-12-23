@@ -5,7 +5,7 @@ const Reservation = require('../models/Reservation');
 const Semester = require('../models/Semester');
 const SpecialWorkingDay = require('../models/SpecialWorkingDay');
 const HolidayDay = require('../models/HolidayDay');
-const { auth, adminOnly, requirePermission } = require('../middleware/auth');
+const { auth, adminOnly, requirePermission, isAdmin } = require('../middleware/auth');
 const { validate } = require('../middleware/validate');
 const schemas = require('../validators/schemas');
 const time = require('../lib/campusTime');
@@ -14,11 +14,11 @@ const booking = require('../services/booking');
 
 // ─── Available dates ─────────────────────────────────────────────────────────
 
-// Working dates from today to the end of the booking window, or of the last semester if later: weekdays
+// Working dates from today to the end of the booking window (a year for admins, who have no limit), or of the last semester if later: weekdays
 // and special Saturdays, minus holidays.
 router.get('/available-week-dates', auth, async (req, res) => {
   const today = time.todayStr();
-  const windowEnd = time.addDays(today, booking.DEFAULT_WINDOW_DAYS);
+  const windowEnd = time.addDays(today, isAdmin(req) ? 365 : booking.DEFAULT_WINDOW_DAYS);
   const last = await Semester.findOne({}).sort({ endDate: -1 }).lean();
   const until = last && last.endDate > windowEnd ? last.endDate : windowEnd;
   res.json((await schedule.workingDates(today, until)).map((d) => d.date));
@@ -101,7 +101,7 @@ router.post('/free-slot-hall', auth, adminOnly, validate(schemas.admin.freeSlotH
     { returnDocument: 'after' },
   );
   if (!hallReq) return res.status(404).json({ error: 'No matching accepted hall booking found', code: 'NOT_FOUND' });
-  const emailed = await req.app.locals.notify.hallWithdrawn(hallReq);
+  const emailed = userId !== req.user.userId && (await req.app.locals.notify.hallWithdrawn(hallReq));
   return res.json({ message: emailed ? 'Hall booking withdrawn. The user is being emailed.' : 'Hall booking withdrawn.' });
 });
 

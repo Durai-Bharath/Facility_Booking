@@ -79,7 +79,7 @@ describe('buildConfig', () => {
     expect(buildConfig(base).initialAdmin).toBeNull();
     expect(
       buildConfig({ ...base, ADMIN_USERID: 'admin', ADMIN_PASSWORD: 'p', ADMIN_EMAIL: 'a@b.c' }).initialAdmin,
-    ).toEqual({ userId: 'admin', password: 'p', email: 'a@b.c' });
+    ).toEqual({ userId: 'admin', password: 'p', email: 'a@b.c', name: 'Administrator' });
   });
 
   it('enables mail only when both credentials are present', () => {

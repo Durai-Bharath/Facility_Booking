@@ -24,7 +24,7 @@ export default function RequestsPage() {
 
   return (
     <div className="mx-auto max-w-6xl">
-      <PageHeader description="Hall requests waiting for a decision. Accepting one rejects any other pending request that overlaps it. Faculty book halls directly, so theirs don't appear here." />
+      <PageHeader description="Hall requests waiting for a decision. Accepting one rejects any other pending request that overlaps it. Admins and faculty book halls directly, so theirs don't appear here." />
       <QueryView query={query} loadingMessage="Loading requests..." errorTitle="Could not load requests">
         {({ requests, users }) => <HallRequests requests={requests} users={users} onChanged={query.reload} />}
       </QueryView>
@@ -54,7 +54,7 @@ function RequestTable({ requests, users, onChanged }) {
   const decide = async (req, status) => {
     const ok = await confirm({
       title: `${status === 'accepted' ? 'Accept' : 'Reject'} this request?`,
-      message: `${req.userId}: ${req.hallName}, ${formatDate(req.date)} ${req.startTime}–${req.endTime} (${req.eventName}).`,
+      message: `${req.userName || req.userId}: ${req.hallName}, ${formatDate(req.date)} ${req.startTime}–${req.endTime} (${req.eventName}).`,
       confirmLabel: status === 'accepted' ? 'Accept' : 'Reject',
       danger: status === 'rejected',
     })
@@ -81,7 +81,7 @@ function RequestTable({ requests, users, onChanged }) {
 
   const columns = [
     { key: 'hallName', label: 'Hall' },
-    { key: 'userId', label: 'User' },
+    { key: 'userId', label: 'User', render: r => <>{r.userName || r.userId}{r.userName && r.userName !== r.userId && <span className="block text-xs text-slate-500">{r.userId}</span>}</> },
     { key: 'role', label: 'Role', render: r => [roleLabel(users[r.userId]?.role), users[r.userId]?.classLabel].filter(Boolean).join(', ') },
     { key: 'date', label: 'Date', className: 'whitespace-nowrap', render: r => formatDate(r.date) },
     { key: 'eventName', label: 'Event' },

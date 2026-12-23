@@ -84,22 +84,25 @@ export default function ManageUsers({ query, programs }) {
           },
           { key: 'userId', label: 'User ID', className: 'font-medium', render: u => <>{u.userId}{u.userId === me.userId && <span className="ml-1 text-xs text-slate-500">(you)</span>}</> },
           { key: 'role', label: 'Role', render: u => roleLabel(u.role) },
-          { key: 'details', label: 'Name or class', render: u => u.classLabel || u.name || (u.role === ROLES.STUDENT_REP ? <span className="font-medium text-amber-800">No class yet</span> : <span className="text-slate-400">—</span>) },
+          { key: 'name', label: 'Name', render: u => u.name || <span className="font-medium text-amber-800">No name yet</span> },
+          { key: 'class', label: 'Class', render: u => u.classLabel || (u.role === ROLES.STUDENT_REP ? <span className="font-medium text-amber-800">No class yet</span> : <span className="text-slate-400">—</span>) },
           { key: 'email', label: 'Email', className: 'text-slate-600' },
           {
             key: 'actions', label: <span className="sr-only">Actions</span>,
-            render: u => (u.userId === me.userId ? null : (
+            render: u => (
               <div className="flex justify-end gap-1 whitespace-nowrap">
                 <Button size="sm" variant="ghost" disabled={busy} onClick={() => setEditing(u)} aria-label={`Edit ${u.userId}`}>Edit</Button>
+                {u.userId !== me.userId && <>
                 <Button size="sm" variant="ghost" disabled={busy} onClick={() => setResetting(u.userId)} aria-label={`Set new password for ${u.userId}`}>Set password</Button>
                 <Button size="sm" variant="danger-ghost" disabled={busy} onClick={() => removeOne(u.userId)} aria-label={`Delete ${u.userId}`}>Delete</Button>
+                </>}
               </div>
-            )),
+            ),
           },
         ]
 
         return (
-          <div className="mx-auto flex max-w-4xl flex-col gap-4">
+          <div className="mx-auto flex max-w-5xl flex-col gap-4">
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div className="flex flex-wrap items-end gap-3">
                 <TextField label="Search" type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="ID, name, class or email" className="w-56" />

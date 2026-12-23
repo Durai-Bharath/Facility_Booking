@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../app/auth'
+import { BUILT_IN_TYPES } from '../../app/facilityTypes'
 import { ROLES } from '../../constants/roles'
-import { formatDate, hasStarted, inBookingWindow } from '../../lib/campusTime'
+import { BOOKING_CUTOFF_MINUTES, bookingClosed, formatDate, hasStarted, inBookingWindow } from '../../lib/campusTime'
 import { getErrorMessage } from '../../lib/errors'
 import { useApi } from '../../hooks/useApi'
 import { useToast } from '../../components/ui/feedback'
@@ -19,36 +20,34 @@ import { facilitySummary, matchesFilter, roomFilterChips } from './facilityFilte
 import { defaultBookingDate } from './today'
 import { useRelease } from './useRelease'
 
-const NOUNS = { room: 'classroom', lab: 'lab', projector: 'projector' }
+const builtIn = key => BUILT_IN_TYPES.find(t => t.key === key)
 
-export const ClassroomsPage = () => <FacilityGridPage key="room" type="room" />
-export const LabsPage = () => <FacilityGridPage key="lab" type="lab" />
-export const ProjectorsPage = () => <FacilityGridPage key="projector" type="projector" />
+export const ClassroomsPage = () => <FacilityGridPage key="room" type={builtIn('room')} />
+export const LabsPage = () => <FacilityGridPage key="lab" type={builtIn('lab')} noun="lab" />
+export const ProjectorsPage = () => <FacilityGridPage key="projector" type={builtIn('projector')} />
 
 /**
- * All facilities of one type and the eight periods of a date. Faculty, CSEA and student reps book free
- * periods within their booking window (Q4). Everyone frees what they are allowed to: their own bookings
- * and classes; the admin, anything.
+ * All facilities of one type ({ key, name }) and the eight periods of a date. Everyone books free periods
+ * within their booking window (Q4) and frees what they are allowed to: their own bookings and classes;
+ * the admin, anything.
  */
-function FacilityGridPage({ type }) {
+export function FacilityGridPage({ type, noun = type.name.toLowerCase() }) {
   const { user } = useAuth()
   const { role } = user
-  const canBook = role !== ROLES.ADMIN
-  const noun = NOUNS[type]
   const setup = useApi(async () => {
     const [dates, facilities] = await Promise.all([getBookableDates(), getAllFacilities()])
     return {
-      dates: canBook ? dates.filter(d => inBookingWindow(role, d)) : dates,
-      facilities: facilities.filter(f => f.type === type).sort((a, b) => a.name.localeCompare(b.name)),
+      dates: dates.filter(d => inBookingWindow(role, d)),
+      facilities: facilities.filter(f => f.type === type.key).sort((a, b) => a.name.localeCompare(b.name)),
     }
-  }, [role, canBook, type])
+  }, [role, type.key])
 
   return (
     <div className="mx-auto max-w-7xl">
       <PageHeader
-        description={canBook
-          ? `Pick a date, then book a free period of a ${noun}, or free one of your own.`
-          : `Who uses each ${noun} on a date. Free any booking, or one date of a class; the people affected are emailed.`}
+        description={role === ROLES.ADMIN
+          ? `Pick a date, then book a free period of a ${noun}. You can also free any booking, or one date of a class; the people affected are emailed.`
+          : `Pick a date, then book a free period of a ${noun}, or free one of your own.`}
       />
       <QueryView
         query={setup}
@@ -57,13 +56,13 @@ function FacilityGridPage({ type }) {
         isEmpty={d => d.dates.length === 0 || d.facilities.length === 0}
         empty={<EmptyState title={`No ${noun}s to show`}>There is no open date, or no {noun} that can be booked.</EmptyState>}
       >
-        {({ dates, facilities }) => <Grid type={type} canBook={canBook} dates={dates} facilities={facilities} />}
+        {({ dates, facilities }) => <Grid type={type.key} dates={dates} facilities={facilities} />}
       </QueryView>
     </div>
   )
 }
 
-function Grid({ type, canBook, dates, facilities }) {
+function Grid({ type, dates, facilities }) {
   const toast = useToast()
   // ?date= comes from a link on Daily Timetable; other dates open on the default.
   const [params] = useSearchParams()
@@ -95,8 +94,7 @@ function Grid({ type, canBook, dates, facilities }) {
   const renderCell = (byName, f, p) => {
     const item = (byName[f.name]?.usage || []).find(u => u.periodNo === p.periodNo)
     if (item) return <UsedCell item={item} busy={busy} loading={release.busyId === item.id} onFree={() => release.free(item)} />
-    if (hasStarted(date, p.start)) return <EmptyCell label="Past" />
-    if (!canBook) return <EmptyCell label="Free" />
+    if (bookingClosed(date, p.start)) return <EmptyCell label={hasStarted(date, p.start) ? 'Past' : 'Closed'} />
     return (
       <Button
         size="sm" variant="ghost" className="w-full"
@@ -119,7 +117,7 @@ function Grid({ type, canBook, dates, facilities }) {
           {chips.length > 0 && <FilterChips label="Kind of room" options={chips} value={filter} onChange={setFilter} />}
           <TextField label="Search by name" labelHidden type="search" placeholder="Search by name" value={search} onChange={e => setSearch(e.target.value)} className="max-w-xs" />
           <p className="text-sm text-slate-600">
-            {canBook && <>Choose <strong>Book</strong> in a free period. </>}
+            Choose <strong>Book</strong> in a free period, up to {BOOKING_CUTOFF_MINUTES} minutes before it starts.{' '}
             A used period shows the course and its class, or who booked it. <strong>Free</strong> appears on the ones you may release.
           </p>
         </div>

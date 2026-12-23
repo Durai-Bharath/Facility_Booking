@@ -5,14 +5,14 @@ const { expectNoHorizontalOverflow } = require('../support/ui')
 const PAGES = {
   fac1: ['/home', '/booking', '/classrooms', '/labs', '/projectors', '/halls', '/messages', '/account'],
   rep1: ['/home', '/booking', '/timetable', '/halls'],
-  e2eadmin: ['/timetable', '/classrooms', '/hall-usage', '/requests', '/history', '/facilities', '/academic', '/register'],
+  e2eadmin: ['/timetable', '/classrooms', '/halls', '/hall-usage', '/requests', '/history', '/facilities', '/academic', '/register'],
 }
 
 test('the menu opens as a drawer, navigates and closes', async ({ page }) => {
   await signIn(page, 'fac1', '/home')
   const menu = page.getByRole('navigation', { name: 'Main menu' })
   await page.getByRole('button', { name: 'Open menu' }).click()
-  await menu.getByRole('link', { name: 'Halls' }).click()
+  await menu.getByRole('link', { name: 'Halls', exact: true }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Halls' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Open menu' })).toBeVisible() // drawer closed again
 })

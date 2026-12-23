@@ -46,9 +46,21 @@ describe('facility grids', () => {
     expect(bookingApi.freeBooking).toHaveBeenCalledWith('b1')
   })
 
-  it('offers the admin no booking', async () => {
+  it('lets the admin book as well as free', async () => {
     renderPage(<ClassroomsPage />, { user: { userId: 'admin1', role: 'admin' }, path: '/classrooms' })
     await screen.findByRole('button', { name: 'Free R1 period 4' })
-    expect(screen.queryByRole('button', { name: /^Book/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Book R1 period 5' })).toBeEnabled()
+  })
+
+  it.each([
+    ['14:45', true],
+    ['14:55', true],
+    ['14:56', false],
+  ])('at %s today, the 15:00 period can be booked: %s', async (clock, open) => {
+    vi.setSystemTime(new Date(`2026-12-21T${clock}:00+05:30`))
+    renderPage(<ClassroomsPage />, { user: { userId: 'fac1', role: 'faculty' }, path: '/classrooms' })
+    await screen.findByRole('row', { name: /^R1/ })
+    expect(screen.queryByRole('button', { name: 'Book R1 period 6' })).not.toBeInTheDocument() // 14:05
+    expect(Boolean(screen.queryByRole('button', { name: 'Book R1 period 7' }))).toBe(open)
   })
 })

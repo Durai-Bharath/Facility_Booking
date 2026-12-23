@@ -7,32 +7,38 @@ import Card from '../../../components/ui/Card'
 import DataTable from '../../../components/ui/DataTable'
 import Dialog from '../../../components/ui/Dialog'
 import Notice from '../../../components/ui/Notice'
-import { TextField } from '../../../components/ui/Field'
+import { SelectField, TextField } from '../../../components/ui/Field'
 import { EmptyState, QueryView } from '../../../components/ui/States'
 import { createOne, deleteOne, getAll, updateOne } from '../api'
 
 /**
- * Add, edit and delete one kind of academic record (programs, courses or semesters).
- * fields: [{ name, label, required?, fixed?, ...input props }]; `fixed` fields can't change once added.
+ * Add, edit and delete one kind of record (programs, courses, semesters or facility types).
+ * fields: [{ name, label, required?, fixed?, options?, ...input props }]; `fixed` fields can't change once
+ * added, and `options` makes a dropdown. isFixed(item) marks records without Edit and Delete.
+ * bulk(reload) may add another way to add records, and onChanged runs after every change.
  * toForm(item) and fromForm(values) convert between a record and the form's strings.
  */
-export default function SetupList({ kind, noun, intro, fields, columns, toForm, fromForm, nameOf }) {
+export default function SetupList({ kind, noun, intro, fields, columns, toForm, fromForm, nameOf, isFixed = () => false, keyOf = i => i._id, bulk, onChanged = () => {} }) {
   const query = useApi(() => getAll(kind), [kind])
   const toast = useToast()
   const confirm = useConfirm()
   const [editing, setEditing] = useState(null)
   const [busy, setBusy] = useState(false)
 
+  const changed = () => {
+    query.reload()
+    onChanged()
+  }
   const add = async values => {
     await createOne(kind, fromForm(values))
     toast.success(`${noun} added.`)
-    query.reload()
+    changed()
   }
   const save = async values => {
     await updateOne(kind, editing._id, fromForm(values))
     toast.success(`${noun} saved.`)
     setEditing(null)
-    query.reload()
+    changed()
   }
   const remove = async item => {
     const ok = await confirm({ title: `Delete ${nameOf(item)}?`, message: 'Only possible while nothing uses it.', confirmLabel: 'Delete', danger: true })
@@ -45,18 +51,18 @@ export default function SetupList({ kind, noun, intro, fields, columns, toForm, 
       toast.error(getErrorMessage(err, `Could not delete ${nameOf(item)}.`))
     } finally {
       setBusy(false)
-      query.reload()
+      changed()
     }
   }
 
   const actions = {
     key: 'actions', label: <span className="sr-only">Actions</span>,
-    render: item => (
+    render: item => (isFixed(item) ? <span className="block text-right text-xs text-slate-500">Built in</span> : (
       <div className="flex justify-end gap-1 whitespace-nowrap">
         <Button size="sm" variant="ghost" onClick={() => setEditing(item)} aria-label={`Edit ${nameOf(item)}`}>Edit</Button>
         <Button size="sm" variant="danger-ghost" disabled={busy} onClick={() => remove(item)} aria-label={`Delete ${nameOf(item)}`}>Delete</Button>
       </div>
-    ),
+    )),
   }
 
   return (
@@ -65,11 +71,12 @@ export default function SetupList({ kind, noun, intro, fields, columns, toForm, 
         <p className="mb-4 text-sm text-slate-600">{intro}</p>
         <RecordForm fields={fields} submitLabel={`Add ${noun.toLowerCase()}`} onSubmit={add} resetAfter />
       </Card>
+      {bulk?.(changed)}
       <QueryView
         query={query} loadingMessage="Loading..." errorTitle="Could not load the list"
         isEmpty={list => list.length === 0} empty={<EmptyState title={`No ${kind} yet`}>Add the first one above.</EmptyState>}
       >
-        {list => <DataTable columns={[...columns, actions]} rows={list} rowKey={i => i._id} caption={kind} />}
+        {list => <DataTable columns={[...columns, actions]} rows={list} rowKey={keyOf} caption={kind} />}
       </QueryView>
       {editing && (
         <Dialog title={`Edit ${nameOf(editing)}`} onClose={() => setEditing(null)} size="lg">
@@ -107,12 +114,15 @@ function RecordForm({ fields, initial, submitLabel, onSubmit, onCancel, resetAft
     <form onSubmit={handleSubmit} noValidate className="space-y-4">
       {errors.form && <Notice kind="error">{errors.form}</Notice>}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        {fields.map(({ name, fixed, ...props }) => (
-          <TextField
-            key={name} {...props} value={values[name]} error={errors[name]} disabled={Boolean(fixed && initial)}
-            onChange={e => setValues(v => ({ ...v, [name]: e.target.value }))}
-          />
-        ))}
+        {fields.map(({ name, fixed, ...props }) => {
+          const Input = props.options ? SelectField : TextField
+          return (
+            <Input
+              key={name} {...props} value={values[name]} error={errors[name]} disabled={Boolean(fixed && initial)}
+              onChange={e => setValues(v => ({ ...v, [name]: e.target.value }))}
+            />
+          )
+        })}
       </div>
       <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
         {onCancel && <Button variant="secondary" onClick={onCancel}>Cancel</Button>}

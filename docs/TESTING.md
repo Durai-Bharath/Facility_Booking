@@ -2,15 +2,15 @@
 
 Four levels, each with one tool, and none of them can touch a real database. The latest results are in [TEST_REPORT.md](TEST_REPORT.md).
 
-| Level | Run | Count (22 Dec 2026) |
+| Level | Run | Count (23 Dec 2026) |
 |---|---|---|
-| Backend unit + API integration | `cd backend && npm test` | 433 |
-| Frontend unit + component | `cd frontend && npm test` | 112 |
-| End-to-end (browser) | `cd e2e && npm test` | 45 |
+| Backend unit + API integration | `cd backend && npm test` | 468 |
+| Frontend unit + component | `cd frontend && npm test` | 121 |
+| End-to-end (browser) | `cd e2e && npm test` | 47 |
 | Lint | `npm run lint` in `backend/` and `frontend/` | 0 problems |
 | Production build | `cd frontend && npm run build` | – |
 
-**Live check against a real database:** `backend/scripts/api-smoke.js` (see the [README](../README.md#maintenance-scripts)) walks the real workflows and calls all 55 endpoints as every role against a running server. It cleans up after itself. Use it after a database reset or a deployment.
+**Live check against a real database:** `backend/scripts/api-smoke.js` (see the [README](../README.md#maintenance-scripts)) walks the real workflows and calls all 62 endpoints as every role against a running server. It cleans up after itself. Use it after a database reset or a deployment.
 
 ## Isolation: why tests never reach real data
 
@@ -32,6 +32,7 @@ Four levels, each with one tool, and none of them can touch a real database. The
   - `notifications.test.js`: who is emailed about each event, wording, retries, mail off. The mail server is replaced.
   - `requests.test.js`: halls: direct faculty bookings, requests, simultaneous approvals and bookings.
   - `accounts.test.js`: password change and reset, 401 reasons, the token algorithm.
+  - `facilityTypes.test.js`: adding, renaming and deleting types, and booking each kind.
   - `facilityDelete.test.js`: a facility still in use (bookings, weekly classes, open requests) can't be deleted (K6).
   - `requestPdf.test.js`, `paging.test.js`, `migration.test.js`, `app.test.js` (headers, CORS, rate limit, errors).
 

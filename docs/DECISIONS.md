@@ -1,6 +1,6 @@
 # Business Decisions
 
-> **The current rules are in [Class timetables and the CSEA role](#class-timetables-and-the-csea-role-2026-12-22) and the [permission matrix](#resulting-permission-matrix-enforced-on-the-server).** Where an older section below says otherwise (secretaries, students, auditoriums, enrollment, Q2b, Q2d, Q3, Q7, Q9, Q13, K5), the newer one applies.
+> **The current rules are in [Names, facility types and admin bookings](#names-facility-types-and-admin-bookings-2026-12-23), [Class timetables and the CSEA role](#class-timetables-and-the-csea-role-2026-12-22) and the [permission matrix](#resulting-permission-matrix-enforced-on-the-server).** Where an older section below says otherwise (secretaries, students, auditoriums, enrollment, Q2b, Q2d, Q3, Q7, Q9, Q13, K5), the newer one applies.
 
 Answers to the open questions in [AUDIT_REPORT.md §9](AUDIT_REPORT.md#9-business-questions-needing-your-decision). These are the agreed rules; the server enforces them from Phase 2 onward.
 
@@ -38,15 +38,15 @@ Answers to the open questions in [AUDIT_REPORT.md §9](AUDIT_REPORT.md#9-busines
 | Capability | Admin | CSEA | Faculty | Student Rep |
 |---|---|---|---|---|
 | See who uses classrooms, labs, projectors and halls | ✔ | ✔ | ✔ | ✔ |
-| Book a classroom, lab or projector | – | ✔ | ✔ | ✔ (today and the next 6 days) |
+| Book a classroom, lab, projector or added type | ✔ (any date ahead) | ✔ | ✔ | ✔ (today and the next 6 days) |
 | Free a booking | ✔ any | ✔own | ✔own | ✔own |
 | Free or restore one date of a timetabled class | ✔ any | – | classes they teach | their own class |
 | Daily Timetable, any date | – | – | ✔own | ✔own |
 | Build a class timetable | ✔ any class | – | – | their own class |
-| Halls | – | request | **book directly** | request (same window) |
+| Halls | **book directly** | request | **book directly** | request (same window) |
 | Accept, reject or withdraw anyone's hall booking | ✔ | – | – | – |
 | See hall requests, PDFs and booking history | ✔ all | ✔own | ✔own | ✔own |
-| Users, facilities, programs, courses, semesters, calendar | ✔ | – | – | – |
+| Users, facilities, facility types, programs, courses, semesters, calendar | ✔ | – | – | – |
 
 In every request the acting user is taken from the login token. A `userId` sent in a request body or query string is ignored for non-admin users.
 
@@ -140,7 +140,26 @@ Requested changes, and the answers to the questions they raised:
 - **Forgotten password:** the user asks for a link with their User ID; it is emailed to the address on the account, works once and expires after 30 minutes. The admin reset stays.
 - **Emails** go to the people listed in [NOTIFICATIONS.md](NOTIFICATIONS.md). Adding weekly classes, ordinary bookings and own withdrawals send none.
 - **Renaming a facility** also changes it in bookings, timetables and hall requests. History keeps the name used at the time.
-- **The admin doesn't book**, as before.
+- **The admin doesn't book**, as before. *(Changed on 23 Dec 2026, see below.)*
+
+## Names, facility types and admin bookings (2026-12-23)
+
+| Topic | Decision |
+|---|---|
+| Names | **Every user has a name**: admin, CSEA, faculty and student reps. It is shown instead of the user ID in bookings, requests, history and receipts. |
+| Courses | Can be added **in bulk** from CSV. |
+| When booking closes | **5 minutes before the period starts**, on the same day too (the 15:00 period can be booked until 14:55). A period that has started can't be booked **or freed**, by anyone. Replaces Q4b. |
+| Admin bookings | The admin **books everything directly**, halls included, several rooms in one period and any date ahead. Only real clashes stop them: a taken slot must be freed first. Holidays and stopped facilities stay closed. |
+| Facility types | The admin can **add types**. Each is one of three kinds, fixed once added: **place** (by period, seats, usable in timetables), **equipment** (by period, no seats) or **hall** (time range, approval for CSEA and reps). Each type gets its own menu page. |
+
+### Details I chose (say if you want them changed)
+
+- **5 minutes, not 10:** it matches the 5-minute gap between periods, so the next period can still be booked as one ends. It is one constant on each side: `BOOKING_CUTOFF_MINUTES`.
+- **Freeing** stays possible until the start itself. Halls follow the same 5 minutes.
+- **The four built-in types** can't be renamed or deleted. An added type can be deleted once no facility has it.
+- **"Facilities" is now "Manage Facilities".** The admin's list of hall bookings is now **Hall Bookings**, because **Halls** is where the admin books one.
+- **Accounts from before names were required** keep working and are shown by user ID until the admin adds a name.
+- A person can hold one place plus one of **each type** of equipment per period.
 
 ## Still open
 

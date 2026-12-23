@@ -5,18 +5,21 @@ const Semester = require('../models/Semester');
 const TimetableEntry = require('../models/TimetableEntry');
 const AppError = require('../lib/AppError');
 const { todayStr } = require('../lib/campusTime');
+const { KINDS } = require('../constants/facilityTypes');
+const { getType } = require('./facilityTypes');
 
 const OPEN_REQUEST = { $in: ['pending', 'accepted'] };
-const HAS_CAPACITY = ['room', 'lab', 'hall'];
 
-/** Rooms, labs and halls need a number of seats; projectors have none. */
-function checkCapacity(type, capacity) {
-  if (HAS_CAPACITY.includes(type) && !capacity) throw AppError.badRequest('Enter the capacity (number of seats)');
-  if (!HAS_CAPACITY.includes(type) && capacity) throw AppError.badRequest(`A ${type} has no capacity`);
+/** Places and halls need a number of seats; equipment has none. 400 for a type that doesn't exist. */
+async function checkCapacity(typeKey, capacity) {
+  const type = await getType(typeKey);
+  const hasSeats = type.kind !== KINDS.EQUIPMENT;
+  if (hasSeats && !capacity) throw AppError.badRequest('Enter the capacity (number of seats)');
+  if (!hasSeats && capacity) throw AppError.badRequest(`A ${type.name.toLowerCase()} has no capacity`);
 }
 
 async function createFacility({ name, type, bookable = true, location = '', capacity = null, features = [] }) {
-  checkCapacity(type, capacity);
+  await checkCapacity(type, capacity);
   return Facility.create({ name, type, bookable, location, capacity, features });
 }
 
@@ -33,7 +36,7 @@ async function renameEverywhere(oldName, name) {
 async function updateFacility(id, changes) {
   const facility = await Facility.findById(id);
   if (!facility) throw AppError.notFound('Facility not found');
-  if (changes.capacity !== undefined) checkCapacity(facility.type, changes.capacity);
+  if (changes.capacity !== undefined) await checkCapacity(facility.type, changes.capacity);
   const oldName = facility.name;
   facility.set(changes);
   await facility.save(); // a name already in use fails on the unique index (409)
@@ -43,7 +46,7 @@ async function updateFacility(id, changes) {
 
 /** What still uses a facility from today on: bookings, weekly classes and open hall requests. */
 async function futureUse(facility, today) {
-  if (facility.type === 'hall') {
+  if ((await getType(facility.type)).kind === KINDS.HALL) {
     return { bookings: 0, classes: 0, requests: await HallRequest.countDocuments({ hallName: facility.name, date: { $gte: today }, status: OPEN_REQUEST }) };
   }
   const openSemesters = await Semester.distinct('_id', { endDate: { $gte: today } });

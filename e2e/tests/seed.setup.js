@@ -38,11 +38,11 @@ test('seed the shared data', async () => {
   const register = (userId, role, extra) => must(admin, 'POST', '/register', { userId, password: PASSWORD, role, email: `${userId}@example.test`, ...extra })
   await register('fac1', 'faculty', { name: 'Dr. Meena' })
   await register('fac2', 'faculty', { name: 'Dr. Arjun' })
-  await register('csea1', 'csea')
+  await register('csea1', 'csea', { name: 'Ravi Menon' })
   // rep1 and rep2 represent the same class; rep3 another one.
-  await register('rep1', 'student_rep', { program: 'BE CSE', year: 2, batch: 'P' })
-  await register('rep2', 'student_rep', { program: 'BE CSE', year: 2, batch: 'P' })
-  await register('rep3', 'student_rep', { program: 'BE CSE', year: 2, batch: 'Q' })
+  await register('rep1', 'student_rep', { name: 'Asha Kumar', program: 'BE CSE', year: 2, batch: 'P' })
+  await register('rep2', 'student_rep', { name: 'Vikram Rao', program: 'BE CSE', year: 2, batch: 'P' })
+  await register('rep3', 'student_rep', { name: 'Nila Devi', program: 'BE CSE', year: 2, batch: 'Q' })
 
   // Batch P: CS101 by fac1 in KP101 in periods 1 and 3 every weekday, and its lab in period 5 on Mon/Wed/Fri.
   const rep1 = await tokenOf('rep1')

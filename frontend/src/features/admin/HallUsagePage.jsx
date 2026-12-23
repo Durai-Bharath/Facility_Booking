@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
+import { hallTypeKeys, useFacilityTypes } from '../../app/facilityTypes'
 import { formatDate, hasStarted } from '../../lib/campusTime'
 import { getErrorMessage } from '../../lib/errors'
 import { useApi } from '../../hooks/useApi'
@@ -16,10 +17,12 @@ import { adminFreeHall } from './api'
 
 /** Hall bookings on a date; the admin can withdraw one. */
 export default function HallUsagePage() {
+  const { types } = useFacilityTypes()
+  const typeKeys = useMemo(() => hallTypeKeys(types), [types])
   const setup = useApi(async () => {
-    const [dates, halls] = await Promise.all([getBookableDates(), getHalls()])
+    const [dates, halls] = await Promise.all([getBookableDates(), getHalls(typeKeys)])
     return { dates, halls: halls.sort((a, b) => a.name.localeCompare(b.name)) }
-  }, [])
+  }, [typeKeys])
 
   return (
     <div className="mx-auto max-w-5xl">
@@ -27,7 +30,7 @@ export default function HallUsagePage() {
       <QueryView
         query={setup} loadingMessage="Loading halls..." errorTitle="Could not load the halls"
         isEmpty={d => d.dates.length === 0 || d.halls.length === 0}
-        empty={<EmptyState title="No halls to show">Add a hall under Facilities first.</EmptyState>}
+        empty={<EmptyState title="No halls to show">Add a hall under Manage Facilities first.</EmptyState>}
       >
         {({ dates, halls }) => <Usage dates={dates} halls={halls} />}
       </QueryView>
@@ -45,7 +48,7 @@ function Usage({ dates, halls }) {
   const withdraw = async (hall, booking) => {
     const ok = await confirm({
       title: `Withdraw the booking of ${hall.name}?`,
-      message: `${booking.startTime}–${booking.endTime} (${booking.eventName || 'event'}) by ${booking.bookedBy} is cancelled and the hall released.`,
+      message: `${booking.startTime}–${booking.endTime} (${booking.eventName || 'event'}) by ${booking.bookedByName} is cancelled and the hall released.`,
       confirmLabel: 'Withdraw booking',
       danger: true,
     })
@@ -98,7 +101,7 @@ function HallCard({ hall, bookings, date, busy, onWithdraw }) {
                 <span className="w-28 shrink-0 tabular-nums">{b.startTime}–{b.endTime}</span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium">{b.eventName || 'Event'}</span>
-                  <span className="block truncate text-xs text-slate-600">{b.bookedBy}</span>
+                  <span className="block truncate text-xs text-slate-600">{b.bookedByName}</span>
                 </span>
                 {!hasStarted(date, b.startTime) && (
                   <Button size="sm" variant="danger-ghost" disabled={busy} onClick={() => onWithdraw(b)} aria-label={`Withdraw ${hall.name} booking at ${b.startTime}`}>Withdraw</Button>

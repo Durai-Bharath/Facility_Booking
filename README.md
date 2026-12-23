@@ -19,9 +19,9 @@ A full-stack web application for booking and managing university facilities: cla
 
 ## Features
 
-- **Booking:** separate pages for classrooms, labs, projectors and halls. A slot can be used only once (enforced by the database), only for future periods, and within 60 days (today plus the next 6 days for student reps). All dates use India time (IST).
+- **Booking:** separate pages for classrooms, labs, projectors, halls and any facility type the admin adds. A slot can be used only once (enforced by the database), until 5 minutes before the period starts, and within 60 days (today plus the next 6 days for student reps; no limit for admins). All dates use India time (IST).
 - **Class timetables:** the student reps of a class, or the admin, fill in its weekly classes from dropdowns. Each class reserves its room every week of the semester. Reps, the faculty member or the admin can free a single date.
-- **Halls:** faculty book directly; CSEA and student reps send a request with a PDF, which the admin accepts or rejects. Accepted bookings get a PDF receipt.
+- **Halls:** admins and faculty book directly; CSEA and student reps send a request with a PDF, which the admin accepts or rejects. Accepted bookings get a PDF receipt.
 - **Academic setup:** semesters, programs with years and batches, courses, holidays and special working Saturdays
 - **Users:** JWT login, registration one by one or from CSV, several student reps per class, password change, reset by an emailed link, and admin reset
 - **Email notifications:** hall requests and decisions, freed classes and bookings, holidays on booked dates, account and password changes ([who gets what](docs/NOTIFICATIONS.md))
@@ -108,6 +108,7 @@ All variables are described in [`backend/.env.example`](backend/.env.example). T
 | `TRUST_PROXY` | no | Number of proxies in front of the app. Defaults to `1` in production. |
 | `MAIL_USER`, `MAIL_PASS` | no | Gmail address and [App Password](docs/NOTIFICATIONS.md#setting-it-up) (not the account password). Email is off when either is empty. |
 | `ADMIN_USERID`, `ADMIN_PASSWORD`, `ADMIN_EMAIL` | no | Creates the first admin when no admin exists. All three or none. There is no default password. |
+| `ADMIN_NAME` | no | That admin's name (default `Administrator`) |
 | `LOGIN_RATE_LIMIT_MAX`, `LOGIN_RATE_LIMIT_WINDOW_MINUTES` | no | Failed logins allowed per IP + userId (default 10 per 15 minutes) |
 | `LOG_LEVEL` | no | `silent`, `error`, `warn`, `info` (default), `debug` |
 

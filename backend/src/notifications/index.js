@@ -14,11 +14,10 @@ const { createMailer } = require('../lib/mailer');
 const { buildHallReceiptPdf } = require('../lib/receiptPdf');
 const { todayStr } = require('../lib/campusTime');
 const { ROLES } = require('../constants/roles');
+const { displayName, namesOf } = require('../services/people');
 const { templates, render, formatPeriod } = require('./templates');
 
 const ROLE_LABELS = { [ROLES.ADMIN]: 'Admin', [ROLES.CSEA]: 'CSEA', [ROLES.FACULTY]: 'Faculty', [ROLES.STUDENT_REP]: 'Student Rep' };
-
-const nameOf = (user) => user?.name || user?.userId || '';
 
 function createNotifier(config, { mailer = createMailer(config.mail) } = {}) {
   const [appUrl] = config.corsOrigins;
@@ -53,12 +52,13 @@ function createNotifier(config, { mailer = createMailer(config.mail) } = {}) {
     /** A request waits for a decision → every admin. */
     async hallRequested(request) {
       const [requester] = await usersMatching({ userId: request.userId });
-      const label = [nameOf(requester), requester?.name && `(${request.userId})`].filter(Boolean).join(' ') || request.userId;
+      const label = [displayName(requester), requester?.name && `(${request.userId})`].filter(Boolean).join(' ') || request.userId;
       return sendTo(await usersMatching({ role: ROLES.ADMIN }), templates.hallRequested(request, label));
     },
-    /** Booked directly by faculty, or accepted by an admin → the booker, with the receipt. */
+    /** Booked directly by faculty or an admin, or accepted by an admin → the booker, with the receipt. */
     async hallConfirmed(request) {
-      const attachments = [{ filename: 'HallBookingReceipt.pdf', content: await buildHallReceiptPdf(request), contentType: 'application/pdf' }];
+      const bookedBy = (await namesOf([request.userId]))(request.userId);
+      const attachments = [{ filename: 'HallBookingReceipt.pdf', content: await buildHallReceiptPdf(request, bookedBy), contentType: 'application/pdf' }];
       return sendToUser(request.userId, templates.hallConfirmed(request), { attachments });
     },
     hallRejected: (request) => sendToUser(request.userId, templates.hallRejected(request)),
@@ -75,11 +75,11 @@ function createNotifier(config, { mailer = createMailer(config.mail) } = {}) {
     /** A class was freed for one date, or restored → its faculty member and reps. */
     async classFreed(cls, actor) {
       const [by] = await usersMatching({ userId: actor.userId });
-      return sendTo(await classMembers(cls, actor.userId), templates.classFreed(cls, nameOf(by)));
+      return sendTo(await classMembers(cls, actor.userId), templates.classFreed(cls, displayName(by)));
     },
     async classRestored(cls, actor) {
       const [by] = await usersMatching({ userId: actor.userId });
-      return sendTo(await classMembers(cls, actor.userId), templates.classRestored(cls, nameOf(by)));
+      return sendTo(await classMembers(cls, actor.userId), templates.classRestored(cls, displayName(by)));
     },
     /** Dates became holidays → everyone with a booking or open hall request on one of them. */
     async holidaysAdded(dates, label) {

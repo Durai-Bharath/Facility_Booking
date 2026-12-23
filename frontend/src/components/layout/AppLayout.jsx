@@ -1,7 +1,9 @@
 import { Suspense, useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../../app/auth'
-import { navItemsFor, routeFor, titleFor } from '../../app/routes'
+import { useFacilityTypes } from '../../app/facilityTypes'
+import { navItemsFor } from '../../app/routes'
+import { usePageTitle } from '../../app/usePageTitle'
 import { roleLabel } from '../../constants/roles'
 import ErrorBoundary from '../../app/ErrorBoundary'
 import LoadingSpinner from '../ui/LoadingSpinner'
@@ -23,12 +25,13 @@ export default function AppLayout() {
   const { user, logout } = useAuth()
   const { pathname } = useLocation()
   const [menuOpen, setMenuOpen] = useState(false)
-  const items = navItemsFor(user.role)
-  const route = routeFor(pathname)
+  const { types } = useFacilityTypes()
+  const items = navItemsFor(user.role, types)
+  const title = usePageTitle()
 
   useEffect(() => {
-    document.title = route ? `${titleFor(route, user.role)} · ${APP_NAME}` : APP_NAME
-  }, [route, user.role])
+    document.title = title ? `${title} · ${APP_NAME}` : APP_NAME
+  }, [title])
 
   // Close the drawer after navigating.
   useEffect(() => { setMenuOpen(false) }, [pathname])
@@ -62,8 +65,8 @@ export default function AppLayout() {
         <img src={logo} alt="" width="32" height="32" className="h-8 w-8" />
         <span className="font-semibold text-slate-900">{APP_NAME}</span>
         <div className="ml-auto min-w-0 text-right leading-tight">
-          <p className="truncate text-sm font-semibold text-slate-900">{user.userId}</p>
-          <p className="text-xs text-slate-600">{roleLabel(user.role)}</p>
+          <p className="truncate text-sm font-semibold text-slate-900">{user.name || user.userId}</p>
+          <p className="truncate text-xs text-slate-600">{[user.name && user.userId, roleLabel(user.role)].filter(Boolean).join(' · ')}</p>
         </div>
       </header>
 

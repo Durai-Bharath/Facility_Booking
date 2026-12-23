@@ -50,6 +50,15 @@ describe('faculty book halls directly', () => {
     }
   });
 
+  it('works the same for the admin, with no limit on how far ahead', async () => {
+    expect((await sendHall('admin1', { date: '2027-06-01' }).expect(200)).body.status).toBe('accepted');
+    await requestHall('csea1').expect(200);
+    await sendHall('admin1').expect(200);
+    expect((await sendHall('fac1')).status).toBe(409);
+    const list = (await request(app).get('/api/hall-requests').set(as('admin1')).expect(200)).body;
+    expect(list.map((r) => [r.userId, r.status]).sort()).toEqual([['admin1', 'accepted'], ['admin1', 'accepted'], ['csea1', 'rejected']]);
+  });
+
   it('rejects the pending requests it overlaps, and no others', async () => {
     await pendingHalls(3); // 10–12, 11–13, 12–14
     await sendHall('fac1', { startTime: '10:30', endTime: '12:00' }).expect(200);

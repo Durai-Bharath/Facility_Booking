@@ -31,7 +31,7 @@ app.js            helmet → CORS allow-list → JSON (1 MB) → /health → /ap
 |---|---|
 | `services/schedule.js` | What happens on a date: the calendar (holidays, special Saturdays), the semester, and which timetabled classes take place. Worked out on demand; nothing is generated. Also lets existing bookings win over classes added later. |
 | `services/timetable.js` | Class timetables: who may edit which class, dropdown choices, clash checks, freeing and restoring one date. |
-| `services/booking.js` | Booking and freeing rooms, labs and projectors: working day, period not yet started, the role's window, one room or lab plus one projector per period. Also the "who uses what" view and My Day. |
+| `services/booking.js` | Booking and freeing rooms, labs and projectors: working day, booking closes 5 minutes before the start, the role's window, one place plus one of each type of equipment per period (not for admins). Also the "who uses what" view and My Day. |
 | `services/requests.js` | Halls: direct booking by faculty, requests by CSEA and student reps, and the admin's decision, all under a lock (accepting rejects overlapping pending requests). |
 | `services/classes.js` | Programs, and classes as program + year + batch. |
 | `services/facilities.js`, `services/accounts.js` | Creating, editing (including renaming everywhere) and guarded deleting of facilities and users. |
@@ -70,7 +70,7 @@ main.jsx → App.jsx         BrowserRouter, AuthProvider, FeedbackProvider, Erro
 Classrooms page ──POST /api/bookings {date, periodNo, facilityName, type}──▶ routes/bookRoutes.js
    auth → requirePermission('book') → validate(schemas.booking.create)
    └─▶ services/booking.book(user, …)
-         working day? period not started? within the role's window? facility bookable?
+         working day? at least 5 minutes to the start? within the role's window? facility bookable?
          user (or their class) already has a room/lab, or a projector, then?
          under the facility's lock:
            does a timetabled class use it on that date?

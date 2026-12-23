@@ -9,7 +9,7 @@ The administrator accepts or rejects each request.
 
 ![Requesting a hall](images/hall-request.jpg)
 
-A request is refused if the date is a holiday, the time has already started, or a confirmed booking already holds that time. Faculty book halls directly, so a faculty booking for the same time rejects your pending request.
+A request is refused if the date is a holiday, the time has already started, or a confirmed booking already holds that time. Faculty and administrators book halls directly, so their booking for the same time rejects your pending request.
 
 ## My Requests
 

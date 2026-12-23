@@ -15,7 +15,7 @@ const timetableEntrySchema = new mongoose.Schema(
     courseCode: { type: String, required: true },
     facultyId: { type: String, required: true },
     facilityName: { type: String, required: true },
-    facilityType: { type: String, required: true, enum: ['room', 'lab'] },
+    facilityType: { type: String, required: true },
   },
   { timestamps: true },
 );

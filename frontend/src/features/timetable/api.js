@@ -4,6 +4,7 @@ const body = res => res.data
 
 export const getSemesters = () => api.get('/semesters').then(body)
 export const getPrograms = () => api.get('/programs').then(body)
+export const getCourses = () => api.get('/courses').then(body)
 /** classKey is left out by student reps: the server gives them their own class. */
 export const getTimetable = (semesterId, classKey) => api.get('/timetable', { params: { semesterId, classKey } }).then(body)
 /**

@@ -55,6 +55,11 @@ test('everyone: sign in, account', async ({ page }) => {
 test('faculty screens', async ({ page }) => {
   await shots(page, 'fac1', [['/home', 'home-faculty'], ['/booking', 'my-schedule', full], ['/book/room', 'academic-booking', full], ['/messages', 'my-event-bookings']])
   await page.goto('/book/room')
+  await page.getByRole('button', { name: 'Book KP102 period 5' }).click()
+  await page.getByLabel('Program').selectOption({ label: 'BE CSE' })
+  await page.waitForTimeout(300)
+  await shot(page, 'academic-details')
+  await page.getByRole('button', { name: 'Cancel' }).click()
   await page.getByRole('button', { name: 'Free KP101 period 1' }).click()
   await expect(page.getByRole('alertdialog')).toBeVisible()
   await page.waitForTimeout(300) // let the backdrop finish painting

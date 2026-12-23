@@ -139,10 +139,10 @@ const NOTES = {
 /** What a class or booking is called, and the line under it. A room booked for a course is an extra class. */
 function describe(item, type) {
   const by = item.mine ? 'Booked by you' : `Booked by ${item.bookedByName}`
-  if (item.kind === 'booking' && type?.kind === KINDS.EQUIPMENT) return { title: `${type.name} ${item.facilityName}`, details: [item.courseCode && `For ${item.courseCode}`, by] }
+  if (item.kind === 'booking' && type?.kind === KINDS.EQUIPMENT) return { title: `${type.name} ${item.facilityName}`, details: [item.courseCode && `For ${item.courseCode}`, item.classLabel, by] }
   if (item.kind === 'class') return { title: `${item.courseCode} ${item.courseName}`, details: [item.facilityName, ...(item.equipment || []), item.bookedByName, item.classLabel] }
   if (item.courseCode) return { title: `${item.courseCode} ${item.courseName}`, details: ['Extra class', item.facilityName, item.facultyName, item.classLabel, by] }
-  return { title: `Booking: ${item.facilityName}`, details: [by] }
+  return { title: `Booking: ${item.facilityName}`, details: [item.classLabel, by] }
 }
 
 function Item({ item, addLabel, onAdd, release }) {

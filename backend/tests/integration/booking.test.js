@@ -56,6 +56,43 @@ describe('one booking per slot', () => {
   });
 });
 
+describe('course and class of a faculty or admin booking', () => {
+  const plain = (userId, fields) => call(userId, 'post', '/bookings', { date: WED, periodNo: 4, facilityName: 'R1', ...fields });
+
+  it('are optional, each on its own', async () => {
+    await plain('fac1').expect(201);
+    await plain('fac1', { periodNo: 5, courseCode: 'CS102' }).expect(201);
+    await plain('fac1', { periodNo: 6, classKey: campus.classP }).expect(201);
+    const rows = (await usage('admin1')).R1.usage;
+    expect(rows.map((r) => [r.courseCode, r.classLabel])).toEqual([['', ''], ['CS102', ''], ['', 'BE CSE · Year 2 · Batch P']]);
+  });
+
+  it("show the booking to the class's reps, who are then busy but can't free it", async () => {
+    const { id } = (await plain('admin1', { courseCode: 'CS102', classKey: campus.classP }).expect(201)).body;
+    const [item] = (await call('repP1', 'get', `/my-day?date=${WED}`).expect(200)).body.items;
+    expect(item).toMatchObject({ id, courseCode: 'CS102', mine: false, canFree: false });
+    expect((await call('repQ1', 'get', `/my-day?date=${WED}`).expect(200)).body.items).toEqual([]);
+    expect((await book('repP1', { facilityName: 'R2' })).body.error).toMatch(/Your class already has a room/);
+    await call('repP1', 'delete', `/bookings/${id}`).expect(403);
+  });
+
+  it('must exist, and a rep cannot book for another class', async () => {
+    expect((await plain('fac1', { courseCode: 'NOPE' })).body.error).toMatch(/not in the course list/);
+    expect((await plain('fac1', { classKey: 'ffffffffffffffffffffffff|1|' })).body.error).toMatch(/class does not exist/);
+    expect((await plain('fac1', { classKey: campus.classP.replace('|2|', '|6|') })).status).toBe(400);
+    await book('repP1', { classKey: campus.classQ }).expect(201);
+    expect((await Reservation.findOne().lean()).classKey).toBe(campus.classP);
+  });
+
+  it('keep the program from being deleted while a booking is coming up', async () => {
+    const program = (await call('admin1', 'post', '/programs', { name: 'MCA', years: 2, batches: [] }).expect(201)).body;
+    await plain('fac1', { date: '2026-12-21', classKey: `${program._id}|1|` }).expect(201);
+    expect((await call('admin1', 'delete', `/programs/${program._id}`)).body.code).toBe('PROGRAM_IN_USE');
+    freezeTime('2026-12-22T00:30:00+05:30');
+    await call('admin1', 'delete', `/programs/${program._id}`).expect(200);
+  });
+});
+
 describe('booking rules', () => {
   it('needs a bookable facility and a working day', async () => {
     expect((await book('fac1', { facilityName: 'NOPE' })).status).toBe(404);

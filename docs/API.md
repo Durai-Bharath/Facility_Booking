@@ -122,11 +122,11 @@ A. Body: `{ name, years, batches? }` (`years` 1–6; no batches means one class 
 
 ### `PUT /api/programs/:id`
 
-A. Body: any of `{ name, years, batches }`. Removing a year or batch that reps or timetables use gives `409 PROGRAM_IN_USE`.
+A. Body: any of `{ name, years, batches }`. Removing a year or batch that reps, timetables or upcoming bookings use gives `409 PROGRAM_IN_USE`.
 
 ### `DELETE /api/programs/:id`
 
-A. `409 PROGRAM_IN_USE` while reps or timetables use it.
+A. `409 PROGRAM_IN_USE` while reps, timetables or upcoming bookings use it.
 
 ### `GET /api/courses`
 
@@ -227,7 +227,7 @@ Any facility, halls and equipment included, for one period on one date. The rule
 
 ### `POST /api/bookings`
 
-A F R. Body: `{ date, periodNo, facilityName }`; student reps also send `courseCode` and `facultyId` (an extra class). A rep gets `403` for a hall and sends `POST /class-requests` instead. Returns `201 { message, id }`.
+A F R. Body: `{ date, periodNo, facilityName }`; student reps also send `courseCode` and `facultyId` (an extra class); faculty and admins may send `courseCode` and `classKey` (see `/users`), each optional. The reps of that class then see the booking. Unknown ones give `400`. For reps `classKey` is always their own class. A rep gets `403` for a hall and sends `POST /class-requests` instead. Returns `201 { message, id }`.
 
 ### `DELETE /api/bookings/:id`
 

@@ -4,11 +4,13 @@ import userEvent from '@testing-library/user-event'
 import { renderPage } from '../../test/renderPage'
 import { BUILT_IN_TYPES } from '../../app/facilityTypes'
 import * as adminApi from '../admin/api'
+import * as timetableApi from '../timetable/api'
 import FacilityGridPage from './FacilityGridPage'
 import * as bookingApi from './api'
 
 vi.mock('./api', () => ({ getAllFacilities: vi.fn(), getBookableDates: vi.fn(), getUsage: vi.fn(), createBooking: vi.fn(), freeBooking: vi.fn(), freeClassOn: vi.fn(), restoreClassOn: vi.fn() }))
 
+vi.mock('../timetable/api', () => ({ getCourses: vi.fn(), getPrograms: vi.fn() }))
 vi.mock('../admin/api', () => ({ decideRequest: vi.fn() }))
 
 const page = key => <FacilityGridPage type={BUILT_IN_TYPES.find(t => t.key === key)} />
@@ -27,6 +29,8 @@ beforeEach(() => {
   bookingApi.getAllFacilities.mockResolvedValue([{ name: 'R1', type: 'room', capacity: 60 }, { name: 'LAB1', type: 'lab', capacity: 30 }, { name: 'P1', type: 'projector' }])
   bookingApi.getBookableDates.mockResolvedValue(['2026-12-21', '2026-12-22'])
   bookingApi.getUsage.mockResolvedValue(used)
+  timetableApi.getCourses.mockResolvedValue([{ code: 'CS101', name: 'DBMS' }])
+  timetableApi.getPrograms.mockResolvedValue([{ _id: 'be', name: 'BE CSE', years: 4, batches: ['P', 'Q'] }])
 })
 afterEach(() => vi.useRealTimers())
 
@@ -47,10 +51,36 @@ describe('facility grids', () => {
     expect(screen.queryByRole('button', { name: 'Free R1 period 3' })).not.toBeInTheDocument()
 
     await ui.click(screen.getByRole('button', { name: 'Book R1 period 5, 1 pending' }))
+    const dialog = within(screen.getByRole('dialog', { name: 'Book R1' }))
+    expect(dialog.getByText(/1 pending request for this time/)).toBeInTheDocument()
+    await ui.click(dialog.getByRole('button', { name: 'Book' })) // course and class left out
     expect(bookingApi.createBooking).toHaveBeenCalledWith({ date: '2026-12-21', periodNo: 5, facilityName: 'R1' })
     await ui.click(await screen.findByRole('button', { name: 'Free R1 period 4' }))
     await ui.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Free' }))
     expect(bookingApi.freeBooking).toHaveBeenCalledWith('b1')
+  })
+
+  it('takes an optional course and class; a started class must be complete', async () => {
+    const ui = userEvent.setup()
+    bookingApi.createBooking.mockRejectedValueOnce({ response: { status: 409, data: { error: 'R1 is already booked for this period' } } }).mockResolvedValue({})
+    renderPage(page('room'), { user: { userId: 'admin1', role: 'admin' }, path: '/book/room' })
+    await ui.click(await screen.findByRole('button', { name: 'Book R1 period 1' }))
+    const dialog = within(screen.getByRole('dialog', { name: 'Book R1' }))
+    await ui.selectOptions(dialog.getByLabelText('Course (optional)'), 'CS101')
+    await ui.selectOptions(dialog.getByLabelText('Program'), 'be')
+    await ui.click(dialog.getByRole('button', { name: 'Book' }))
+    expect(dialog.getByText('Choose a year.')).toBeInTheDocument()
+    expect(dialog.getByText('Choose a batch.')).toBeInTheDocument()
+    expect(bookingApi.createBooking).not.toHaveBeenCalled()
+
+    await ui.selectOptions(dialog.getByLabelText('Year'), '2')
+    await ui.selectOptions(dialog.getByLabelText('Batch'), 'Q')
+    await ui.click(dialog.getByRole('button', { name: 'Book' }))
+    expect(await dialog.findByText('R1 is already booked for this period')).toBeInTheDocument()
+    await ui.click(dialog.getByRole('button', { name: 'Book' }))
+    expect(await screen.findByText(/^R1 booked for/)).toBeInTheDocument()
+    expect(bookingApi.createBooking).toHaveBeenLastCalledWith({ date: '2026-12-21', periodNo: 1, facilityName: 'R1', courseCode: 'CS101', classKey: 'be|2|Q' })
+    expect(screen.queryByRole('dialog', { name: 'Book R1' })).not.toBeInTheDocument()
   })
 
   it('lets the admin book as well as free', async () => {

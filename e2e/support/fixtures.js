@@ -53,4 +53,12 @@ function gridCell(page, facility, period) {
   return page.getByRole('row', { name: new RegExp(`^${facility}\\b`) }).getByRole('cell').nth(period - 1)
 }
 
-module.exports = { test, expect: base.expect, signIn, newUserPage, confirmDialog, toast, periodRow, gridCell }
+/** Academic Booking: choose a free period, fill in the optional choices ({ label: option }) and book it. */
+async function bookPeriod(page, facility, periodNo, choices = {}) {
+  await page.getByRole('button', { name: `Book ${facility} period ${periodNo}` }).click()
+  const dialog = page.getByRole('dialog', { name: `Book ${facility}` })
+  for (const [label, option] of Object.entries(choices)) await dialog.getByLabel(label).selectOption(option)
+  await dialog.getByRole('button', { name: 'Book', exact: true }).click()
+}
+
+module.exports = { test, expect: base.expect, signIn, newUserPage, confirmDialog, toast, periodRow, gridCell, bookPeriod }

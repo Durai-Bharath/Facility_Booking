@@ -93,7 +93,7 @@ A class may have several entries in one period, so there is no unique index on `
 
 ### `reservations`
 
-Academic bookings made by users, of any facility: `{ facilityName, type, date, periodNo, bookedBy, classKey, courseCode, facultyId }`. The last three are set for a student rep's extra class; the class's other reps and the faculty member see it.
+Academic bookings made by users, of any facility: `{ facilityName, type, date, periodNo, bookedBy, classKey, courseCode, facultyId }`. The last three are set for a student rep's extra class. Faculty and admins may set `classKey` and `courseCode`, each optional. The class's reps and the faculty member see the booking.
 
 `unique_slot` on `{facilityName, date, periodNo}` makes the database refuse a second booking of a slot, even when two arrive at the same moment. A clash with a timetabled class or an event is checked in code, under a lock per facility that both sides take.
 

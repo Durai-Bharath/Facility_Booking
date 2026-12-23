@@ -12,13 +12,13 @@ const { facilityLock } = require('../lib/lock');
 const { KINDS } = require('../constants/facilityTypes');
 const { PERIOD_TIMES, timesOverlap } = require('../constants/periods');
 const { ROLES } = require('../constants/roles');
-const { classLabeller } = require('./classes');
+const { classFromKey, classLabeller } = require('./classes');
 const { getType, listTypes } = require('./facilityTypes');
 const { recordHistory } = require('./history');
 const { pendingOn, rejectBlocked } = require('./pending');
 const { namesOf } = require('./people');
 const schedule = require('./schedule');
-const { checkCourseAndFaculty, choiceLists, describeEntries, mayFree } = require('./timetable');
+const { checkCourse, checkCourseAndFaculty, choiceLists, describeEntries, mayFree } = require('./timetable');
 
 /** How many days ahead each role may book or request (Q4). Today counts as day 0. */
 const BOOKING_WINDOW_DAYS = { [ROLES.STUDENT_REP]: 6, [ROLES.ADMIN]: Infinity };
@@ -118,6 +118,9 @@ async function checkSlot(user, slot) {
     if (!user.classKey) throw AppError.badRequest('Your account has no class yet. Ask the administrator to set it.');
     if (!courseCode || !facultyId) throw AppError.badRequest('Choose the course and the faculty member');
     await checkCourseAndFaculty(slot);
+  } else {
+    if (courseCode) await checkCourse(courseCode);
+    if (slot.classKey) await classFromKey(slot.classKey);
   }
   await assertNotBusy(user, slot, await getType(facility.type));
   return facility;
@@ -126,12 +129,12 @@ async function checkSlot(user, slot) {
 const taken = (facilityName) => AppError.conflict(`${facilityName} is already booked for this period`);
 
 /** Stores a booking checked by checkSlot(), under the facility's lock; the unique index is the last line of defence. */
-async function reserve(user, { date, periodNo, courseCode = '', facultyId = '' }, facility) {
+async function reserve(user, { date, periodNo, courseCode = '', facultyId = '', classKey = user.classKey || '' }, facility) {
   const { name, type } = facility;
   const result = await facilityLock(name, async () => {
     if (await schedule.isTaken(name, date, PERIOD_TIMES[periodNo - 1])) throw taken(name);
     try {
-      const reservation = await Reservation.create({ facilityName: name, type, date, periodNo, bookedBy: user.userId, classKey: user.classKey || '', courseCode, facultyId });
+      const reservation = await Reservation.create({ facilityName: name, type, date, periodNo, bookedBy: user.userId, classKey, courseCode, facultyId });
       return { reservation, rejected: await rejectBlocked([name]) };
     } catch (err) {
       if (err.code === 11000) throw taken(name);
@@ -144,10 +147,11 @@ async function reserve(user, { date, periodNo, courseCode = '', facultyId = '' }
 
 /**
  * Book a facility for a class. Returns { reservation, rejected }: rejected are the pending requests it overrode.
- * Student reps name the course and faculty member, and send a request for a hall instead (requests.js).
+ * Student reps name the course and faculty member, always book for their own class, and send a request for a hall
+ * instead (requests.js). Faculty and admins may name a course and a class; the class's reps then see the booking.
  */
-async function book(user, { date, periodNo, facilityName, courseCode, facultyId }) {
-  const slot = { date, periodNo, facilityName, ...(user.role === ROLES.STUDENT_REP && { courseCode, facultyId }) };
+async function book(user, { date, periodNo, facilityName, courseCode, facultyId, classKey }) {
+  const slot = { date, periodNo, facilityName, courseCode, ...(user.role === ROLES.STUDENT_REP ? { facultyId } : { classKey }) };
   const facility = await checkSlot(user, slot);
   if (user.role === ROLES.STUDENT_REP && (await getType(facility.type)).kind === KINDS.HALL) {
     throw AppError.forbidden(`${facilityName} needs the administrator's approval. Send a request instead.`);

@@ -212,6 +212,14 @@ These replace the hall rules above, "Booking pages" (one page per type) and "eac
 
 Detail I chose: **My Schedule stays for both faculty and student reps.** It is the only page where faculty see their whole day, and where a rep sees freed dates and extra classes together.
 
+## Course and class of an academic booking (2026-12-23)
+
+Faculty and the admin can choose the **course** and the **class** (program, year, batch) when they book in Academic Booking. Neither is required. Details I chose:
+
+- **Year is included**, because program and batch alone don't say which class. If a program is chosen, year and batch are needed too.
+- **The class's reps see the booking** in My Schedule and Class Timetable and count as busy in that period, but only the booker and the admin can free it.
+- **No clash check** against the class's own timetable: a class may have two things in one period, as with electives.
+
 ## Still open
 
 Nothing.

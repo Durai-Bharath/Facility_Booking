@@ -1,4 +1,4 @@
-const { test, expect, signIn, newUserPage, confirmDialog, toast, periodRow, gridCell } = require('../support/fixtures')
+const { test, expect, signIn, newUserPage, confirmDialog, toast, periodRow, gridCell, bookPeriod } = require('../support/fixtures')
 const { day, tokenOf, call, must } = require('../support/api')
 const { pickDate, showMonth, dayLabel } = require('../support/ui')
 
@@ -20,7 +20,7 @@ test.describe('Academic booking', () => {
     const date = day(1) // Tuesday
     await signIn(page, 'fac1', '/book/room')
     await pickDate(page, date)
-    await page.getByRole('button', { name: 'Book KP102 period 2' }).click()
+    await bookPeriod(page, 'KP102', 2)
     await expect(toast(page, 'KP102 booked')).toBeVisible()
     await expect(gridCell(page, 'KP102', 2)).toContainText('Dr. Meena')
 
@@ -45,10 +45,26 @@ test.describe('Academic booking', () => {
     await confirmDialog(other, 'Free')
     await expect(toast(other, 'Booking freed')).toBeVisible()
     for (const room of ['KP102', 'KP103']) {
-      await other.getByRole('button', { name: `Book ${room} period 8` }).click()
+      await bookPeriod(other, room, 8)
       await expect(gridCell(other, room, 8)).toContainText('Administrator')
     }
     await other.context().close()
+  })
+
+  test('a course and class can be named; the class\'s reps then see the booking', async ({ page, browser }) => {
+    const date = day(3)
+    await signIn(page, 'fac2', '/book/room')
+    await pickDate(page, date)
+    await bookPeriod(page, 'KP103', 6, { 'Course (optional)': 'CS201', Program: { label: 'BE CSE' }, Year: '2', Batch: 'P' })
+    await expect(toast(page, 'KP103 booked')).toBeVisible()
+    await expect(gridCell(page, 'KP103', 6)).toContainText('CS201')
+    await expect(gridCell(page, 'KP103', 6)).toContainText('BE CSE · Year 2 · Batch P')
+
+    const rep = await newUserPage(browser)
+    await signIn(rep, 'rep1', `/booking?date=${date}`)
+    await expect(periodRow(rep, 6)).toContainText('KP103')
+    await expect(periodRow(rep, 6).getByRole('button', { name: /^Free KP103/ })).toHaveCount(0)
+    await rep.context().close()
   })
 
   test('two people booking the same slot: the second is refused and sees who has it', async ({ page, browser }) => {
@@ -59,11 +75,11 @@ test.describe('Academic booking', () => {
     await signIn(other, 'fac1', '/book/room')
     await pickDate(other, date)
     await expect(page.getByRole('button', { name: 'Book KP103 period 4' })).toBeVisible()
-    await other.getByRole('button', { name: 'Book KP103 period 4' }).click()
+    await bookPeriod(other, 'KP103', 4)
     await expect(toast(other, 'KP103 booked')).toBeVisible()
 
-    await page.getByRole('button', { name: 'Book KP103 period 4' }).click()
-    await expect(toast(page, /already/i)).toBeVisible()
+    await bookPeriod(page, 'KP103', 4)
+    await expect(page.getByRole('dialog', { name: 'Book KP103' })).toContainText(/already/i)
     await expect(gridCell(page, 'KP103', 4)).toContainText('Dr. Meena')
     await other.context().close()
   })
@@ -137,7 +153,7 @@ test.describe('My Schedule', () => {
     await add()
     await dialog.getByLabel('Equipment').selectOption('P2')
     await dialog.getByRole('button', { name: 'Add', exact: true }).click()
-    await expect(periodRow(page, 3)).toContainText('For CS101 · Booked by you')
+    await expect(periodRow(page, 3)).toContainText('For CS101 · BE CSE · Year 2 · Batch P · Booked by you')
     await add()
     await dialog.getByLabel('Equipment').selectOption('P1')
     await dialog.getByRole('button', { name: 'Add', exact: true }).click()

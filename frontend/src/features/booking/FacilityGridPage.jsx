@@ -4,9 +4,7 @@ import { useAuth } from '../../app/auth'
 import { typeLabel } from '../../app/facilityTypes'
 import { ROLES } from '../../constants/roles'
 import { BOOKING_CUTOFF_MINUTES, bookingClosed, formatDate, hasStarted, inBookingWindow, timesOverlap } from '../../lib/campusTime'
-import { getErrorMessage } from '../../lib/errors'
 import { useApi } from '../../hooks/useApi'
-import { useToast } from '../../components/ui/feedback'
 import Button from '../../components/ui/Button'
 import CampusDatePicker from '../../components/ui/CampusDatePicker'
 import Card from '../../components/ui/Card'
@@ -16,7 +14,9 @@ import PendingBadge from '../../components/ui/PendingBadge'
 import PageHeader from '../../components/layout/PageHeader'
 import { TextField } from '../../components/ui/Field'
 import { EmptyState, QueryView } from '../../components/ui/States'
-import { createBooking, getAllFacilities, getBookableDates, getUsage } from './api'
+import { getCourses, getPrograms } from '../timetable/api'
+import BookPeriodDialog from './BookPeriodDialog'
+import { getAllFacilities, getBookableDates, getUsage } from './api'
 import { facilitySummary, matchesFilter, roomFilterChips } from './facilityFilters'
 import { defaultBookingDate } from './today'
 import { useRelease } from './useRelease'
@@ -31,8 +31,10 @@ export default function FacilityGridPage({ type, picker }) {
   const { role } = user
   const noun = typeLabel(type).toLowerCase()
   const setup = useApi(async () => {
-    const [dates, facilities] = await Promise.all([getBookableDates(), getAllFacilities()])
+    const [dates, facilities, courses, programs] = await Promise.all([getBookableDates(), getAllFacilities(), getCourses(), getPrograms()])
     return {
+      courses,
+      programs,
       dates: dates.filter(d => inBookingWindow(role, d)),
       facilities: facilities.filter(f => f.type === type.key).sort((a, b) => a.name.localeCompare(b.name)),
     }
@@ -53,41 +55,27 @@ export default function FacilityGridPage({ type, picker }) {
         isEmpty={d => d.dates.length === 0 || d.facilities.length === 0}
         empty={<EmptyState title={`No ${noun} to show`}>There is no open date, or nothing of this type that can be booked.</EmptyState>}
       >
-        {({ dates, facilities }) => <Grid type={type.key} dates={dates} facilities={facilities} />}
+        {lists => <Grid type={type.key} {...lists} />}
       </QueryView>
     </div>
   )
 }
 
-function Grid({ type, dates, facilities }) {
-  const toast = useToast()
+function Grid({ type, dates, facilities, courses, programs }) {
   // Kept in the address, so a link can open a date and it stays when the facility type changes.
   const [params, setParams] = useSearchParams()
   const date = dates.includes(params.get('date')) ? params.get('date') : defaultBookingDate(dates)
   const setDate = value => setParams({ date: value }, { replace: true })
   const [filter, setFilter] = useState('')
   const [search, setSearch] = useState('')
-  const [booking, setBooking] = useState(null) // `${name}|${periodNo}` being booked
+  const [booking, setBooking] = useState(null) // { facility, periodNo, pending } while the booking window is open
   const usage = useApi(() => getUsage(date), [date])
   const release = useRelease(date, usage.reload)
   const chips = type === 'room' ? roomFilterChips(facilities) : []
-  const busy = booking !== null || release.busyId !== null
+  const busy = release.busyId !== null
 
   const term = search.trim().toLowerCase()
   const shown = facilities.filter(f => matchesFilter(f, filter) && (!term || f.name.toLowerCase().includes(term)))
-
-  const book = async (facility, periodNo) => {
-    setBooking(`${facility.name}|${periodNo}`)
-    try {
-      await createBooking({ date, periodNo, facilityName: facility.name })
-      toast.success(`${facility.name} booked for ${formatDate(date)}, period ${periodNo}.`)
-    } catch (err) {
-      toast.error(getErrorMessage(err, 'Booking failed.'))
-    } finally {
-      setBooking(null)
-      usage.reload()
-    }
-  }
 
   const renderCell = (byName, f, p) => {
     const during = row => timesOverlap(row.startTime, row.endTime, p.start, p.end)
@@ -101,8 +89,8 @@ function Grid({ type, dates, facilities }) {
       <div className="text-center">
         <Button
           size="sm" variant="ghost" className="w-full"
-          loading={booking === `${f.name}|${p.periodNo}`} disabled={busy}
-          onClick={() => book(f, p.periodNo)} aria-label={`Book ${f.name} period ${p.periodNo}${pending ? `, ${pending} pending` : ''}`}
+          disabled={busy}
+          onClick={() => setBooking({ facility: f, periodNo: p.periodNo, pending })} aria-label={`Book ${f.name} period ${p.periodNo}${pending ? `, ${pending} pending` : ''}`}
         >
           Book
         </Button>
@@ -142,6 +130,7 @@ function Grid({ type, dates, facilities }) {
             </div>
           ))}
       </QueryView>
+      {booking && <BookPeriodDialog {...booking} date={date} courses={courses} programs={programs} onClose={() => setBooking(null)} onChanged={usage.reload} />}
     </div>
   )
 }

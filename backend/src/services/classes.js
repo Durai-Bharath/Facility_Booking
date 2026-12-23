@@ -3,9 +3,11 @@
  * It has no document of its own: classKey identifies it on users, timetable entries and bookings.
  */
 const Program = require('../models/Program');
+const Reservation = require('../models/Reservation');
 const User = require('../models/User');
 const TimetableEntry = require('../models/TimetableEntry');
 const AppError = require('../lib/AppError');
+const { todayStr } = require('../lib/campusTime');
 
 const classKeyOf = (programId, year, batch) => `${programId}|${year}|${batch || ''}`;
 
@@ -59,14 +61,15 @@ async function classLabeller() {
   };
 }
 
-/** Class keys of a program that reps or timetables use, with what uses each. */
+/** The classes of a program that reps, timetables or upcoming bookings use. */
 async function classesInUse(programId) {
   const inProgram = { $regex: `^${programId}\\|` };
-  const [reps, entries] = await Promise.all([
+  const [reps, entries, bookings] = await Promise.all([
     User.distinct('classKey', { classKey: inProgram }),
     TimetableEntry.distinct('classKey', { classKey: inProgram }),
+    Reservation.distinct('classKey', { classKey: inProgram, date: { $gte: todayStr() } }),
   ]);
-  return [...new Set([...reps, ...entries])].map(parseClassKey);
+  return [...new Set([...reps, ...entries, ...bookings])].map(parseClassKey);
 }
 
 /** Saves changes to a program unless they would remove a year or batch that is still used. */
@@ -79,7 +82,7 @@ async function updateProgram(id, changes) {
   );
   if (lost.length) {
     const labels = lost.map((c) => labelOf('', c.year, c.batch)).sort().join(', ');
-    throw new AppError(409, `Student reps or timetables still use ${labels} of ${program.name}. Move or remove them first.`, { code: 'PROGRAM_IN_USE' });
+    throw new AppError(409, `Student reps, timetables or upcoming bookings still use ${labels} of ${program.name}. Move or remove them first.`, { code: 'PROGRAM_IN_USE' });
   }
   program.set({ ...changes });
   return program.save();
@@ -89,7 +92,7 @@ async function deleteProgram(id) {
   const program = await Program.findById(id);
   if (!program) throw AppError.notFound('Program not found');
   if ((await classesInUse(id)).length) {
-    throw new AppError(409, `${program.name} can't be deleted: student reps or timetables still use it.`, { code: 'PROGRAM_IN_USE' });
+    throw new AppError(409, `${program.name} can't be deleted: student reps, timetables or upcoming bookings still use it.`, { code: 'PROGRAM_IN_USE' });
   }
   await program.deleteOne();
 }

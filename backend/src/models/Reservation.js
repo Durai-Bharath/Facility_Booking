@@ -12,9 +12,9 @@ const reservationSchema = new mongoose.Schema(
     date: { type: String, required: true, match: /^\d{4}-\d{2}-\d{2}$/ },
     periodNo: { type: Number, required: true, min: 1, max: 8 },
     bookedBy: { type: String, required: true },
-    // The class a student rep booked for, so its other reps see the booking; '' for everyone else.
+    // The class it is for, so the class's reps see the booking. Always set for student reps; '' when faculty or an admin named none.
     classKey: { type: String, default: '' },
-    // What a student rep booked it for: an extra class of this course by this faculty member.
+    // An extra class of this course (optional for faculty and admins), by this faculty member (student reps only).
     courseCode: { type: String, default: '' },
     facultyId: { type: String, default: '' },
   },

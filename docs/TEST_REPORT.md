@@ -376,3 +376,8 @@ Reported: other users' bookings visible, "Missing fields" when booking, errors l
 - Backend **488 passed**, frontend **140 passed**, lint clean in both.
 - End-to-end: **52 tests, all passed**, in six isolated groups side by side. In the run before, one test failed because it read the decorative "3 pages" next to Setup as part of the menu entry's name; the test helper was corrected.
 - Manuals rebuilt: 9 passed. The new screens were looked at in the screenshots; an undimmed strip above open windows was found there and fixed (`Dialog.jsx`).
+
+## Run 20: course and class of an academic booking (2026-12-23)
+
+- Backend **492 passed**, frontend **141 passed**, lint clean in both. One sign-in test timed out once while both suites ran at the same time; it passed when they ran one after the other.
+- End-to-end: **53 tests, all passed**, in six isolated groups; the booking group was run again after correcting the text one test expected. Manuals rebuilt: 9 passed.

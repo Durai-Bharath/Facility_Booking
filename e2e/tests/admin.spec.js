@@ -1,4 +1,4 @@
-const { test, expect, signIn, newUserPage, confirmDialog, toast, gridCell } = require('../support/fixtures')
+const { test, expect, signIn, newUserPage, confirmDialog, toast, gridCell, bookPeriod } = require('../support/fixtures')
 const { day, tokenOf, adminToken, call, must, PASSWORD } = require('../support/api')
 const { pickDate, showMonth, dayLabel } = require('../support/ui')
 
@@ -227,7 +227,7 @@ test.describe('Facility types', () => {
     await fac.getByRole('group', { name: 'Facility type' }).getByRole('button', { name: 'Smart Board' }).click()
     await expect(fac.getByRole('heading', { level: 1, name: 'Academic Booking · Smart Board' })).toBeVisible()
     await pickDate(fac, day(2))
-    await fac.getByRole('button', { name: 'Book SB 1 period 4' }).click()
+    await bookPeriod(fac, 'SB 1', 4)
     await expect(gridCell(fac, 'SB 1', 4)).toContainText('Dr. Meena')
     await fac.context().close()
 

@@ -582,3 +582,7 @@ Six requested changes. The decisions are in [DECISIONS.md](DECISIONS.md#academic
 ### Clearer booking pages and menu (2026-12-23)
 
 Four requested changes; decisions in [DECISIONS.md](DECISIONS.md#clearer-booking-pages-and-menu-2026-12-23). The event form moved into a dialog (`EventBookingPage.jsx`, `FacilityCards`). The "needs approval; add it as a new class" note on halls appeared for the admin in the Edit tab by mistake; the server had always allowed it. `DailyTimetablePage` became `MySchedulePage`, with `AddEquipmentDialog`. `GET /timetable/options` is now open to faculty, who need the list of free equipment. Verified by `EventBookingPage.test.jsx`, `MySchedulePage.test.jsx`, `TimetablePage.test.jsx`, `auth.test.jsx` and the E2E suite.
+
+### Course and class of an academic booking (2026-12-23)
+
+**Book** on Academic Booking opens `BookPeriodDialog` with an optional course and class; `POST /bookings` accepts `courseCode` and `classKey` from faculty and admins and checks that they exist. A program can't be deleted while an upcoming booking names one of its classes. Existing bookings need no migration. Verified by `booking.test.js`, `FacilityGridPage.test.jsx` and `e2e/tests/booking.spec.js`.

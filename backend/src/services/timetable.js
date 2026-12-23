@@ -123,13 +123,17 @@ async function getOptions({ semesterId, day, periodNo, excludeId }) {
   });
 }
 
+/** 400 unless the course is in the course list. */
+async function checkCourse(code) {
+  if (!(await Course.exists({ code }))) throw AppError.badRequest(`Course ${code} is not in the course list`);
+}
+
 /** 400 unless the course is in the course list and the faculty member is registered. */
 async function checkCourseAndFaculty({ courseCode, facultyId }) {
-  const [course, faculty] = await Promise.all([
-    Course.exists({ code: courseCode }),
+  const [faculty] = await Promise.all([
     User.findOne({ userId: facultyId, role: ROLES.FACULTY }).select('userId name').lean(),
+    checkCourse(courseCode),
   ]);
-  if (!course) throw AppError.badRequest(`Course ${courseCode} is not in the course list`);
   if (!faculty) throw AppError.badRequest(`${facultyId} is not a registered faculty member`);
   return faculty;
 }
@@ -286,6 +290,7 @@ module.exports = {
   mayFree,
   openSemester,
   choiceLists,
+  checkCourse,
   checkCourseAndFaculty,
   checkChoices,
   createEntry,

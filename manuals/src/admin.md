@@ -62,7 +62,7 @@ Choose the facility type at the top, then pick a date to see who uses each facil
 
 ![Academic Booking](images/admin-bookings.jpg)
 
-**Book** takes a free period at once. You can book several rooms in one period and any date ahead, until 5 minutes before the period starts. To use a slot someone else has, free it first.
+**Book** opens a window where you can choose the course and the class (program, year and batch) it is for, both optional, and then books the period at once. If you choose a class, its student reps see the booking. You can book several rooms in one period and any date ahead, until 5 minutes before the period starts. To use a slot someone else has, free it first.
 
 **Free** works on every period that hasn't started. A booking is removed; a class gives up its room **for that date only**. **Cancel event** withdraws an event. The people affected are emailed when mail is set up.
 

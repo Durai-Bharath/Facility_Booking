@@ -223,8 +223,8 @@ test.describe('Facility types', () => {
 
     const fac = await newUserPage(browser)
     await signIn(fac, 'fac1')
-    await menu(fac).getByRole('button', { name: 'Academic Booking' }).click()
-    await menu(fac).getByRole('link', { name: 'Smart Board' }).click()
+    await menu(fac).getByRole('link', { name: 'Academic Booking' }).click()
+    await fac.getByRole('group', { name: 'Facility type' }).getByRole('button', { name: 'Smart Board' }).click()
     await expect(fac.getByRole('heading', { level: 1, name: 'Academic Booking · Smart Board' })).toBeVisible()
     await pickDate(fac, day(2))
     await fac.getByRole('button', { name: 'Book SB 1 period 4' }).click()
@@ -239,7 +239,7 @@ test.describe('Facility types', () => {
     }
     await deleteType()
     await expect(toast(page, /Smart Board.*can't be deleted/)).toBeVisible()
-    await menu(page).getByRole('link', { name: 'Facility Bookings' }).click()
+    await menu(page).getByRole('link', { name: 'Academic Booking' }).click()
     await page.getByRole('group', { name: 'Facility type' }).getByRole('button', { name: 'Smart Board' }).click()
     await pickDate(page, day(2))
     await page.getByRole('button', { name: 'Free SB 1 period 4' }).click()
@@ -250,7 +250,7 @@ test.describe('Facility types', () => {
     await confirmDialog(page, 'Delete')
     await expect(toast(page, 'SB 1 deleted.')).toBeVisible()
     await deleteType()
-    await menu(page).getByRole('link', { name: 'Facility Bookings' }).click()
+    await menu(page).getByRole('link', { name: 'Academic Booking' }).click()
     await expect(page.getByRole('group', { name: 'Facility type' }).getByRole('button')).toHaveText(['Classrooms', 'Labs', 'Projectors', 'Seminar Halls'])
   })
 })

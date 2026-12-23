@@ -578,3 +578,7 @@ Six requested changes. The decisions are in [DECISIONS.md](DECISIONS.md#academic
 **API.** Removed: `/hall-request`, `/hall-requests*`, `/admin/free-slot-hall`. Added: `/event-bookings`, `/class-requests`, `/requests*`, `/my-bookings`. `/bookings` no longer takes a `type`. See [API.md](API.md).
 
 **Data.** Existing databases need `migrate-event-bookings.js`; see [MIGRATION.md](MIGRATION.md#event-bookings).
+
+### Clearer booking pages and menu (2026-12-23)
+
+Four requested changes; decisions in [DECISIONS.md](DECISIONS.md#clearer-booking-pages-and-menu-2026-12-23). The event form moved into a dialog (`EventBookingPage.jsx`, `FacilityCards`). The "needs approval; add it as a new class" note on halls appeared for the admin in the Edit tab by mistake; the server had always allowed it. `DailyTimetablePage` became `MySchedulePage`, with `AddEquipmentDialog`. `GET /timetable/options` is now open to faculty, who need the list of free equipment. Verified by `EventBookingPage.test.jsx`, `MySchedulePage.test.jsx`, `TimetablePage.test.jsx`, `auth.test.jsx` and the E2E suite.

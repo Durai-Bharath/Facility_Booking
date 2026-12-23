@@ -34,7 +34,12 @@ async function pickDate(scope, iso) {
 async function menuLabels(page) {
   const menu = page.getByRole('navigation', { name: 'Main menu' })
   await expect(menu).toBeVisible()
-  const labels = await menu.locator('a:visible, button:visible').allTextContents()
+  // Without the decoration that screen readers skip, e.g. the "3 pages" next to a collapsed section.
+  const labels = await menu.locator('a:visible, button:visible').evaluateAll(nodes => nodes.map(node => {
+    const copy = node.cloneNode(true)
+    copy.querySelectorAll('[aria-hidden="true"]').forEach(hidden => hidden.remove())
+    return copy.textContent.trim()
+  }))
   return labels.filter(l => l !== 'Sign out')
 }
 

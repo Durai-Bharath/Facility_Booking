@@ -18,7 +18,7 @@ router.get('/timetable', canEdit, validate(S.get), async (req, res) => {
 
 // Dropdown choices for a period, every week (semesterId and day) or on one date. Marks what is already used, and
 // counts the pending requests for each facility.
-router.get('/timetable/options', canEdit, validate(S.options), async (req, res) => {
+router.get('/timetable/options', auth, requirePermission('viewChoices'), validate(S.options), async (req, res) => {
   res.json(req.query.date ? await optionsOn(req.user, req.query) : await timetable.getOptions(req.query));
 });
 

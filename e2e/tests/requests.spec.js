@@ -2,13 +2,14 @@ const { test, expect, signIn, newUserPage, confirmDialog, toast, gridCell } = re
 const { day, tokenOf, call, must, pdfForm, PDF } = require('../support/api')
 const { pickDate, dayLabel } = require('../support/ui')
 
+const facilityCard = (page, name) => page.getByRole('listitem').filter({ hasText: name })
 const requestRow = (page, eventName) => page.getByRole('listitem').filter({ hasText: eventName })
 const tableRow = (page, eventName) => page.getByRole('row').filter({ hasText: eventName })
 const event = async (who, fields) => must(await tokenOf(who), 'POST', '/event-bookings', pdfForm(fields))
 
 async function chooseTime(page, facility, date, start, end) {
   await pickDate(page, date)
-  await page.getByRole('radio', { name: new RegExp(facility) }).check()
+  await page.getByRole('button', { name: new RegExp(`^(Book|Request) ${facility}$`) }).click()
   await page.getByLabel('Start time').selectOption(start)
   await page.getByLabel('End time').selectOption(end)
 }
@@ -20,7 +21,7 @@ test.describe('Events', () => {
 
     await signIn(page, 'fac1', '/events/hall')
     await pickDate(page, date)
-    await expect(page.getByRole('radio', { name: /Seminar Hall A.*1 pending/ })).toBeVisible()
+    await expect(facilityCard(page, 'Seminar Hall A')).toContainText('1 pending')
     await chooseTime(page, 'Seminar Hall A', date, '10:00', '11:00')
     await expect(page.getByText('1 pending request overlaps this time.')).toBeVisible()
     await page.getByLabel('Event name').fill('Guest lecture')
@@ -38,7 +39,7 @@ test.describe('Events', () => {
     await expect(requestRow(other, 'Robotics club')).toContainText('Rejected')
     await other.goto('/events/hall')
     await pickDate(other, date)
-    await other.getByRole('radio', { name: /Seminar Hall A/ }).check()
+    await other.getByRole('button', { name: 'Request Seminar Hall A' }).click()
     const starts = await other.getByLabel('Start time').locator('option').allTextContents()
     expect(starts).not.toContain('10:30')
     expect(starts).toContain('11:00')
@@ -75,13 +76,13 @@ test.describe('Events', () => {
     await signIn(page, 'e2eadmin', '/events/hall')
     for (let i = 0; i < 4 && !(await page.getByRole('option', { name: dayLabel(date) }).count()); i++) await page.getByRole('button', { name: 'Next Month' }).click()
     await page.getByRole('option', { name: dayLabel(date) }).click()
-    await page.getByRole('radio', { name: /Seminar Hall B/ }).check()
+    await page.getByRole('button', { name: 'Book Seminar Hall B' }).click()
     await page.getByLabel('Start time').selectOption('10:00')
     await page.getByLabel('End time').selectOption('11:00')
     await page.getByLabel('Event name').fill('Convocation rehearsal')
     await page.getByRole('button', { name: 'Book for event' }).click()
-    await page.getByRole('status').filter({ hasText: 'Booked: Seminar Hall B' }).getByRole('link', { name: 'Facility Bookings' }).click()
-    await expect(page.getByRole('heading', { level: 1, name: 'Facility Bookings · Seminar Halls' })).toBeVisible()
+    await page.getByRole('status').filter({ hasText: 'Booked: Seminar Hall B' }).getByRole('link', { name: 'Academic Booking' }).click()
+    await expect(page.getByRole('heading', { level: 1, name: 'Academic Booking · Seminar Halls' })).toBeVisible()
     await expect(page.getByText('Convocation rehearsal').first()).toBeVisible()
   })
 

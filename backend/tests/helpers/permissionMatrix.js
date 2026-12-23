@@ -34,7 +34,7 @@ export const MATRIX = [
   ['put', `/api/semesters/${FAKE_ID}`, [A]],
   ['delete', `/api/semesters/${FAKE_ID}`, [A]],
   ['get', `/api/timetable?semesterId=${FAKE_ID}`, [A, R]],
-  ['get', `/api/timetable/options?semesterId=${FAKE_ID}&day=1&periodNo=1`, [A, R]],
+  ['get', `/api/timetable/options?semesterId=${FAKE_ID}&day=1&periodNo=1`, [A, F, R]],
   ['post', '/api/timetable/entries', [A, R]],
   ['put', `/api/timetable/entries/${FAKE_ID}`, [A, R]],
   ['delete', `/api/timetable/entries/${FAKE_ID}`, [A, R]],

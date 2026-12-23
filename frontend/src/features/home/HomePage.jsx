@@ -1,6 +1,5 @@
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../app/auth'
-import { useFacilityTypes } from '../../app/facilityTypes'
 import { navItemsFor } from '../../app/routes'
 import { ROLES, roleLabel } from '../../constants/roles'
 import { formatDate, hasStarted, todayStr } from '../../lib/campusTime'
@@ -22,9 +21,8 @@ const { ADMIN, CSEA, FACULTY, STUDENT_REP } = ROLES
  */
 export default function HomePage() {
   const { user } = useAuth()
-  const { types } = useFacilityTypes()
-  const shortcuts = navItemsFor(user.role, types)
-    .flatMap(item => (item.path ? [item] : item.items)) // a group without a page of its own: its pages
+  const shortcuts = navItemsFor(user.role)
+    .flatMap(item => item.items ?? [item])
     .filter(item => item.path !== '/home')
 
   return (
@@ -59,7 +57,7 @@ function TodaySummary() {
   const date = todayStr()
   const query = useApi(() => getMyDay(date), [date])
   return (
-    <Card title="Your periods today" actions={<Link to="/booking" className="text-sm font-semibold" aria-label="Open Daily Timetable">Open</Link>}>
+    <Card title="Your periods today" actions={<Link to="/booking" className="text-sm font-semibold" aria-label="Open My Schedule">Open</Link>}>
       <QueryView query={query} loadingMessage="Loading today..." errorTitle="Could not load today">
         {({ holiday, workingDay, items }) => {
           if (holiday) return <Plain>Holiday{holiday.label ? `: ${holiday.label}` : ''}. No classes today.</Plain>

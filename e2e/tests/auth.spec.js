@@ -101,12 +101,11 @@ test('forgot password: the emailed link sets a new password, once', async ({ pag
   expect((await call(null, 'POST', '/login', { userId: 'forgetful', password: PASSWORD })).status).toBe(401)
 })
 
-const TYPES = ['Classrooms', 'Labs', 'Projectors', 'Seminar Halls']
 const MENUS = {
-  e2eadmin: { menu: ['Home', 'Requests', 'Class Timetables', 'Facility Bookings', 'Event Booking', 'History & Reports', 'Setup', 'Account'], groups: { Setup: ['Manage Facilities', 'Academic Setup', 'Users'] } },
+  e2eadmin: { menu: ['Home', 'Requests', 'Class Timetables', 'Academic Booking', 'Event Booking', 'History & Reports', 'Setup', 'Account'], groups: { Setup: ['Manage Facilities', 'Academic Setup', 'Users'] } },
   csea1: { menu: ['Home', 'Request a Facility', 'My Requests', 'Account'], groups: {} },
-  fac1: { menu: ['Home', 'Daily Timetable', 'Academic Booking', 'Event Booking', 'My Event Bookings', 'Account'], groups: { 'Academic Booking': TYPES, 'Event Booking': TYPES } },
-  rep1: { menu: ['Home', 'Daily Timetable', 'Class Timetable', 'My Requests', 'Account'], groups: {} },
+  fac1: { menu: ['Home', 'My Schedule', 'Academic Booking', 'Event Booking', 'My Event Bookings', 'Account'], groups: {} },
+  rep1: { menu: ['Home', 'My Schedule', 'Class Timetable', 'My Requests', 'Account'], groups: {} },
 }
 
 // Pages a role must not open; Home is shown instead.

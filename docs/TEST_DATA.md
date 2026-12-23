@@ -97,4 +97,4 @@ Every seeded user's password is **`Test@123`**. Emails are `<userId>@example.com
 - **fac1 → Academic Booking → Classrooms**, Mon 28 Dec: KP106 shows "2 pending" in P6. Book it, then sign in as csea1 and csea2: both requests are rejected.
 - **fac3 → Event Booking → Classrooms:** book a room for a time range with a PDF.
 - **csea1 → Request a Facility:** request a lab for an event.
-- **Admin → Requests:** accept rep4's class request, then see it in rep4's Daily Timetable on 29 Dec. **Admin → Facility Bookings:** switch types at the top; Free appears on every period.
+- **Admin → Requests:** accept rep4's class request, then see it in rep4's My Schedule on 29 Dec. **Admin → Academic Booking:** switch types at the top; Free appears on every period.

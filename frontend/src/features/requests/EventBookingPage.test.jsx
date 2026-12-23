@@ -21,7 +21,8 @@ beforeEach(() => {
 })
 afterEach(() => vi.useRealTimers())
 
-async function fill(ui) {
+async function fill(ui, action = 'Book') {
+  await ui.click(await screen.findByRole('button', { name: `${action} LAB1` }))
   await ui.selectOptions(await screen.findByLabelText('Start time'), '09:30')
   await ui.selectOptions(screen.getByLabelText('End time'), '10:30')
   await ui.type(screen.getByLabelText('Event name'), 'Workshop')
@@ -32,8 +33,10 @@ describe('booking a facility for an event', () => {
     const ui = userEvent.setup()
     api.submitEvent.mockResolvedValue({ status: 'accepted' })
     renderPage(<EventBookingPage type={type} />, { user: { userId: 'fac1', role: 'faculty' } })
-    expect(await screen.findByRole('radio', { name: /LAB1.*Booked 1 time on this date\s*1 pending/ })).toBeChecked()
+    expect((await screen.findByText('LAB1')).closest('li')).toHaveTextContent(/Booked 1 time on this date\s*1 pending/)
+    expect(screen.queryByLabelText('Event name')).not.toBeInTheDocument() // only once a facility is chosen
     await fill(ui)
+    expect(screen.getByRole('dialog', { name: 'Book LAB1' })).toHaveTextContent('Mon, 21 Dec')
     // Not past the class at 10:30.
     expect(screen.queryByRole('option', { name: '10:45' })).not.toBeInTheDocument()
     expect(screen.getByText(/1 pending request overlaps this time\. Your booking goes first/)).toBeInTheDocument()
@@ -45,13 +48,14 @@ describe('booking a facility for an event', () => {
     await ui.click(screen.getByRole('button', { name: 'Book for event' }))
     expect(Object.fromEntries(api.submitEvent.mock.calls[0][0])).toMatchObject({ facilityName: 'LAB1', date: '2026-12-21', startTime: '09:30', endTime: '10:30', eventName: 'Workshop' })
     expect(await screen.findByText(/^Booked: LAB1 on Mon, 21 Dec/)).toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: 'Book LAB1' })).not.toBeInTheDocument()
   })
 
   it('CSEA sends a request', async () => {
     const ui = userEvent.setup()
     api.submitEvent.mockResolvedValue({ status: 'pending' })
     renderPage(<EventBookingPage type={type} />, { user: { userId: 'csea1', role: 'csea' } })
-    await fill(ui)
+    await fill(ui, 'Request')
     expect(screen.getByText(/can accept only one of them/)).toBeInTheDocument()
     await ui.upload(screen.getByLabelText('Supporting PDF'), pdf)
     await ui.click(screen.getByRole('button', { name: 'Send request' }))
@@ -65,5 +69,18 @@ describe('booking a facility for an event', () => {
     await fill(ui)
     await ui.click(screen.getByRole('button', { name: 'Book for event' }))
     expect(await screen.findByText(/^Booked: LAB1/)).toBeInTheDocument()
+  })
+
+  it('a refused booking keeps the form open; a facility without free time cannot be chosen', async () => {
+    const ui = userEvent.setup()
+    bookingApi.getAllFacilities.mockResolvedValue([{ name: 'LAB1', type: 'lab' }, { name: 'LAB2', type: 'lab' }])
+    bookingApi.getUsage.mockResolvedValue({ LAB2: { usage: [{ kind: 'event', startTime: '08:00', endTime: '17:00' }], pending: [] } })
+    api.submitEvent.mockRejectedValue({ response: { status: 409, data: { error: 'LAB1 is already booked for this time' } } })
+    renderPage(<EventBookingPage type={type} />, { user: { userId: 'admin1', role: 'admin' } })
+    expect(await screen.findByRole('button', { name: 'LAB2: no free time' })).toBeDisabled()
+    await fill(ui)
+    await ui.click(screen.getByRole('button', { name: 'Book for event' }))
+    expect(await screen.findByText('LAB1 is already booked for this time')).toBeInTheDocument()
+    expect(screen.getByLabelText('Event name')).toHaveValue('Workshop')
   })
 })

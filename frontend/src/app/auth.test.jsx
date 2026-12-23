@@ -114,24 +114,37 @@ describe('signed-in session', () => {
     open('/home')
     const menu = await screen.findByRole('navigation', { name: 'Main menu' })
     const labels = [...menu.querySelectorAll('a')].map(a => a.textContent)
-    expect(labels).toEqual(['Home', 'Daily Timetable', 'Class Timetable', 'My Requests', 'Account'])
+    expect(labels).toEqual(['Home', 'My Schedule', 'Class Timetable', 'My Requests', 'Account'])
     expect(within(menu).getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page')
   })
 
-  it('gives faculty expandable booking menus with every facility type, including added ones', async () => {
+  it('lists every facility type, including added ones, on the booking page itself', async () => {
     const user = userEvent.setup()
     const types = [...BUILT_IN_TYPES, { _id: '1', key: 'smart-board', name: 'Smart Board', kind: 'equipment', builtIn: false }]
     api.get.mockImplementation(url => (url === '/facility-types' ? Promise.resolve({ data: types }) : pending()))
     signInAs({ userId: 'fac1', role: 'faculty' })
     open('/events/smart-board')
     expect(await screen.findByRole('heading', { level: 1, name: 'Event Booking · Smart Board' }, { timeout: 5000 })).toBeInTheDocument()
-    const menu = within(screen.getByRole('navigation', { name: 'Main menu' }))
-    // The group of the current page is open, the other one opens on a click.
-    expect(menu.getByRole('button', { name: 'Event Booking' })).toHaveAttribute('aria-expanded', 'true')
-    expect(menu.getByRole('link', { name: 'Smart Board' })).toHaveAttribute('aria-current', 'page')
-    expect(menu.getByRole('button', { name: 'Academic Booking' })).toHaveAttribute('aria-expanded', 'false')
-    await user.click(menu.getByRole('button', { name: 'Academic Booking' }))
-    expect(menu.getAllByRole('link', { name: 'Labs' }).map(a => a.getAttribute('href'))).toEqual(['/book/lab', '/events/lab'])
+    const chips = within(screen.getByRole('group', { name: 'Facility type' }))
+    expect(chips.getAllByRole('button').map(b => b.textContent)).toEqual(['Classrooms', 'Labs', 'Projectors', 'Seminar Halls', 'Smart Board'])
+    await user.click(chips.getByRole('button', { name: 'Labs' }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Event Booking · Labs' })).toBeInTheDocument()
+    expect(within(screen.getByRole('navigation', { name: 'Main menu' })).getByRole('link', { name: 'Event Booking' })).toHaveAttribute('aria-current', 'page')
+  })
+
+  it("keeps the admin's setup pages in a section that opens and closes", async () => {
+    const user = userEvent.setup()
+    signInAs({ userId: 'admin1', role: 'admin' })
+    open('/home')
+    const menu = within(await screen.findByRole('navigation', { name: 'Main menu' }))
+    const setup = menu.getByRole('button', { name: 'Setup' })
+    expect(setup).toHaveAttribute('aria-expanded', 'false')
+    expect(menu.queryByRole('link', { name: 'Users' })).not.toBeInTheDocument()
+    await user.click(setup)
+    expect(setup).toHaveAttribute('aria-expanded', 'true')
+    expect(menu.getByRole('link', { name: 'Users' })).toBeInTheDocument()
+    await user.click(setup)
+    expect(menu.queryByRole('link', { name: 'Users' })).not.toBeInTheDocument()
   })
 
   it('says so when a facility type does not exist', async () => {

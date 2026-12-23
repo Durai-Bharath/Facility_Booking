@@ -13,9 +13,8 @@ test('the menu opens as a drawer, navigates and closes', async ({ page }) => {
   await signIn(page, 'fac1', '/home')
   const menu = page.getByRole('navigation', { name: 'Main menu' })
   await page.getByRole('button', { name: 'Open menu' }).click()
-  await menu.getByRole('button', { name: 'Event Booking' }).click()
-  await menu.getByRole('link', { name: 'Seminar Halls' }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Event Booking · Seminar Halls' })).toBeVisible()
+  await menu.getByRole('link', { name: 'Event Booking', exact: true }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Event Booking' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Open menu' })).toBeVisible() // drawer closed again
 })
 

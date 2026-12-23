@@ -61,7 +61,7 @@ main.jsx → App.jsx         BrowserRouter, AuthProvider, FeedbackProvider, Erro
 ```
 
 - **Pages load on demand.** Each route's component is a `lazy()` import, so signing in loads about 313 kB of JavaScript. The PDF library loads only when a receipt is downloaded.
-- **The menu doesn't grow with facility types.** `/book/:typeKey` and `/events/:typeKey` serve every type. Faculty get the types as expandable menu groups; admin and CSEA choose the type on the page.
+- **The menu doesn't grow with facility types.** `/book/:typeKey` and `/events/:typeKey` serve every type. The type is chosen at the top of the page.
 - **Role checks in the UI follow the server.** `routes.js` lists the roles allowed on each page, and the menu shows only those. The server enforces the same rules ([AUTH.md](AUTH.md)), and the E2E suite checks that each role's menu matches [DECISIONS.md](DECISIONS.md).
 - **Every page goes through the same states.** Data loads through `useApi` → `QueryView`, which shows a spinner, then an error with *Try again*, an empty message, or the content. Actions show a toast; destructive ones ask first in a confirm dialog. Error messages come from the server's `error` text (`lib/errors.js`), never raw technical errors.
 - **Design system:** Tailwind with a small set of tokens and components ([DESIGN_SYSTEM.md](DESIGN_SYSTEM.md)).

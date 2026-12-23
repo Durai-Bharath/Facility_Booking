@@ -1,29 +1,29 @@
+import Button from '../../components/ui/Button'
+
 /**
- * Choose one facility from cards with their details. noteFor(venue) adds a line, e.g. what is booked. A real radio group, so it
- * works with the keyboard and screen readers. venues: [{ name, location?, capacity?, features? }].
+ * Facilities as cards with their details and one button each; the whole card can be clicked.
+ * noteFor(facility) adds a line, e.g. what is booked. isFull(facility): nothing is left to book.
  */
-export function VenueRadioGroup({ legend, name, venues, value, onChange, error, noteFor }) {
+export function FacilityCards({ facilities, actionLabel, onChoose, noteFor, isFull }) {
   return (
-    <fieldset>
-      <legend className="mb-3 section-title">{legend} <span aria-hidden="true" className="text-red-700">*</span></legend>
-      {error && <p className="field-error mb-2" role="alert">{error}</p>}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        {venues.map(v => (
-          <label
-            key={v.name}
-            className={`card flex cursor-pointer gap-3 p-4 transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand-600 ${value === v.name ? 'border-brand-600 bg-brand-50 ring-1 ring-brand-600' : 'hover:border-slate-300'}`}
-          >
-            <input type="radio" name={name} value={v.name} checked={value === v.name} onChange={() => onChange(v.name)} className="mt-1 h-4 w-4 focus-visible:outline-none" />
-            <span className="min-w-0 text-sm">
-              <span className="block font-semibold text-slate-900">{v.name}</span>
-              {v.location && <span className="block text-slate-600">{v.location}</span>}
-              {v.capacity && <span className="block text-slate-600">{v.capacity} seats</span>}
-              {noteFor?.(v)}
-              {v.features?.length > 0 && <span className="block text-slate-600">{v.features.join(', ')}</span>}
-            </span>
-          </label>
-        ))}
-      </div>
-    </fieldset>
+    <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      {facilities.map(f => {
+        const full = isFull(f)
+        const about = [f.capacity && `${f.capacity} seats`, f.location].filter(Boolean).join(' · ')
+        return (
+          <li key={f.name} className={`card relative flex items-start justify-between gap-3 p-4 text-sm ${full ? '' : 'transition-colors hover:border-brand-300 hover:bg-brand-50/40'}`}>
+            <div className="min-w-0">
+              <p className="break-words font-semibold text-slate-900">{f.name}</p>
+              {about && <p className="text-slate-600">{about}</p>}
+              {f.features?.length > 0 && <p className="text-slate-600">{f.features.join(', ')}</p>}
+              {noteFor(f)}
+            </div>
+            <Button size="sm" variant="secondary" disabled={full} onClick={() => onChoose(f)} className="shrink-0 after:absolute after:inset-0" aria-label={full ? `${f.name}: no free time` : `${actionLabel} ${f.name}`}>
+              {full ? 'Full' : actionLabel}
+            </Button>
+          </li>
+        )
+      })}
+    </ul>
   )
 }

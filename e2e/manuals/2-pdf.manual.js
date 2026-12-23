@@ -83,7 +83,7 @@ const CSS = `
   th, td { border: 1px solid #e2e8f0; padding: 5px 7px; vertical-align: top; }
   figure { margin: 10px 0 16px; break-inside: avoid; }
   figure img { width: 100%; border: 1px solid #cbd5e1; border-radius: 6px; }
-  figure img[src*="phone-"] { width: 42%; }
+  figure img[src*="phone-"], figure img[src*="-menu"] { width: 42%; }
   figcaption { font-size: 9pt; color: #475569; margin-top: 4px; }
   a { color: #5a4010; }
 `

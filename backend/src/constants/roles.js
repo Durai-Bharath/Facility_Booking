@@ -28,6 +28,8 @@ const PERMISSIONS = Object.freeze({
   viewRequestsAndHistory: [ADMIN, CSEA, FACULTY, STUDENT_REP],
   // Build class timetables (student reps: their own class only)
   editTimetable: [ADMIN, STUDENT_REP],
+  // What is free in a period: courses, faculty, facilities and equipment, for the forms that reserve them
+  viewChoices: [ADMIN, FACULTY, STUDENT_REP],
   // Free or restore one date of a class (faculty: classes they teach; reps: their own class)
   freeClass: [ADMIN, FACULTY, STUDENT_REP],
   manage: [ADMIN],

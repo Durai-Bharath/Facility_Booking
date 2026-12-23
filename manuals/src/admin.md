@@ -7,7 +7,7 @@ The administrator manages users, facilities, the academic setup and class timeta
 | Home | Requests waiting for a decision, with shortcuts |
 | Requests | Accept or reject requests |
 | Class Timetables | Every class's weekly timetable |
-| Facility Bookings | Who uses which facility on a date, for every type; book a period, free anything, cancel events |
+| Academic Booking | Who uses which facility on a date, for every type; book a period, free anything, cancel events |
 | Event Booking | Book any facility for an event |
 | History & Reports | Every booking, event and request, with CSV download |
 | Setup → Manage Facilities | Add, edit and delete facilities and facility types; stop or allow bookings |
@@ -18,7 +18,9 @@ The administrator manages users, facilities, the academic setup and class timeta
 ![Home for the administrator](images/home-admin.jpg)
 
 @include _start.md
-The pages you need only now and then are under **Setup** in the menu. The menu stays the same however many facility types you add: **Facility Bookings** and **Event Booking** list the types at the top of the page.
+The pages you need only now and then are under **Setup** in the menu: choose it to open or close the section. The menu stays the same however many facility types you add: **Academic Booking** and **Event Booking** list the types at the top of the page.
+
+![Setup, opened](images/admin-setup-menu.jpg)
 
 ## Before a semester starts
 
@@ -48,17 +50,17 @@ Choose the **Program**, **Year** and **Batch** to see that class's timetable. It
 
 ![Class Timetables](images/admin-timetable.jpg)
 
-- **+ Add** puts a class into a period: pick the course, faculty member, room or hall, and equipment if needed. Its room is reserved every week of the semester. A room or faculty member another class already has at that time is greyed out, with the name of that class.
+- **+ Add** puts a class into a period: pick the course, faculty member, room or hall, and equipment if needed. A seminar hall can be chosen like any room; only student reps need your approval for one. Its room is reserved every week of the semester. A room or faculty member another class already has at that time is greyed out, with the name of that class.
 - Choose a class to **free one date**, **edit** it, or **remove** it for the whole semester.
 - Bookings that already hold the room on some dates are kept, and the page lists them.
 
 ![Adding many courses](images/admin-courses.jpg)
 
-## Facility Bookings
+## Academic Booking
 
 Choose the facility type at the top, then pick a date to see who uses each facility in each period: the course, class and faculty member, who booked it, or the event. "1 pending" under a free period counts the requests for it. **Events on this date**, below the table, lists events with their exact times.
 
-![Facility Bookings](images/admin-bookings.jpg)
+![Academic Booking](images/admin-bookings.jpg)
 
 **Book** takes a free period at once. You can book several rooms in one period and any date ahead, until 5 minutes before the period starts. To use a slot someone else has, free it first.
 
@@ -70,7 +72,7 @@ Books any facility for a time range at once, without a request. Pick the date, t
 
 ## Requests
 
-Requests that wait for a decision: CSEA's for events, with a PDF, and student reps' for a hall for a class, with the course and faculty member. Faculty book directly, so theirs appear under Facility Bookings instead.
+Requests that wait for a decision: CSEA's for events, with a PDF, and student reps' for a hall for a class, with the course and faculty member. Faculty book directly, so theirs appear under Academic Booking instead.
 
 ![Requests](images/admin-requests.jpg)
 

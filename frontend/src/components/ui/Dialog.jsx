@@ -32,7 +32,7 @@ export default function Dialog({ title, description, onClose, children, footer, 
   }
 
   return (
-    <div className="fixed inset-0 z-dialog flex items-end justify-center bg-slate-900/40 p-4 sm:items-center" onKeyDown={onKeyDown}>
+    <div className="fixed inset-0 z-dialog !m-0 flex items-end justify-center bg-slate-900/40 p-4 sm:items-center" onKeyDown={onKeyDown}>
       <div className="absolute inset-0" onClick={onClose} aria-hidden="true" />
       <div
         ref={panelRef}

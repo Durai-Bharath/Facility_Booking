@@ -15,8 +15,7 @@ const bookingPage = name => lazy(() => import('../features/booking/BookingPages'
  * heading and the browser tab, so they always match. Pages without `nav` are reached from other pages.
  *
  * The menu stays short however many facility types there are: the booking pages have a list of types on the
- * page. Only roles in `perType` get an expandable menu entry with one link per type. Pages with the same
- * `group` share one expandable entry.
+ * page. Pages with the same `group` share one expandable section.
  */
 export const ROUTES = [
   {
@@ -29,9 +28,9 @@ export const ROUTES = [
     Component: lazy(() => import('../features/admin/RequestsPage')),
   },
   {
-    path: '/booking', title: 'Daily Timetable', roles: [FACULTY, STUDENT_REP], nav: true,
-    summary: "Your classes and bookings today or on any date; free the ones you don't need.",
-    Component: lazy(() => import('../features/booking/DailyTimetablePage')),
+    path: '/booking', title: 'My Schedule', roles: [FACULTY, STUDENT_REP], nav: true,
+    summary: "What you have today or on any date; free what won't take place.",
+    Component: lazy(() => import('../features/booking/MySchedulePage')),
   },
   {
     path: '/timetable', title: role => (role === ADMIN ? 'Class Timetables' : 'Class Timetable'), roles: [STUDENT_REP, ADMIN], nav: true,
@@ -40,15 +39,13 @@ export const ROUTES = [
   },
   {
     // One page for all facility types: the last part of the path chooses which. Without it: classrooms.
-    path: '/book/:typeKey?', title: role => (role === ADMIN ? 'Facility Bookings' : 'Academic Booking'), roles: [ADMIN, FACULTY], nav: true,
+    path: '/book/:typeKey?', title: 'Academic Booking', roles: [ADMIN, FACULTY], nav: true,
     summary: role => (role === ADMIN ? 'Who uses which facility on a date; book for a class or free anything.' : 'Book any facility for a class, by period.'),
-    perType: [FACULTY],
     Component: bookingPage('AcademicBookingPage'),
   },
   {
     path: '/events/:typeKey?', title: role => (role === CSEA ? 'Request a Facility' : 'Event Booking'), roles: [ADMIN, CSEA, FACULTY], nav: true,
     summary: role => (role === CSEA ? 'Request any facility for an event, with a supporting PDF.' : 'Book any facility for an event, for a time range.'),
-    perType: [FACULTY],
     Component: bookingPage('EventPage'),
   },
   {
@@ -103,10 +100,10 @@ export function titleFor(route, role) {
 const basePath = route => route.path.replace('/:typeKey?', '')
 
 /**
- * The menu of a role, in order. An entry is a link { path, label, summary }, or an expandable group
- * { label, items: [link] }. The group of a booking page also has the page's own path and summary.
+ * The menu of a role, in order. An entry is a link { path, label, summary }, or an expandable section
+ * { label, items: [link] }.
  */
-export function navItemsFor(role, types = []) {
+export function navItemsFor(role) {
   const menu = []
   for (const route of ROUTES.filter(r => r.nav && canOpen(r, role))) {
     const link = { path: basePath(route), label: titleFor(route, role), summary: forRole(route.summary, role) }
@@ -114,8 +111,6 @@ export function navItemsFor(role, types = []) {
       const group = menu.find(entry => entry.label === route.group)
       if (group) group.items.push(link)
       else menu.push({ label: route.group, items: [link] })
-    } else if (route.perType?.includes(role)) {
-      menu.push({ ...link, items: types.map(t => ({ path: `${link.path}/${t.key}`, label: typeLabel(t) })) })
     } else {
       menu.push(link)
     }

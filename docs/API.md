@@ -179,7 +179,7 @@ A R. `?semesterId=&classKey=` (`classKey` is required for admins; a rep always g
 
 ### `GET /api/timetable/options`
 
-A R. The dropdown choices for one period, either weekly (`?semesterId=&day=&periodNo=`, and `excludeId` to ignore the entry being edited) or on one date (`?date=&periodNo=`):
+A F R. The dropdown choices for one period, either weekly (`?semesterId=&day=&periodNo=`, and `excludeId` to ignore the entry being edited) or on one date (`?date=&periodNo=`):
 
 ```json
 { "courses": [{ "code": "CS101", "name": "DBMS" }], "faculty": [{ "userId": "fac1", "name": "Dr. John Doe", "usedBy": null }],

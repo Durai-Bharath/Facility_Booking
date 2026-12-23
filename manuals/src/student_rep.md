@@ -5,7 +5,7 @@ You represent one class, for example "BE CSE · Year 2 · Batch P". A class can 
 | Page | What it is for |
 |---|---|
 | Home | Your class's periods today and your open requests, with shortcuts |
-| Daily Timetable | Your class's timetable and bookings today or on any date; free the ones you don't need |
+| My Schedule | What your class has today or on any date; free what won't take place |
 | Class Timetable | Reserve facilities for your class: every week, or on one date for an extra class |
 | My Requests | Follow or withdraw your requests for a hall |
 | Account | Change your password |
@@ -48,7 +48,7 @@ If the room was already booked by someone on some dates, those bookings stay. Th
 
 A course, faculty member or room missing from the lists? Ask the administrator to add it.
 
-@include _daily-timetable.md
+@include _my-schedule.md
 ## My Requests
 
 Your requests for a hall, newest first: **Pending**, **Accepted**, **Rejected** or **Withdrawn**. **Withdraw** a pending one at any time. An accepted one is part of your class timetable: free or remove it there.

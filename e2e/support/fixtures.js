@@ -43,12 +43,12 @@ function toast(page, text) {
   return page.locator('[aria-live] [role="status"], [aria-live] [role="alert"]').filter({ hasText: text })
 }
 
-/** The row for period N on Daily Timetable. */
+/** The row for period N on My Schedule. */
 function periodRow(page, n) {
   return page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: `Period ${n}`, exact: true }) })
 }
 
-/** The cell of a facility's row for period N on the Academic Booking and Facility Bookings pages. */
+/** The cell of a facility's row for period N on the Academic Booking page. */
 function gridCell(page, facility, period) {
   return page.getByRole('row', { name: new RegExp(`^${facility}\\b`) }).getByRole('cell').nth(period - 1)
 }

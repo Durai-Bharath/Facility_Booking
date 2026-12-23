@@ -81,7 +81,7 @@ test.describe('Academic booking', () => {
   })
 })
 
-test.describe('Daily Timetable', () => {
+test.describe('My Schedule', () => {
   test('the faculty member frees a class for today; the reps see it, the room opens up, and a rep takes it back', async ({ page, browser }) => {
     await signIn(page, 'fac1', '/booking')
     await expect(periodRow(page, 3)).toContainText('CS101 Data Structures')
@@ -120,6 +120,30 @@ test.describe('Daily Timetable', () => {
     await expect(periodRow(page, 7).getByRole('button', { name: 'Free CS Lab 2 period 7' })).toBeVisible()
   })
 
+  test('a projector is added to a class without leaving the page', async ({ page }) => {
+    const add = async () => {
+      await page.getByRole('button', { name: 'Add a projector to CS101 period 3' }).click()
+      return page.getByRole('dialog')
+    }
+    await signIn(page, 'fac1', `/booking?date=${day(9)}`)
+    const dialog = await add()
+    await dialog.getByLabel('Equipment').selectOption('P1')
+    await dialog.getByRole('button', { name: 'Add', exact: true }).click()
+    await expect(toast(page, 'P1 added to CS101')).toBeVisible()
+    await expect(periodRow(page, 3)).toContainText('Projector P1')
+
+    // A rep does the same for the class; a second projector in the period is refused with the reason.
+    await signIn(page, 'rep1', `/booking?date=${day(2)}`)
+    await add()
+    await dialog.getByLabel('Equipment').selectOption('P2')
+    await dialog.getByRole('button', { name: 'Add', exact: true }).click()
+    await expect(periodRow(page, 3)).toContainText('For CS101 · Booked by you')
+    await add()
+    await dialog.getByLabel('Equipment').selectOption('P1')
+    await dialog.getByRole('button', { name: 'Add', exact: true }).click()
+    await expect(dialog.getByText('You already have a projector in this period')).toBeVisible()
+  })
+
   test('opens on today and can show another date', async ({ page }) => {
     // Batch P has its lab in period 5 on Mondays and Wednesdays, not Tuesdays.
     await signIn(page, 'rep1', '/booking')
@@ -127,7 +151,7 @@ test.describe('Daily Timetable', () => {
     await expect(periodRow(page, 5)).toContainText('CS102L')
     await page.getByRole('button', { name: 'Next day' }).click()
     await expect(page.getByText(/^Tue, /)).toBeVisible()
-    await expect(periodRow(page, 5)).toContainText('Free period')
+    await expect(periodRow(page, 5)).toContainText('Nothing scheduled')
     await page.getByLabel('Date').fill(day(9))
     await expect(periodRow(page, 5)).toContainText('CS102L')
     await page.reload() // the date is kept
@@ -136,6 +160,6 @@ test.describe('Daily Timetable', () => {
     await expect(page.getByText("It's a weekend.")).toBeVisible()
     await page.getByRole('button', { name: 'Back to today' }).click()
     await expect(page.getByLabel('Date')).toHaveValue(day(0))
-    await expect(page.getByRole('heading', { level: 1, name: 'Daily Timetable' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'My Schedule' })).toBeVisible()
   })
 })

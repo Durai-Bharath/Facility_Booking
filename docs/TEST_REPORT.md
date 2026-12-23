@@ -370,3 +370,9 @@ Reported: other users' bookings visible, "Missing fields" when booking, errors l
 - End-to-end: **51 tests, all passed**, in six isolated groups side by side, twice. Manuals rebuilt: 9 passed.
 - Live check on a throwaway local database: **389/389 checks, 62/62 endpoints**; again after `seed-dev.js` had filled it: 387/387.
 - `migrate-event-bookings.js` is covered by `migration.test.js`. On the development database it has only been run as a dry run (8 hall requests to move).
+
+## Run 19: clearer booking pages and menu (2026-12-23)
+
+- Backend **488 passed**, frontend **140 passed**, lint clean in both.
+- End-to-end: **52 tests, all passed**, in six isolated groups side by side. In the run before, one test failed because it read the decorative "3 pages" next to Setup as part of the menu entry's name; the test helper was corrected.
+- Manuals rebuilt: 9 passed. The new screens were looked at in the screenshots; an undimmed strip above open windows was found there and fixed (`Dialog.jsx`).

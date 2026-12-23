@@ -65,9 +65,16 @@ test.describe('Class timetable', () => {
     await dialog.getByRole('button', { name: 'Save changes' }).click()
     await expect(entry).toContainText('KP103')
 
+    // A hall too, without a request.
+    await entry.click()
+    await dialog.getByRole('tab', { name: 'Edit' }).click()
+    await dialog.getByLabel('Facility').selectOption('Seminar Hall A')
+    await dialog.getByRole('button', { name: 'Save changes' }).click()
+    await expect(entry).toContainText('Seminar Hall A')
+
     const rep = await newUserPage(browser)
     await signIn(rep, 'rep3', '/timetable')
-    await expect(rep.getByRole('button', { name: /^CS201 on Thursday period 8/ })).toContainText('KP103')
+    await expect(rep.getByRole('button', { name: /^CS201 on Thursday period 8/ })).toContainText('Seminar Hall A')
     await rep.context().close()
 
     await entry.click()

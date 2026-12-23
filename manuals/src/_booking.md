@@ -1,6 +1,6 @@
 ## Academic Booking: a facility for a class
 
-Open **Academic Booking** in the menu and choose the kind of facility: classrooms, labs, projectors, seminar halls or a type your administrator added. They all work the same way.
+Open **Academic Booking** in the menu and choose the kind of facility at the top of the page: classrooms, labs, projectors, seminar halls or a type your administrator added. They all work the same way.
 
 1. Pick a date in the calendar. Only dates you can book are selectable. Holidays and weekends are greyed out, except special working Saturdays.
 2. Each row is a facility with its number of seats, and each column a period (P1–P8). A used period shows the course, class and faculty member, who booked it, or the event.

@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { useAuth } from '../../app/auth'
+import { ROLES } from '../../constants/roles'
 import { WEEKDAY_NAMES } from '../../constants/periods'
 import { formatDate } from '../../lib/campusTime'
 import { getErrorMessage } from '../../lib/errors'
@@ -18,6 +20,7 @@ const TABS = [{ key: 'free', label: 'Free a date' }, { key: 'edit', label: 'Edit
 
 /** Manage one weekly class: free a single date, change it, or remove it for the whole semester. */
 export default function EditEntryDialog({ entry, onClose, onSaved }) {
+  const { user } = useAuth()
   const toast = useToast()
   const [tab, setTab] = useState('free')
 
@@ -39,7 +42,7 @@ export default function EditEntryDialog({ entry, onClose, onSaved }) {
           <EntryForm
             slot={{ semesterId: entry.semesterId, day: entry.day, periodNo: entry.periodNo, excludeId: entry._id }}
             initial={{ courseCode: entry.courseCode, facultyId: entry.facultyId, facilityName: entry.facilityName, equipment: entry.equipment || [] }}
-            hallNote="needs approval; add it as a new class"
+            hallNote={user.role === ROLES.STUDENT_REP ? 'needs approval, request it with + Add' : undefined}
             submitLabel="Save changes" onSubmit={save} onCancel={onClose}
           />
         )}

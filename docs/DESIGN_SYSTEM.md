@@ -54,5 +54,7 @@ Motion: transitions are short colour/opacity changes only. `prefers-reduced-moti
 - **Row actions in tables and lists** are `ghost` / `danger-ghost`; the confirm dialog that follows uses the strong `danger` style.
 - **Forms:** label above every field; errors under the field in plain language, shown after submit; the submit button shows `loading`.
 - **Pages:** title and one-line description from `PageHeader`; content in cards; nothing wider than the screen on a 390 px phone except a table's own scroll area.
+- **Long lists with a form:** the form opens in a `Dialog` from the chosen row or card, never below the list.
+- **Menu sections** (`MenuGroup`) must not look like page links: small capitals, an arrow in front, a shaded panel around their pages while open.
 - **Navigation:** menu entries, page titles and home shortcuts all come from `app/routes.js`, so they always match.
 - **Text:** say what happened and what to do next ("This period has already started"), never show raw server errors or codes.

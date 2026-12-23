@@ -53,24 +53,28 @@ test('everyone: sign in, account', async ({ page }) => {
 })
 
 test('faculty screens', async ({ page }) => {
-  await shots(page, 'fac1', [['/home', 'home-faculty'], ['/booking', 'daily-timetable', full], ['/book/room', 'academic-booking', full], ['/messages', 'my-event-bookings']])
+  await shots(page, 'fac1', [['/home', 'home-faculty'], ['/booking', 'my-schedule', full], ['/book/room', 'academic-booking', full], ['/messages', 'my-event-bookings']])
   await page.goto('/book/room')
   await page.getByRole('button', { name: 'Free KP101 period 1' }).click()
   await expect(page.getByRole('alertdialog')).toBeVisible()
   await page.waitForTimeout(300) // let the backdrop finish painting
   await shot(page, 'free-class-dialog')
   await page.goto('/events/hall')
-  await page.getByRole('radio', { name: /Seminar Hall A/ }).check()
   await settled(page)
-  await shot(page, 'event-booking', full)
+  await shot(page, 'event-booking')
+  await page.getByRole('button', { name: 'Book Seminar Hall A' }).click()
+  await page.waitForTimeout(300)
+  await shot(page, 'event-details')
 })
 
 test('CSEA and student rep screens', async ({ page }) => {
   await shots(page, 'csea1', [['/home', 'home-csea'], ['/messages', 'my-requests']])
   await page.goto('/events/room')
-  await page.getByRole('radio', { name: /KP103/ }).check()
   await settled(page)
-  await shot(page, 'event-request', full)
+  await shot(page, 'event-request')
+  await page.getByRole('button', { name: 'Request KP103' }).click()
+  await page.waitForTimeout(300)
+  await shot(page, 'event-request-details')
 
   await shots(page, 'rep1', [['/home', 'home-rep'], ['/timetable', 'class-timetable', full]])
   await page.getByRole('button', { name: 'Add on Wednesday period 4' }).click()
@@ -112,6 +116,7 @@ test('admin screens', async ({ page }) => {
   await page.getByRole('tab', { name: 'Facility types' }).click()
   await settled(page)
   await shot(page, 'admin-facility-types')
+  await shot(page, 'admin-setup-menu', { clip: { x: 0, y: 56, width: 256, height: 480 } })
   await page.goto('/timetable')
   await page.getByLabel('Program').selectOption({ label: 'BE CSE' })
   await page.getByLabel('Year').selectOption('2')

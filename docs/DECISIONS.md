@@ -166,7 +166,7 @@ Requested changes, and the answers to the questions they raised:
 | Topic | Decision |
 |---|---|
 | Two purposes | Every facility can be booked for a **class** (by period) or an **event** (start and end time). An event blocks every period it overlaps and can't be put over a class. |
-| Faculty | Book both directly. An event **needs a supporting PDF**. The menu has two expandable entries, **Academic Booking** and **Event Booking**, each listing every facility type. |
+| Faculty | Book both directly. An event **needs a supporting PDF**. The menu has **Academic Booking** and **Event Booking** *(expandable at first; plain pages since 23 Dec, see below)*. |
 | Student reps | **Classes only**, all from **Class Timetable**: choose a period, then "Every week" or "One date only" (today and the next 6 days). Any facility, and a projector can be added. No separate facility pages. |
 | Halls for a class | A student rep **sends a request with the class details, without a PDF**; the hall is reserved once the admin accepts. Faculty reserve a hall for a class directly. |
 | CSEA | **Events only.** Every booking, of any facility, is a request to the admin **with a PDF**. |
@@ -199,6 +199,18 @@ These replace the hall rules above, "Booking pages" (one page per type) and "eac
 - **One facility per event booking.** A hall and a projector are two bookings.
 - **A request for a hall can't include a projector.** Add it to the class after the hall is accepted.
 - **Period bookings CSEA made earlier** stay; only the admin can free them.
+
+## Clearer booking pages and menu (2026-12-23)
+
+| Topic | Decision |
+|---|---|
+| Event Booking, all roles | Choosing a facility opens a window for the time, event name and PDF, so a long list never hides the form. The list can be searched. |
+| Halls in class timetables | The admin can pick a hall when adding **or editing** a class, without approval. Student reps still send a request. |
+| Daily Timetable | Now **My Schedule**: what you have on one day, to look up and free. It no longer links to the booking pages; **Add a projector** books one in a window on the same page. |
+| Faculty menu | Academic Booking and Event Booking are plain pages with the facility types at the top, as for the admin. |
+| Admin menu | "Facility Bookings" is now **Academic Booking**. **Setup** looks like a section: an arrow in front, the number of pages while closed, a shaded panel while open. |
+
+Detail I chose: **My Schedule stays for both faculty and student reps.** It is the only page where faculty see their whole day, and where a rep sees freed dates and extra classes together.
 
 ## Still open
 

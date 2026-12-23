@@ -45,7 +45,7 @@ export default function FacilityGridPage({ type, picker }) {
           ? 'Who uses which facility on a date. Book a free period for a class, or free any booking, class date or event; the people affected are emailed.'
           : 'Pick a date, then book a free period for a class, or free one of your own. For an event, use Event Booking.'}
       />
-      {picker && <div className="mb-6">{picker}</div>}
+      <div className="mb-6">{picker}</div>
       <QueryView
         query={setup}
         loadingMessage={`Loading ${noun}...`}

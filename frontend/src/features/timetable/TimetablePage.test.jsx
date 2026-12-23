@@ -25,6 +25,7 @@ beforeEach(() => {
   api.getSemesters.mockResolvedValue([{ ...semester, _id: 'old', name: 'Old', endDate: '2020-01-01' }, semester])
   api.getPrograms.mockResolvedValue([{ _id: 'be', name: 'BE CSE', years: 4, batches: ['P', 'Q'] }, { _id: 'me', name: 'ME CSE', years: 2, batches: [] }])
   api.getTimetable.mockResolvedValue({ classKey: 'be|2|P', classLabel: 'BE CSE · Year 2 · Batch P', entries: [entry] })
+  api.getEntryDates.mockResolvedValue([{ date: '2026-12-28', status: 'on' }])
   api.getOptions.mockResolvedValue({
     courses: [{ code: 'CS101', name: 'DBMS' }],
     faculty: [{ userId: 'fac1', name: 'Dr. John Doe', usedBy: null }, { userId: 'fac2', name: 'Dr. Jane Roe', usedBy: 'ME CSE · Year 1' }],
@@ -131,5 +132,32 @@ describe('class timetable', () => {
     await ui.selectOptions(screen.getByLabelText('Batch'), 'P')
     await screen.findByRole('button', { name: /CS101 on Monday period 1/ })
     expect(api.getTimetable).toHaveBeenCalledWith('s1', 'be|2|P')
+  })
+
+  it('the admin can move a class to a hall directly; a rep has to request it', async () => {
+    const ui = userEvent.setup()
+    api.updateEntry.mockResolvedValue({ keptBookings: [] })
+    const openEdit = async () => {
+      await ui.click(await screen.findByRole('button', { name: /^CS101 on Monday period 1/ }))
+      await ui.click(screen.getByRole('tab', { name: 'Edit' }))
+      return screen.findByRole('option', { name: /^H1/ })
+    }
+    const { unmount } = renderPage(<TimetablePage />, rep)
+    const forRep = await openEdit()
+    expect(forRep).toBeDisabled()
+    expect(forRep).toHaveTextContent('needs approval, request it with + Add')
+    unmount()
+
+    renderPage(<TimetablePage />, { user: { userId: 'admin1', role: 'admin' }, path: '/timetable' })
+    await ui.selectOptions(await screen.findByLabelText('Program'), 'be')
+    await ui.selectOptions(screen.getByLabelText('Year'), '2')
+    await ui.selectOptions(screen.getByLabelText('Batch'), 'P')
+    const forAdmin = await openEdit()
+    expect(forAdmin).toBeEnabled()
+    expect(forAdmin).toHaveTextContent('H1 (100 seats)')
+    expect(forAdmin).not.toHaveTextContent('approval')
+    await ui.selectOptions(screen.getByLabelText('Facility'), 'H1')
+    await ui.click(screen.getByRole('button', { name: 'Save changes' }))
+    expect(api.updateEntry).toHaveBeenCalledWith('e1', expect.objectContaining({ facilityName: 'H1' }))
   })
 })

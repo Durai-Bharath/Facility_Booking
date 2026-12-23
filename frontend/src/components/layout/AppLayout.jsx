@@ -1,7 +1,6 @@
 import { Suspense, useEffect, useId, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../../app/auth'
-import { useFacilityTypes } from '../../app/facilityTypes'
 import { navItemsFor } from '../../app/routes'
 import { usePageTitle } from '../../app/usePageTitle'
 import { roleLabel } from '../../constants/roles'
@@ -25,8 +24,7 @@ export default function AppLayout() {
   const { user, logout } = useAuth()
   const { pathname } = useLocation()
   const [menuOpen, setMenuOpen] = useState(false)
-  const { types } = useFacilityTypes()
-  const items = navItemsFor(user.role, types)
+  const items = navItemsFor(user.role)
   const title = usePageTitle()
 
   useEffect(() => {
@@ -102,24 +100,31 @@ export default function AppLayout() {
   )
 }
 
-/** An expandable menu entry. It opens by itself when it holds the current page, and can be opened and closed by hand. */
+/**
+ * A section of the menu that opens and closes. It looks unlike a page link: an arrow in front that turns, the
+ * number of pages inside while closed, and a panel around its pages while open. It opens by itself when it
+ * holds the current page.
+ */
 function MenuGroup({ group, pathname }) {
   const id = useId()
-  const holdsCurrent = group.items.some(i => i.path === pathname) || Boolean(group.path && `${pathname}/`.startsWith(`${group.path}/`))
+  const holdsCurrent = group.items.some(i => i.path === pathname)
   const [open, setOpen] = useState(holdsCurrent)
   useEffect(() => { if (holdsCurrent) setOpen(true) }, [holdsCurrent])
   return (
-    <li>
-      <button
-        type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(o => !o)}
-        className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors hover:bg-slate-100 ${holdsCurrent ? 'text-brand-800' : 'text-slate-700'}`}
-      >
-        {group.label}
-        <svg aria-hidden="true" viewBox="0 0 20 20" className={`h-4 w-4 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 8l5 5 5-5" /></svg>
-      </button>
-      <ul id={id} hidden={!open} className="ml-3 mt-1 space-y-1 border-l border-slate-200 pl-2">
-        {group.items.map(item => <li key={item.path}><NavLink to={item.path} className={linkClass}>{item.label}</NavLink></li>)}
-      </ul>
+    <li className="mt-2 border-t border-slate-200 pt-3">
+      <div className={open ? 'rounded-lg bg-slate-100 pb-2' : ''}>
+        <button
+          type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(o => !o)}
+          className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-600 transition-colors hover:bg-slate-200/70 hover:text-slate-900"
+        >
+          <svg aria-hidden="true" viewBox="0 0 20 20" className={`h-4 w-4 shrink-0 transition-transform ${open ? 'rotate-90' : ''}`} fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M8 5l5 5-5 5" /></svg>
+          {group.label}
+          {!open && <span aria-hidden="true" className="ml-auto text-xs font-normal normal-case tracking-normal text-slate-500">{group.items.length} pages</span>}
+        </button>
+        <ul id={id} hidden={!open} className="mx-2 mt-1 space-y-1 pl-4">
+          {group.items.map(item => <li key={item.path}><NavLink to={item.path} className={linkClass}>{item.label}</NavLink></li>)}
+        </ul>
+      </div>
     </li>
   )
 }

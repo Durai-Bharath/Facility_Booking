@@ -40,8 +40,9 @@ Permissions are named in one place, `backend/src/constants/roles.js`, and routes
 | `viewAvailability` | admin, CSEA, faculty | Which facilities are taken, and by whom (student reps see it per period, in their timetable) |
 | `book` | admin, faculty, student rep | Booking any facility by period (reps: not halls) |
 | `releaseBooking` | admin, faculty, student rep | Freeing a booking (own, or any for an admin) |
-| `viewMyDay` | faculty, student rep | Daily Timetable: your own classes and bookings on a date |
+| `viewMyDay` | faculty, student rep | My Schedule: your own classes and bookings on a date |
 | `editTimetable` | admin, student rep | Class timetables (reps: their own class) |
+| `viewChoices` | admin, faculty, student rep | What is free in a period, for the booking forms |
 | `freeClass` | admin, faculty, student rep | Freeing or restoring one date of a class |
 | `bookEvent` | admin, CSEA, faculty | Booking a facility for an event (CSEA: a request) |
 | `requestClassHall` | student rep | Requesting a hall for your own class |

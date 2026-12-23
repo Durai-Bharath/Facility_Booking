@@ -5,8 +5,8 @@ const body = res => res.data
 
 // Requests and event bookings
 export const getRequests = params => api.get('/requests', { params }).then(body)
-/** status: 'accepted', 'rejected', or 'withdrawn' to cancel someone's event. */
-export const decideRequest = (id, status) => api.post(`/requests/${id}/status`, { status }).then(body)
+/** status: 'accepted', 'rejected', or 'withdrawn' to cancel someone's event. The requester can read the optional reason. */
+export const decideRequest = (id, status, reason) => api.post(`/requests/${id}/status`, { status, reason: reason || undefined }).then(body)
 /** A request's supporting PDF as a Blob (fetched only when someone opens it). */
 export const getRequestPdf = id => api.get(`/requests/${id}/pdf`, { responseType: 'blob' }).then(body)
 /** One page of request history: { items, total }. */
@@ -20,6 +20,10 @@ export const getBookingHistory = params => api.get('/booking-history', { params 
 export const getFacilities = () => api.get('/facilities').then(body)
 export const addFacility = facility => api.post('/facilities', facility).then(body)
 export const updateFacility = (id, changes) => api.put(`/facilities/${id}`, changes).then(body)
+/** Closes a facility on some dates: { from, to, reason }. Resolves to { facility, emailed, affected }. */
+export const addMaintenance = (id, closure) => api.post(`/facilities/${id}/maintenance`, closure).then(body)
+/** Resolves to the updated facility. */
+export const removeMaintenance = (id, maintenanceId) => api.delete(`/facilities/${id}/maintenance/${maintenanceId}`).then(body)
 export const deleteFacility = id => api.delete(`/facilities/${id}`).then(body)
 
 // Users

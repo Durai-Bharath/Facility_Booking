@@ -6,6 +6,7 @@ As a faculty member you can:
 |---|---|
 | Home | Your periods today and your upcoming events, with shortcuts |
 | My Schedule | What you have today or on any date; free what won't take place |
+| Find a Free Facility | Everything free at one time, with enough seats; book it there |
 | Academic Booking | Book any facility for a class, by period, up to **60 days** ahead; free your classes and bookings |
 | Event Booking | Book any facility for an event, for a time range, with a supporting PDF |
 | My Event Bookings | See, withdraw, and download receipts for your event bookings |
@@ -17,6 +18,12 @@ Your classes come from the class timetables, which the student reps and the admi
 
 @include _start.md
 @include _my-schedule.md
+## Find a Free Facility
+
+Use this when you know the time and the size, but not which room. Enter the **Date**, choose **For a class** and a period, or **For an event** and a start and end time. **Seats needed** and **Type** are optional; with a number of seats, the closest fit comes first. Everything listed is free for the whole time. Choose **Book** to book it in a window on the same page.
+
+![Find a Free Facility](images/find-free.jpg)
+
 @include _booking.md
 ## Event Booking
 

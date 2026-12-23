@@ -13,6 +13,8 @@ const facilitySchema = new mongoose.Schema({
   // Seats. Places and halls only; equipment has none.
   capacity: { type: Number, default: null },
   features: { type: [String], default: [] },
+  // Dates (first and last day) on which it can't be used, e.g. while the AC is repaired.
+  maintenance: { type: [{ from: { type: String, required: true }, to: { type: String, required: true }, reason: { type: String, required: true } }], default: [] },
 });
 
 module.exports = mongoose.model('Facility', facilitySchema);

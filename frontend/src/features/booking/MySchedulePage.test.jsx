@@ -47,7 +47,7 @@ describe('My Schedule', () => {
     await ui.click(within(await row(2)).getByRole('button', { name: 'Free R1 period 2' }))
     expect(screen.getByRole('alertdialog')).toHaveTextContent('on this date only')
     await ui.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Free' }))
-    expect(bookingApi.freeClassOn).toHaveBeenCalledWith('c2', '2026-12-21')
+    expect(bookingApi.freeClassOn).toHaveBeenCalledWith('c2', '2026-12-21', undefined)
     expect(await screen.findByText('R1 is free on 2026-12-21.')).toBeInTheDocument()
 
     await ui.click(within(await row(3)).getByRole('button', { name: 'Restore CS101 period 3' }))

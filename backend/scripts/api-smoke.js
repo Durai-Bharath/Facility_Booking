@@ -87,6 +87,9 @@ async function workflows() {
     places[name] = await expect(201, `add ${name}`, 'admin', 'POST', '/facilities', { name, type, capacity });
   }
   await expect(200, 'edit facility', 'admin', 'PUT', `/facilities/${places['ZT Projector']._id}`, { location: 'ZT Store' });
+  const { facility: closed } = await expect(201, 'close a facility for maintenance', 'admin', 'POST', `/facilities/${places['ZT Board 1']._id}/maintenance`, { from: todayStr(), to: addDays(todayStr(), 6), reason: 'ZT repair' }) || {};
+  await expect(409, 'a closed facility cannot be booked', 'admin', 'POST', '/bookings', { date: await openDay(), periodNo: 8, facilityName: 'ZT Board 1' });
+  await expect(200, 'remove the maintenance', 'admin', 'DELETE', `/facilities/${closed?._id}/maintenance/${closed?.maintenance[0]._id}`);
   const rep = { name: 'ZT Rep', password: PASSWORD, role: 'student_rep', program: 'ZT Program', year: 1, batch: 'P' };
   await expect(201, 'register faculty', 'admin', 'POST', '/register', { userId: 'zt_fac', password: PASSWORD, role: 'faculty', name: 'ZT Faculty', email: 'zt_fac@example.test' });
   const bulk = await expect(200, 'bulk register', 'admin', 'POST', '/register/bulk', { users: [
@@ -151,7 +154,7 @@ async function workflows() {
   await expect(200, 'request PDF', 'csea', 'GET', `/requests/${byName['ZT B']?._id}/pdf`);
   await expect(404, "someone else's PDF", 'faculty', 'GET', `/requests/${byName['ZT B']?._id}/pdf`);
   await expect(200, 'CSEA withdraws', 'csea', 'POST', `/requests/${byName['ZT B']?._id}/withdraw`);
-  await expect(200, 'admin cancels an event', 'admin', 'POST', `/requests/${direct?.id}/status`, { status: 'withdrawn' });
+  await expect(200, 'admin cancels an event', 'admin', 'POST', `/requests/${direct?.id}/status`, { status: 'withdrawn', reason: 'ZT reason' });
 
   // A hall for a class: requested by the rep, in the timetable once accepted
   const hallSlot = { semesterId: semester._id, day: slot.day, periodNo: 7, courseCode: 'ZT 101', facultyId: 'zt_fac', facilityName: 'ZT Hall' };

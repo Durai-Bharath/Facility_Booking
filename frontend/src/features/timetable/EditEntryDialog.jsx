@@ -52,7 +52,7 @@ export default function EditEntryDialog({ entry, onClose, onSaved }) {
   )
 }
 
-const STATUS_NOTES = { on: '', freed: ' — freed', booked: ' — room booked by someone else' }
+const STATUS_NOTES = { on: '', freed: ' — freed', booked: ' — room booked by someone else', closed: ' — room closed for maintenance' }
 
 function FreeDate({ entry, onClose }) {
   const dates = useApi(() => getEntryDates(entry._id), [entry._id])
@@ -86,9 +86,9 @@ function FreeDate({ entry, onClose }) {
             />
             <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
               <Button variant="secondary" onClick={onClose}>Close</Button>
-              {status && status !== 'on'
+              {status === 'freed'
                 ? <Button loading={busy} onClick={() => run(restoreClassOn)}>Restore this date</Button>
-                : <Button variant="danger" loading={busy} disabled={!status} onClick={() => run(freeClassOn)}>Free this date</Button>}
+                : <Button variant="danger" loading={busy} disabled={status !== 'on'} onClick={() => run((id, d) => freeClassOn(id, d))}>Free this date</Button>}
             </div>
           </div>
         )

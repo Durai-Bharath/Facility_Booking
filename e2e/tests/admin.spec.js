@@ -306,3 +306,31 @@ test.describe('Academic setup', () => {
     expect((await call(await tokenOf('fac1'), 'POST', '/bookings', { date: holiday, periodNo: 2, facilityName: 'KP103' })).status).toBe(400)
   })
 })
+
+test('maintenance closes a facility on its dates for everyone, until it is removed', async ({ page, browser }) => {
+  const name = 'Repair Room'
+  await must(await adminToken(), 'POST', '/facilities', { name, type: 'room', capacity: 200 })
+  await signIn(page, 'e2eadmin', '/facilities')
+  await page.getByRole('button', { name: `Maintenance of ${name}` }).click()
+  const dialog = page.getByRole('dialog', { name: `Maintenance of ${name}` })
+  await dialog.getByLabel('First day').fill(day(1))
+  await dialog.getByLabel('Last day').fill(day(2))
+  await dialog.getByLabel('Reason').fill('AC repair')
+  await dialog.getByRole('button', { name: 'Add maintenance' }).click()
+  await expect(dialog.getByText('Nothing was planned there on these days.')).toBeVisible()
+
+  const faculty = await newUserPage(browser)
+  await signIn(faculty, 'fac1', `/book/room?date=${day(1)}`)
+  const row = faculty.getByRole('row', { name: new RegExp(`^${name}`) })
+  await expect(row).toContainText('AC repair')
+  await expect(row.getByRole('button')).toHaveCount(0)
+  await faculty.goto(`/book/room?date=${day(3)}`)
+  await expect(row.getByRole('button', { name: `Book ${name} period 2` })).toBeVisible()
+
+  await dialog.getByRole('button', { name: /^Remove maintenance/ }).click()
+  await expect(dialog.getByText('Planned')).toHaveCount(0)
+  await faculty.goto(`/book/room?date=${day(1)}`)
+  await expect(row.getByRole('button', { name: `Book ${name} period 2` })).toBeVisible()
+  await faculty.context().close()
+  await must(await adminToken(), 'DELETE', `/facilities/${(await must(await adminToken(), 'GET', '/facilities')).find(f => f.name === name)._id}`)
+})

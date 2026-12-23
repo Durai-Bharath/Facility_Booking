@@ -4,6 +4,7 @@ import { useAuth } from '../../app/auth'
 import { typeLabel } from '../../app/facilityTypes'
 import { ROLES } from '../../constants/roles'
 import { BOOKING_CUTOFF_MINUTES, bookingClosed, formatDate, hasStarted, inBookingWindow, timesOverlap } from '../../lib/campusTime'
+import { maintenanceOn } from '../../lib/maintenance'
 import { useApi } from '../../hooks/useApi'
 import Button from '../../components/ui/Button'
 import CampusDatePicker from '../../components/ui/CampusDatePicker'
@@ -17,7 +18,7 @@ import { EmptyState, QueryView } from '../../components/ui/States'
 import { getCourses, getPrograms } from '../timetable/api'
 import BookPeriodDialog from './BookPeriodDialog'
 import { getAllFacilities, getBookableDates, getUsage } from './api'
-import { facilitySummary, matchesFilter, roomFilterChips } from './facilityFilters'
+import { closedNote, facilitySummary, matchesFilter, roomFilterChips } from './facilityFilters'
 import { defaultBookingDate } from './today'
 import { useRelease } from './useRelease'
 
@@ -84,6 +85,7 @@ function Grid({ type, dates, facilities, courses, programs }) {
       return <div className="space-y-2">{items.map(item => <UsedCell key={item.id} item={item} name={f.name} busy={busy} loading={release.busyId === item.id} onFree={() => release.free(item)} />)}</div>
     }
     if (bookingClosed(date, p.start)) return <EmptyCell label={hasStarted(date, p.start) ? 'Past' : 'Closed'} />
+    if (maintenanceOn(f, date)) return <span className="text-xs font-medium text-amber-800">Closed</span>
     const pending = (byName[f.name]?.pending || []).filter(during).length
     return (
       <div className="text-center">
@@ -123,7 +125,7 @@ function Grid({ type, dates, facilities, courses, programs }) {
               <DayGrid
                 caption={`Use on ${formatDate(date)}, by period`}
                 facilities={shown}
-                rowLabel={facilitySummary}
+                rowLabel={f => <>{facilitySummary(f)}{maintenanceOn(f, date) && <span className="mt-1 block text-amber-800">{closedNote(f, date)}</span>}</>}
                 renderCell={(f, p) => renderCell(byName, f, p)}
               />
               <EventList rows={shown.flatMap(f => (byName[f.name]?.usage || []).filter(u => u.kind === 'event'))} busy={busy} release={release} />

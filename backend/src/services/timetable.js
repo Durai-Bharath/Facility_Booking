@@ -82,9 +82,10 @@ async function getTimetable(user, { semesterId, classKey }) {
 /**
  * The dropdown choices for one period: every course, faculty member and bookable facility. Rooms and halls are
  * `places`, everything else is `equipment`. usedBy says why a choice can't be taken (null when it can), and
- * pending how many requests for the facility are waiting for the admin.
+ * pending how many requests for the facility are waiting for the admin. With a date, closed is the reason a facility
+ * is under maintenance then.
  */
-async function choiceLists({ facultyUsedBy, facilityUsedBy, pendingFor }) {
+async function choiceLists({ date = null, facultyUsedBy, facilityUsedBy, pendingFor }) {
   const [courses, faculty, facilities, types] = await Promise.all([
     Course.find({}).sort({ code: 1 }).lean(),
     User.find({ role: ROLES.FACULTY }).select('userId name').lean(),
@@ -92,8 +93,9 @@ async function choiceLists({ facultyUsedBy, facilityUsedBy, pendingFor }) {
     listTypes(),
   ]);
   const typeOf = new Map(types.map((t) => [t.key, t]));
-  const described = facilities.filter((f) => typeOf.has(f.type)).map(({ name, type, capacity }) => ({
+  const described = facilities.filter((f) => typeOf.has(f.type)).map(({ name, type, capacity, maintenance }) => ({
     name, type, typeName: typeOf.get(type).name, kind: typeOf.get(type).kind, capacity: capacity ?? null, usedBy: facilityUsedBy(name), pending: pendingFor(name),
+    closed: date && (schedule.closureOn({ maintenance }, date)?.reason ?? null),
   }));
   return {
     courses: courses.map((c) => ({ code: c.code, name: c.name })),
@@ -263,6 +265,7 @@ async function restoreClass(user, id, date) {
   const cls = await upcomingClass(user, id, date);
   if (cls.status !== 'freed') throw AppError.conflict('This class is not freed on that date');
   await facilityLock(cls.facilityName, async () => {
+    await schedule.assertOpen(cls.facilityName, date);
     if (await schedule.isTaken(cls.facilityName, date, PERIOD_TIMES[cls.periodNo - 1])) {
       throw AppError.conflict(`${cls.facilityName} has been booked by someone else for that date`);
     }
@@ -272,16 +275,17 @@ async function restoreClass(user, id, date) {
   return (await describeEntries([cls]))[0];
 }
 
-/** Upcoming dates of a weekly class, each 'on', 'freed' or 'booked', for the "free a date" list. */
+/** Upcoming dates of a weekly class, each 'on', 'freed', 'closed' (maintenance) or 'booked', for the "free a date" list. */
 async function getEntryDates(user, id) {
   const entry = await entryFor(user, id);
-  const [dates, freed, bookings] = await Promise.all([
+  const [dates, freed, bookings, facility] = await Promise.all([
     schedule.datesOfEntry(entry),
     ClassCancellation.distinct('date', { entryId: id }),
     schedule.bookingsOver(entry),
+    Facility.findOne({ name: entry.facilityName }).select('maintenance').lean(),
   ]);
   const booked = new Set(bookings.filter((b) => b.facilityName === entry.facilityName).map((b) => b.date));
-  const statusOn = (date) => (freed.includes(date) && 'freed') || (booked.has(date) && 'booked') || 'on';
+  const statusOn = (date) => (freed.includes(date) && 'freed') || (schedule.closureOn(facility, date) && 'closed') || (booked.has(date) && 'booked') || 'on';
   const { startTime } = PERIOD_TIMES[entry.periodNo - 1];
   return dates.filter((d) => !time.hasStarted(d, startTime)).map((date) => ({ date, status: statusOn(date) }));
 }

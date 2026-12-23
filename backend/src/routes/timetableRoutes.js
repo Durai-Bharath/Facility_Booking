@@ -48,10 +48,10 @@ router.get('/timetable/entries/:id/dates', canEdit, validate(S.byId), async (req
 });
 
 // Free the room on one date; the class keeps it in all other weeks.
-router.post('/timetable/entries/:id/free', canFree, validate(S.onDate), async (req, res) => {
-  const { date } = req.body;
+router.post('/timetable/entries/:id/free', canFree, validate(S.free), async (req, res) => {
+  const { date, reason } = req.body;
   const cls = await timetable.freeClass(req.user, req.params.id, date);
-  const emailed = await req.app.locals.notify.classFreed({ ...cls, date }, req.user);
+  const emailed = await req.app.locals.notify.classFreed({ ...cls, date }, req.user, reason);
   res.json({ message: `${cls.facilityName} is free on ${date}.${emailed ? ' The class\'s faculty member and reps are being emailed.' : ''}` });
 });
 

@@ -220,6 +220,18 @@ Faculty and the admin can choose the **course** and the **class** (program, year
 - **The class's reps see the booking** in My Schedule and Class Timetable and count as busy in that period, but only the booker and the admin can free it.
 - **No clash check** against the class's own timetable: a class may have two things in one period, as with electives.
 
+## Free search, reasons and maintenance (2026-12-23)
+
+Three features chosen from a list of suggestions. Details I chose:
+
+| Topic | Decision |
+|---|---|
+| Find a Free Facility | A page for the admin, faculty and CSEA: date, period or time, seats and type; what is free is booked or requested in a window on the same page. Student reps have no such page: the facility list in their Class Timetable already shows every facility with its seats and what is taken. |
+| Reason | **Optional.** Asked when the admin rejects a request, cancels an event, or frees someone else's booking or class. Requesters read it in My Requests and in the email; for bookings and classes it is only in the email. Automatic rejections give their own reason. |
+| Maintenance | Whole days, first to last, with a required reason. The facility opens again by itself. |
+| What is already planned during maintenance | **Kept, not cancelled**, as with holidays. The admin sees the list and the people are emailed. Pending requests can't be accepted for those dates. |
+| Weekly classes during maintenance | They go without the room on those dates, and the class can book another one. |
+
 ## Still open
 
 Nothing.

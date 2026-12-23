@@ -16,7 +16,7 @@ const { todayStr } = require('../lib/campusTime');
 const { ROLES } = require('../constants/roles');
 const { displayName, namesOf } = require('../services/people');
 const { describeEntries } = require('../services/timetable');
-const { templates, render, formatPeriod } = require('./templates');
+const { templates, render, formatDate, formatPeriod } = require('./templates');
 
 const ROLE_LABELS = { [ROLES.ADMIN]: 'Admin', [ROLES.CSEA]: 'CSEA', [ROLES.FACULTY]: 'Faculty', [ROLES.STUDENT_REP]: 'Student Rep' };
 
@@ -76,14 +76,14 @@ function createNotifier(config, { mailer = createMailer(config.mail) } = {}) {
 
     // ── Classes and bookings ──
     /** Someone else cancelled a booking → the person who made it. */
-    async bookingFreed(booking, actor) {
+    async bookingFreed(booking, actor, reason) {
       const [by] = await usersMatching({ userId: actor.userId });
-      return sendToUser(booking.bookedBy, templates.bookingFreed(booking, displayName(by)));
+      return sendToUser(booking.bookedBy, templates.bookingFreed(booking, displayName(by), reason));
     },
     /** A class was freed for one date, or restored → its faculty member and reps. */
-    async classFreed(cls, actor) {
+    async classFreed(cls, actor, reason) {
       const [by] = await usersMatching({ userId: actor.userId });
-      return sendTo(await classMembers(cls, actor.userId), templates.classFreed(cls, displayName(by)));
+      return sendTo(await classMembers(cls, actor.userId), templates.classFreed(cls, displayName(by), reason));
     },
     async classRestored(cls, actor) {
       const [by] = await usersMatching({ userId: actor.userId });
@@ -108,6 +108,20 @@ function createNotifier(config, { mailer = createMailer(config.mail) } = {}) {
         const [userId, date] = JSON.parse(key);
         return sendToUser(userId, templates.holidayOnBooking(date, label, items));
       }));
+      return sent.some(Boolean);
+    },
+
+    /** A facility closes for maintenance → everyone with a booking, event, open request or class there, one message each. */
+    async maintenanceAdded(facilityName, closure, { bookings, requests, classes }) {
+      const itemsOf = new Map();
+      const add = (userId, item) => itemsOf.set(userId, [...(itemsOf.get(userId) || []), item]);
+      bookings.forEach((b) => add(b.bookedBy, [formatDate(b.date), `Period ${formatPeriod(b.periodNo)}`]));
+      requests.forEach((r) => add(r.userId, [formatDate(r.date), `${r.startTime}–${r.endTime}, ${r.eventName || r.courseCode}`]));
+      for (const c of classes) {
+        const item = [`${c.courseCode}, period ${formatPeriod(c.periodNo)}`, c.dates.map(formatDate).join('; ')];
+        for (const member of await classMembers(c, null)) add(member.userId, item);
+      }
+      const sent = await Promise.all([...itemsOf].map(([userId, items]) => sendToUser(userId, templates.maintenance(facilityName, closure, items))));
       return sent.some(Boolean);
     },
 

@@ -38,6 +38,11 @@ export const ROUTES = [
     Component: lazy(() => import('../features/timetable/TimetablePage')),
   },
   {
+    path: '/find', title: 'Find a Free Facility', roles: [ADMIN, CSEA, FACULTY], nav: true,
+    summary: role => `Everything free at one time, with enough seats; ${role === CSEA ? 'request' : 'book'} it there.`,
+    Component: lazy(() => import('../features/booking/FindFacilityPage')),
+  },
+  {
     // One page for all facility types: the last part of the path chooses which. Without it: classrooms.
     path: '/book/:typeKey?', title: 'Academic Booking', roles: [ADMIN, FACULTY], nav: true,
     summary: role => (role === ADMIN ? 'Who uses which facility on a date; book for a class or free anything.' : 'Book any facility for a class, by period.'),

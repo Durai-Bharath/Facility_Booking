@@ -51,6 +51,6 @@ A course, faculty member or room missing from the lists? Ask the administrator t
 @include _my-schedule.md
 ## My Requests
 
-Your requests for a hall, newest first: **Pending**, **Accepted**, **Rejected** or **Withdrawn**. **Withdraw** a pending one at any time. An accepted one is part of your class timetable: free or remove it there.
+Your requests for a hall, newest first: **Pending**, **Accepted**, **Rejected** or **Withdrawn**. If the administrator gave a reason for rejecting one, it is shown. **Withdraw** a pending one at any time. An accepted one is part of your class timetable: free or remove it there.
 
 @include _help.md

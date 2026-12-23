@@ -12,7 +12,8 @@ export function useToast() {
 
 /**
  * confirm({ title, message, confirmLabel, danger }) → Promise<boolean>.
- * Replaces window.confirm with an accessible dialog.
+ * Replaces window.confirm with an accessible dialog. With `reasonFor` (who reads it, e.g. "The requester"), the
+ * dialog also asks for an optional reason, and confirming resolves to { reason } instead of true.
  */
 export function useConfirm() {
   const value = useContext(ConfirmContext)

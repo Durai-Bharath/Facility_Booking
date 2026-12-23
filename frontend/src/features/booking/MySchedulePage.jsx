@@ -157,6 +157,7 @@ function Item({ item, addLabel, onAdd, release }) {
         {item.kind === 'class' && item.canFree && addLabel && (
           <Button size="sm" variant="ghost" className="-ml-3" onClick={() => onAdd(item)} aria-label={`${addLabel} to ${item.courseCode} period ${item.periodNo}`}>{addLabel}</Button>
         )}
+        {item.status !== 'freed' && item.closed?.map(c => <p key={c.name} className="text-xs font-semibold text-amber-800">{c.name} is closed for maintenance: {c.reason}</p>)}
         {NOTES[item.status] && <p className="text-xs font-semibold text-amber-800">{NOTES[item.status]}</p>}
       </div>
       {item.canFree && <Button size="sm" variant="danger-ghost" loading={release.busyId === item.id} disabled={busy} onClick={() => release.free(item)} aria-label={`Free ${item.facilityName} period ${item.periodNo}`}>Free</Button>}

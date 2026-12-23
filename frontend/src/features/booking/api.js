@@ -22,7 +22,8 @@ export const getMyBookings = () => api.get('/my-bookings').then(body)
  * Book a facility for one period: { date, periodNo, facilityName }; student reps add { courseCode, facultyId },
  * faculty and admins may add { courseCode } and { classKey }. */
 export const createBooking = booking => api.post('/bookings', booking).then(body)
-export const freeBooking = id => api.delete(`/bookings/${id}`).then(body)
+/** The optional reason goes to the people affected, by email. */
+export const freeBooking = (id, reason) => api.delete(`/bookings/${id}`, { data: { reason: reason || undefined } }).then(body)
 /** Free or take back the room of a timetabled class on one date. */
-export const freeClassOn = (entryId, date) => api.post(`/timetable/entries/${entryId}/free`, { date }).then(body)
+export const freeClassOn = (entryId, date, reason) => api.post(`/timetable/entries/${entryId}/free`, { date, reason: reason || undefined }).then(body)
 export const restoreClassOn = (entryId, date) => api.post(`/timetable/entries/${entryId}/restore`, { date }).then(body)

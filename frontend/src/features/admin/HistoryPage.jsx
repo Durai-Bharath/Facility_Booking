@@ -152,8 +152,8 @@ function RequestHistory() {
   const requests = usePagedApi(page => filterRequests({ ...filters, ...page }), [filters])
 
   const csv = useCsvExport(filterRequests, filters, list => downloadCSV(
-    ['User', 'Name', 'Facility', 'Date', 'Start Time', 'End Time', 'For', 'Status', 'Requested At'],
-    list.map(r => [r.userId, r.userName, r.facilityName, r.date || requestDate(r), r.startTime, r.endTime, requestTitle(r), r.status, formatStamp(r.bookedAt)]),
+    ['User', 'Name', 'Facility', 'Date', 'Start Time', 'End Time', 'For', 'Status', 'Reason', 'Requested At'],
+    list.map(r => [r.userId, r.userName, r.facilityName, r.date || requestDate(r), r.startTime, r.endTime, requestTitle(r), r.status, r.decisionReason || '', formatStamp(r.bookedAt)]),
     'events_and_requests.csv',
   ))
   const columns = [
@@ -162,7 +162,7 @@ function RequestHistory() {
     { key: 'date', label: 'Date', className: 'whitespace-nowrap', render: requestDate },
     { key: 'time', label: 'Time', className: 'whitespace-nowrap tabular-nums', render: requestTime },
     { key: 'eventName', label: 'For', render: requestTitle },
-    { key: 'status', label: 'Status', render: r => <StatusBadge status={r.status} /> },
+    { key: 'status', label: 'Status', render: r => <><StatusBadge status={r.status} />{r.decisionReason && <span className="mt-1 block max-w-xs break-words text-xs text-slate-600">{r.decisionReason}</span>}</> },
     { key: 'bookedAt', label: 'Requested at', className: 'text-xs text-slate-600', render: r => formatStamp(r.bookedAt) },
   ]
 

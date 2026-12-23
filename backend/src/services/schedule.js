@@ -8,14 +8,17 @@
  *
  * A facility can't be booked while a class uses it. A booking that is already there when a class is put on
  * its date (a new timetable entry, a holiday removed) wins: the class goes without the facility on that date.
+ * It also goes without a facility that is closed for maintenance.
  */
 const Semester = require('../models/Semester');
 const TimetableEntry = require('../models/TimetableEntry');
 const ClassCancellation = require('../models/ClassCancellation');
+const Facility = require('../models/Facility');
 const FacilityRequest = require('../models/FacilityRequest');
 const Reservation = require('../models/Reservation');
 const SpecialWorkingDay = require('../models/SpecialWorkingDay');
 const HolidayDay = require('../models/HolidayDay');
+const AppError = require('../lib/AppError');
 const time = require('../lib/campusTime');
 const { PERIOD_TIMES, periodsDuring, timesOverlap } = require('../constants/periods');
 
@@ -51,6 +54,27 @@ function semesterOn(dateStr) {
   return Semester.findOne({ startDate: { $lte: dateStr }, endDate: { $gte: dateStr } }).lean();
 }
 
+/** The maintenance of a facility that covers a date, if any. */
+const closureOn = (facility, date) => facility?.maintenance?.find((m) => m.from <= date && m.to >= date) ?? null;
+
+/** Which of these facilities are closed for maintenance on a date: [{ name, from, to, reason }]. */
+async function closedOn(facilityNames, date) {
+  const closed = await Facility.find({ name: { $in: facilityNames }, maintenance: { $elemMatch: { from: { $lte: date }, to: { $gte: date } } } })
+    .select('name maintenance').lean();
+  return closed.map((f) => {
+    const { from, to, reason } = closureOn(f, date);
+    return { name: f.name, from, to, reason };
+  });
+}
+
+/** 409 while the facility is closed for maintenance. Everything that books it for a date calls this. */
+async function assertOpen(facilityName, date) {
+  const [closed] = await closedOn([facilityName], date);
+  if (!closed) return;
+  const { from, to, reason } = closed;
+  throw new AppError(409, `${facilityName} is closed for maintenance ${from === to ? `on ${from}` : `from ${from} to ${to}`}: ${reason}`, { code: 'MAINTENANCE' });
+}
+
 /** Period bookings and accepted events of some facilities on some dates, each with its start and end time. */
 async function bookingsOf(facilityNames, dates) {
   const filter = { facilityName: { $in: facilityNames }, date: dates };
@@ -67,7 +91,8 @@ async function bookingsOf(facilityNames, dates) {
 /**
  * Timetabled classes on a date matching a filter on TimetableEntry. Empty on holidays, days off and outside
  * semesters. Each has:
- *   status  'on', 'freed' (doesn't take place) or 'booked' (its room is used by a booking)
+ *   status  'on', 'freed' (doesn't take place), 'closed' (its room is under maintenance) or 'booked' (its room is used by a booking)
+ *   closed  its facilities under maintenance, from closedOn()
  *   holds   the facilities it really uses on this date
  */
 async function classesOn(dateStr, filter = {}) {
@@ -77,16 +102,21 @@ async function classesOn(dateStr, filter = {}) {
   if (!semester) return [];
   const entries = await TimetableEntry.find({ ...filter, semesterId: semester._id, day: patternDay }).sort({ periodNo: 1 }).lean();
   if (!entries.length) return [];
-  const [cancellations, bookings] = await Promise.all([
+  const names = entries.flatMap(facilitiesOf);
+  const [cancellations, bookings, closures] = await Promise.all([
     ClassCancellation.find({ date: dateStr, entryId: { $in: entries.map((e) => e._id) } }).lean(),
-    bookingsOf(entries.flatMap(facilitiesOf), dateStr),
+    bookingsOf(names, dateStr),
+    closedOn(names, dateStr),
   ]);
   const freed = new Set(cancellations.map((c) => String(c.entryId)));
   return entries.map((e) => {
-    if (freed.has(String(e._id))) return { ...e, status: 'freed', holds: [] };
-    const free = (name) => !bookings.some((b) => b.facilityName === name && timesOverlap(b, PERIOD_TIMES[e.periodNo - 1]));
+    const closed = closures.filter((c) => facilitiesOf(e).includes(c.name));
+    if (freed.has(String(e._id))) return { ...e, status: 'freed', holds: [], closed };
+    const isClosed = (name) => closed.some((c) => c.name === name);
+    const free = (name) => !isClosed(name) && !bookings.some((b) => b.facilityName === name && timesOverlap(b, PERIOD_TIMES[e.periodNo - 1]));
     const holds = facilitiesOf(e).filter(free);
-    return { ...e, status: holds.includes(e.facilityName) ? 'on' : 'booked', holds };
+    const status = holds.includes(e.facilityName) ? 'on' : (isClosed(e.facilityName) && 'closed') || 'booked';
+    return { ...e, status, holds, closed };
   });
 }
 
@@ -143,6 +173,9 @@ module.exports = {
   usingFacility,
   describeDate,
   semesterOn,
+  closureOn,
+  closedOn,
+  assertOpen,
   classesOn,
   activeClassesOn,
   isTaken,

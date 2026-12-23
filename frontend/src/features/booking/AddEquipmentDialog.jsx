@@ -47,12 +47,12 @@ export default function AddEquipmentDialog({ cls, date, title, onClose, onChange
       >
         {({ equipment }) => (
           <form onSubmit={handleSubmit} noValidate className="space-y-4">
-            {equipment.every(e => e.usedBy) && <Notice kind="warning">Everything is in use in this period.</Notice>}
+            {equipment.every(e => e.usedBy || e.closed) && <Notice kind="warning">Everything is in use in this period.</Notice>}
             <SelectField label="Equipment" required value={name} error={error} onChange={e => { setName(e.target.value); setError('') }}>
               <option value="">Choose</option>
               {equipment.map(e => (
-                <option key={e.name} value={e.name} disabled={Boolean(e.usedBy)}>
-                  {`${e.name} (${e.typeName})${e.usedBy ? ` — used by ${e.usedBy}` : e.pending ? ` — ${e.pending} pending` : ''}`}
+                <option key={e.name} value={e.name} disabled={Boolean(e.usedBy || e.closed)}>
+                  {`${e.name} (${e.typeName})${e.closed ? ` — closed: ${e.closed}` : e.usedBy ? ` — used by ${e.usedBy}` : e.pending ? ` — ${e.pending} pending` : ''}`}
                 </option>
               ))}
             </SelectField>

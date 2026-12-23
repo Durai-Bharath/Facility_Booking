@@ -381,3 +381,10 @@ Reported: other users' bookings visible, "Missing fields" when booking, errors l
 
 - Backend **492 passed**, frontend **141 passed**, lint clean in both. One sign-in test timed out once while both suites ran at the same time; it passed when they ran one after the other.
 - End-to-end: **53 tests, all passed**, in six isolated groups; the booking group was run again after correcting the text one test expected. Manuals rebuilt: 9 passed.
+
+## Run 21: free search, reasons and maintenance (2026-12-23)
+
+- Backend **512 passed**, frontend **152 passed**, lint clean in both.
+- End-to-end: **56 tests, all passed**, in six isolated groups. Manuals rebuilt: 10 passed. The new screens were looked at in the screenshots; the list of affected classes was then made clearer (it now names the weekday), and the frontend suite, the admin group and the manuals were run again.
+- Live check on a throwaway local database: **402/402 checks, 64/64 endpoints.**
+- Emails were checked with a stand-in mail server, not a real mailbox.

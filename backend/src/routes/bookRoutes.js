@@ -14,9 +14,9 @@ router.post('/bookings', auth, requirePermission('book'), validate(schemas.booki
 });
 
 // Free a booking: one's own, or any for an admin. The booker is emailed when someone else frees it.
-router.delete('/bookings/:id', auth, requirePermission('releaseBooking'), validate(schemas.booking.byId), async (req, res) => {
+router.delete('/bookings/:id', auth, requirePermission('releaseBooking'), validate(schemas.booking.release), async (req, res) => {
   const freed = await booking.release(req.user, req.params.id);
-  const emailed = freed.bookedBy !== req.user.userId && (await req.app.locals.notify.bookingFreed(freed, req.user));
+  const emailed = freed.bookedBy !== req.user.userId && (await req.app.locals.notify.bookingFreed(freed, req.user, req.body.reason));
   res.json({ message: emailed ? 'Booking freed. The user is being emailed.' : 'Booking freed.' });
 });
 

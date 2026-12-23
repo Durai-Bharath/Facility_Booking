@@ -27,7 +27,9 @@ const timetable = require('./timetable');
 
 const OPEN = ['pending', 'accepted'];
 
+/** Not closed for maintenance on the date, and not in use at that time. */
 async function assertFree(request) {
+  await schedule.assertOpen(request.facilityName, request.date);
   if (await schedule.isTaken(request.facilityName, request.date, request)) {
     throw AppError.conflict(`${request.facilityName} is already booked for this time`);
   }
@@ -100,9 +102,9 @@ async function reserveForClass(request) {
   return (await booking.reserve(user, slot, await booking.checkSlot(user, slot))).rejected;
 }
 
-/** Moves a request from one status to another, or fails when someone else was faster. */
-async function move(id, from, to) {
-  const updated = await FacilityRequest.findOneAndUpdate({ _id: id, status: from }, { status: to }, { returnDocument: 'after' }).select('-pdf').lean();
+/** Moves a request from one status to another, or fails when someone else was faster. reason: why, for the requester. */
+async function move(id, from, to, reason) {
+  const updated = await FacilityRequest.findOneAndUpdate({ _id: id, status: from }, { status: to, ...(reason && { decisionReason: reason }) }, { returnDocument: 'after' }).select('-pdf').lean();
   if (!updated) throw AppError.conflict('This request changed just now; please reload');
   return updated;
 }
@@ -131,16 +133,19 @@ async function accept(request) {
   }
 }
 
-/** Admin decision. Accepting needs the request to still be pending and the facility free. Returns the same as submitEvent(). */
-async function decide(id, status) {
+/**
+ * Admin decision. Accepting needs the request to still be pending and the facility free. The optional reason for
+ * rejecting or withdrawing is shown and emailed to the requester. Returns the same as submitEvent().
+ */
+async function decide(id, status, reason) {
   const current = await FacilityRequest.findById(id).select('-pdf').lean();
   if (!current) throw AppError.notFound('Request not found');
   if (status === 'withdrawn') {
     assertWithdrawable(current);
-    return { request: await move(id, current.status, status), rejected: [] };
+    return { request: await move(id, current.status, status, reason), rejected: [] };
   }
   if (current.status !== 'pending') throw AppError.conflict(`This request has already been ${current.status}`);
-  return status === 'accepted' ? accept(current) : { request: await move(id, 'pending', status), rejected: [] };
+  return status === 'accepted' ? accept(current) : { request: await move(id, 'pending', status, reason), rejected: [] };
 }
 
 /**

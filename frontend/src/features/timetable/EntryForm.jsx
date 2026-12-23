@@ -19,9 +19,9 @@ function byType(facilities) {
   return [...groups]
 }
 
-/** "R1 (60 seats) — used by ME CSE · Year 1", "Hall A — needs approval, 2 pending" */
+/** "R1 (60 seats) — used by ME CSE · Year 1", "R2 — closed: AC repair", "Hall A — needs approval, 2 pending" */
 function facilityLabel(f, note) {
-  const notes = [f.usedBy ? `used by ${f.usedBy}` : note, f.pending > 0 && `${f.pending} pending`].filter(Boolean).join(', ')
+  const notes = [(f.closed && `closed: ${f.closed}`) || (f.usedBy ? `used by ${f.usedBy}` : note), f.pending > 0 && `${f.pending} pending`].filter(Boolean).join(', ')
   return `${f.name}${f.capacity ? ` (${f.capacity} seats)` : ''}${notes && ` — ${notes}`}`
 }
 
@@ -53,7 +53,7 @@ export default function EntryForm({ slot, initial, hallNote, hallByRequest = fal
     value: values[name], error: errors[name],
     onChange: e => setValues(v => ({ ...v, [name]: e.target.value })),
   })
-  const mayPick = p => !p.usedBy && (!isHall(p) || !hallNote || hallByRequest || p.name === initial?.facilityName)
+  const mayPick = p => !p.usedBy && !p.closed && (!isHall(p) || !hallNote || hallByRequest || p.name === initial?.facilityName)
 
   return (
     <QueryView query={options} loadingMessage="Loading choices..." errorTitle="Could not load the choices">
@@ -113,7 +113,7 @@ function EquipmentField({ label, list, chosen, onChange }) {
   return (
     <SelectField label={`${label} (optional)`} value={value} onChange={e => onChange([...chosen.filter(n => !names.includes(n)), e.target.value].filter(Boolean))}>
       <option value="">None</option>
-      {list.map(f => <option key={f.name} value={f.name} disabled={Boolean(f.usedBy)}>{facilityLabel(f)}</option>)}
+      {list.map(f => <option key={f.name} value={f.name} disabled={Boolean(f.usedBy || f.closed)}>{facilityLabel(f)}</option>)}
     </SelectField>
   )
 }

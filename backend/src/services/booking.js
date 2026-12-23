@@ -132,6 +132,7 @@ const taken = (facilityName) => AppError.conflict(`${facilityName} is already bo
 async function reserve(user, { date, periodNo, courseCode = '', facultyId = '', classKey = user.classKey || '' }, facility) {
   const { name, type } = facility;
   const result = await facilityLock(name, async () => {
+    await schedule.assertOpen(name, date);
     if (await schedule.isTaken(name, date, PERIOD_TIMES[periodNo - 1])) throw taken(name);
     try {
       const reservation = await Reservation.create({ facilityName: name, type, date, periodNo, bookedBy: user.userId, classKey, courseCode, facultyId });
@@ -198,8 +199,9 @@ function classUsage(user, c) {
     courseName: c.courseName,
     classLabel: c.classLabel,
     status: c.status,
+    closed: c.closed,
     canFree: c.status === 'on' && upcoming && mayFree(user, c),
-    canRestore: c.status === 'freed' && upcoming && mayFree(user, c),
+    canRestore: c.status === 'freed' && !c.closed.some((x) => x.name === c.facilityName) && upcoming && mayFree(user, c),
   };
 }
 
@@ -320,6 +322,7 @@ async function optionsOn(user, { date, periodNo }) {
   ]);
   const during = (rows = []) => rows.filter((r) => timesOverlap(r, range));
   return choiceLists({
+    date,
     facultyUsedBy: (id) => (busyFaculty.has(id) ? 'busy in this period' : null),
     facilityUsedBy: (name) => {
       const [use] = during(usage[name]?.usage);

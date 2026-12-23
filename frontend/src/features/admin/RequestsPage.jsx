@@ -52,16 +52,17 @@ function RequestTable({ requests, users, onChanged }) {
   if (requests.length === 0) return <EmptyState title="No pending requests" />
 
   const decide = async (req, status) => {
-    const ok = await confirm({
+    const answer = await confirm({
       title: `${status === 'accepted' ? 'Accept' : 'Reject'} this request?`,
       message: `${req.userName || req.userId}: ${req.facilityName}, ${requestDate(req)}, ${requestTime(req)}: ${requestTitle(req)}.${req.weekly && status === 'accepted' ? ' It is reserved every week of the semester.' : ''}`,
       confirmLabel: status === 'accepted' ? 'Accept' : 'Reject',
       danger: status === 'rejected',
+      reasonFor: status === 'rejected' ? 'The requester' : undefined,
     })
-    if (!ok) return
+    if (!answer) return
     setBusyId(req._id)
     try {
-      await decideRequest(req._id, status)
+      await decideRequest(req._id, status, answer.reason)
       toast.success(`Request ${status}.`)
     } catch (err) {
       toast.error(getErrorMessage(err, 'Could not update the request.'))

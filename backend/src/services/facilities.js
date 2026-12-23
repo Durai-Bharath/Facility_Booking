@@ -3,11 +3,15 @@ const Reservation = require('../models/Reservation');
 const FacilityRequest = require('../models/FacilityRequest');
 const Semester = require('../models/Semester');
 const TimetableEntry = require('../models/TimetableEntry');
+const ClassCancellation = require('../models/ClassCancellation');
 const AppError = require('../lib/AppError');
 const { todayStr } = require('../lib/campusTime');
+const { facilityLock } = require('../lib/lock');
 const { KINDS } = require('../constants/facilityTypes');
 const { getType } = require('./facilityTypes');
-const { ACCEPTED_EVENTS, usingFacility } = require('./schedule');
+const { ACCEPTED_EVENTS, usingFacility, datesOfEntry } = require('./schedule');
+const { describeEntries } = require('./timetable');
+const { namesOf } = require('./people');
 
 /** Places and halls need a number of seats; equipment has none. 400 for a type that doesn't exist. */
 async function checkCapacity(typeKey, capacity) {
@@ -83,4 +87,54 @@ async function deleteFacility(id, now = new Date()) {
   return facility;
 }
 
-module.exports = { createFacility, updateFacility, deleteFacility };
+/**
+ * What is planned in a facility from `from` to `to`, soonest first: { bookings, requests, classes }. requests are
+ * accepted events and pending requests; each class lists the `dates` it takes place on.
+ */
+async function plannedBetween(name, from, to) {
+  const date = { $gte: from, $lte: to };
+  const [bookings, requests, entries] = await Promise.all([
+    Reservation.find({ facilityName: name, date }).sort({ date: 1, periodNo: 1 }).lean(),
+    FacilityRequest.find({ facilityName: name, date, $or: [{ status: 'pending' }, ACCEPTED_EVENTS] }).select('-pdf').sort({ date: 1, startTime: 1 }).lean(),
+    TimetableEntry.find(usingFacility(name)).sort({ day: 1, periodNo: 1 }).lean(),
+  ]);
+  const classes = [];
+  for (const entry of await describeEntries(entries)) {
+    const freed = await ClassCancellation.distinct('date', { entryId: entry._id });
+    const dates = (await datesOfEntry(entry)).filter((d) => d >= from && d <= to && !freed.includes(d));
+    if (dates.length) classes.push({ ...entry, dates });
+  }
+  const nameOf = await namesOf([...bookings.map((b) => b.bookedBy), ...requests.map((r) => r.userId)]);
+  return {
+    bookings: bookings.map((b) => ({ ...b, bookedByName: nameOf(b.bookedBy) })),
+    requests: (await describeEntries(requests)).map((r) => ({ ...r, userName: nameOf(r.userId) })),
+    classes,
+  };
+}
+
+/**
+ * Closes a facility for maintenance from the first to the last day. Nothing new can be booked on those dates.
+ * Bookings, events and requests already there stay, as with holidays, and weekly classes go without it.
+ * Returns { facility, planned }: what is affected.
+ */
+async function addMaintenance(id, { from, to, reason }) {
+  if (from < todayStr()) throw AppError.badRequest('Maintenance can only start today or later');
+  const facility = await Facility.findById(id).select('name').lean();
+  if (!facility) throw AppError.notFound('Facility not found');
+  const updated = await facilityLock(facility.name, () => Facility.findOneAndUpdate(
+    { _id: id, maintenance: { $not: { $elemMatch: { from: { $lte: to }, to: { $gte: from } } } } },
+    { $push: { maintenance: { $each: [{ from, to, reason }], $sort: { from: 1 } } } },
+    { returnDocument: 'after' },
+  ).lean());
+  if (!updated) throw AppError.conflict(`${facility.name} already has maintenance on some of these dates. Remove that first.`);
+  return { facility: updated, planned: await plannedBetween(updated.name, from, to) };
+}
+
+/** Removes maintenance, planned or under way: the facility is open again on those dates. */
+async function removeMaintenance(id, maintenanceId) {
+  const updated = await Facility.findOneAndUpdate({ _id: id, 'maintenance._id': maintenanceId }, { $pull: { maintenance: { _id: maintenanceId } } }, { returnDocument: 'after' }).lean();
+  if (!updated) throw AppError.notFound('This maintenance no longer exists');
+  return updated;
+}
+
+module.exports = { createFacility, updateFacility, deleteFacility, addMaintenance, removeMaintenance };

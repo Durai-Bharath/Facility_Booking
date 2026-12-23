@@ -22,6 +22,7 @@ const slotDetails = ({ facilityName, date, periodNo }) => [
   ['Period', formatPeriod(periodNo)],
 ];
 const classDetails = (cls) => [['Course', [cls.courseCode, cls.courseName].filter(Boolean).join(' ')], ['Class', cls.classLabel], ...slotDetails(cls)];
+const because = (reason) => (reason ? [['Reason', reason]] : []);
 const onDate = (r) => `${r.facilityName}, ${whenOf(r)}`;
 
 const templates = {
@@ -45,7 +46,7 @@ const templates = {
   requestRejected: (request) => ({
     subject: `Request rejected: ${onDate(request)}`,
     intro: 'The administrator rejected your request.',
-    details: requestDetails(request),
+    details: [...requestDetails(request), ...because(request.decisionReason)],
     outro: 'You can send a request for another time or facility.',
   }),
   requestOverridden: (request) => ({
@@ -57,17 +58,17 @@ const templates = {
   requestWithdrawn: (request) => ({
     subject: `Booking cancelled: ${onDate(request)}`,
     intro: 'The administrator withdrew your booking or request.',
-    details: requestDetails(request),
+    details: [...requestDetails(request), ...because(request.decisionReason)],
   }),
-  bookingFreed: (booking, by) => ({
+  bookingFreed: (booking, by, reason) => ({
     subject: `Booking cancelled: ${booking.facilityName}, ${formatDate(booking.date)}`,
     intro: `${by} cancelled your booking.`,
-    details: slotDetails(booking),
+    details: [...slotDetails(booking), ...because(reason)],
   }),
-  classFreed: (cls, by) => ({
+  classFreed: (cls, by, reason) => ({
     subject: `Class freed: ${cls.courseCode}, ${formatDate(cls.date)}`,
     intro: `${by} freed this class for one date. Its room can now be booked by others.`,
-    details: classDetails(cls),
+    details: [...classDetails(cls), ...because(reason)],
     outro: 'All other weeks are unchanged. You can restore the class while its room is still free.',
   }),
   classRestored: (cls, by) => ({
@@ -80,6 +81,12 @@ const templates = {
     intro: `${formatDate(date)} was marked as a holiday${label ? ` (${label})` : ''}. You have a booking on that day:`,
     details: items,
     outro: 'The booking has not been cancelled. Free it if you no longer need it.',
+  }),
+  maintenance: (facilityName, { from, to, reason }, items) => ({
+    subject: `${facilityName} is closed for maintenance`,
+    intro: `${facilityName} can't be used ${from === to ? `on ${formatDate(from)}` : `from ${formatDate(from)} to ${formatDate(to)}`}: ${reason}. This is planned there for you:`,
+    details: items,
+    outro: 'Nothing was cancelled automatically. Please book another facility for these dates.',
   }),
   accountCreated: (user, roleLabel) => ({
     subject: 'Your Facility Booking account',

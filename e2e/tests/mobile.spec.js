@@ -3,9 +3,9 @@ const { test, expect, signIn } = require('../support/fixtures')
 const { expectNoHorizontalOverflow } = require('../support/ui')
 
 const PAGES = {
-  fac1: ['/home', '/booking', '/book/room', '/book/projector', '/events/hall', '/messages', '/account'],
+  fac1: ['/home', '/booking', '/find', '/book/room', '/book/projector', '/events/hall', '/messages', '/account'],
   rep1: ['/home', '/booking', '/timetable', '/messages'],
-  csea1: ['/events', '/messages'],
+  csea1: ['/find', '/events', '/messages'],
   e2eadmin: ['/timetable', '/book/room', '/book/hall', '/events/room', '/requests', '/history', '/facilities', '/academic', '/register'],
 }
 

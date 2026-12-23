@@ -2,6 +2,7 @@ import { useCallback, useMemo, useRef, useState } from 'react'
 import { ConfirmContext, ToastContext } from './feedback'
 import Button from './Button'
 import Dialog from './Dialog'
+import { TextAreaField } from './Field'
 
 const TOAST_MS = 5000
 const TOAST_STYLES = {
@@ -71,8 +72,9 @@ export default function FeedbackProvider({ children }) {
   )
 }
 
-function ConfirmDialog({ title = 'Are you sure?', message, confirmLabel = 'Confirm', cancelLabel = 'Cancel', danger = false, onClose }) {
+function ConfirmDialog({ title = 'Are you sure?', message, confirmLabel = 'Confirm', cancelLabel = 'Cancel', danger = false, reasonFor, onClose }) {
   const cancelRef = useRef(null)
+  const [reason, setReason] = useState('')
   return (
     <Dialog
       role="alertdialog"
@@ -83,9 +85,16 @@ function ConfirmDialog({ title = 'Are you sure?', message, confirmLabel = 'Confi
       footer={(
         <>
           <Button ref={cancelRef} variant="secondary" onClick={() => onClose(false)}>{cancelLabel}</Button>
-          <Button variant={danger ? 'danger' : 'primary'} onClick={() => onClose(true)}>{confirmLabel}</Button>
+          <Button variant={danger ? 'danger' : 'primary'} onClick={() => onClose(reasonFor ? { reason: reason.trim() } : true)}>{confirmLabel}</Button>
         </>
       )}
-    />
+    >
+      {reasonFor && (
+        <TextAreaField
+          label="Reason (optional)" hint={`${reasonFor} can read it.`} rows={2} maxLength={300}
+          value={reason} onChange={e => setReason(e.target.value)}
+        />
+      )}
+    </Dialog>
   )
 }

@@ -1,3 +1,5 @@
+import { maintenanceDates, maintenanceOn } from '../../lib/maintenance'
+
 // Classroom filter used by the booking grid. "KP" rooms are the shared lecture rooms; every other
 // room belongs to a department.
 export const ROOM_FILTERS = [
@@ -20,6 +22,12 @@ export function roomFilterChips(rooms) {
     .map(f => ({ ...f, count: rooms.filter(r => matchesFilter(r, f.value)).length }))
     .filter(f => f.count > 0)
   return chips.length > 2 ? chips : []
+}
+
+/** "Closed for maintenance, Wed, 23 Dec 2026: AC repair" when it is on this date, else nothing. */
+export function closedNote(facility, date) {
+  const closed = maintenanceOn(facility, date)
+  return closed ? `Closed for maintenance, ${maintenanceDates(closed)}: ${closed.reason}` : ''
 }
 
 /** The line under a facility's name: seats and location, whichever are known. */

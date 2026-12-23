@@ -7,6 +7,7 @@ The administrator manages users, facilities, the academic setup and class timeta
 | Home | Requests waiting for a decision, with shortcuts |
 | Requests | Accept or reject requests |
 | Class Timetables | Every class's weekly timetable |
+| Find a Free Facility | Everything free at one time, with enough seats; book it there |
 | Academic Booking | Who uses which facility on a date, for every type; book a period, free anything, cancel events |
 | Event Booking | Book any facility for an event |
 | History & Reports | Every booking, event and request, with CSV download |
@@ -56,6 +57,12 @@ Choose the **Program**, **Year** and **Batch** to see that class's timetable. It
 
 ![Adding many courses](images/admin-courses.jpg)
 
+## Find a Free Facility
+
+Use this when you know the time and the size, but not which room. Enter the **Date**, choose **For a class** and a period, or **For an event** and a start and end time. **Seats needed** and **Type** are optional; with a number of seats, the closest fit comes first. Everything listed is free for the whole time. Choose **Book** to book it in a window on the same page.
+
+![Find a Free Facility](images/find-free.jpg)
+
 ## Academic Booking
 
 Choose the facility type at the top, then pick a date to see who uses each facility in each period: the course, class and faculty member, who booked it, or the event. "1 pending" under a free period counts the requests for it. **Events on this date**, below the table, lists events with their exact times.
@@ -64,7 +71,7 @@ Choose the facility type at the top, then pick a date to see who uses each facil
 
 **Book** opens a window where you can choose the course and the class (program, year and batch) it is for, both optional, and then books the period at once. If you choose a class, its student reps see the booking. You can book several rooms in one period and any date ahead, until 5 minutes before the period starts. To use a slot someone else has, free it first.
 
-**Free** works on every period that hasn't started. A booking is removed; a class gives up its room **for that date only**. **Cancel event** withdraws an event. The people affected are emailed when mail is set up.
+**Free** works on every period that hasn't started. A booking is removed; a class gives up its room **for that date only**. **Cancel event** withdraws an event. The people affected are emailed when mail is set up. You can add a **reason**, which goes into the email.
 
 ## Event Booking
 
@@ -78,7 +85,9 @@ Requests that wait for a decision: CSEA's for events, with a PDF, and student re
 
 - **View PDF** opens the supporting document in a new tab.
 - **Accept** books the facility. A class request goes into the class timetable, for one date or every week. Any other pending request for an overlapping time is **rejected automatically**, and the requester gets an email receipt when mail is set up.
-- **Reject** declines the request.
+- **Reject** declines the request. You can add a **reason**; the requester reads it in My Requests and in the email.
+
+![Rejecting with a reason](images/admin-reject.jpg)
 
 ## History & Reports
 
@@ -94,7 +103,10 @@ Add a classroom, laboratory, projector, seminar hall or a facility of a type you
 
 - **Edit** changes the name and details of any facility. A new name also changes in existing bookings and timetables.
 - **Stop bookings** hides a facility from the booking pages and timetable lists; what is already booked stays. **Allow bookings** reverses it.
+- **Maintenance** closes a facility from a first to a last day, with a reason such as "AC repair". Nobody can book it on those days, and it opens again by itself. What was already planned there **stays**: the window lists it and the people are emailed, so free what can't stay. Weekly classes go without the room on those days. **Remove** opens the facility again.
 - **Delete** is refused while the facility has bookings, weekly classes or open requests, and the message says what blocks it. Past bookings and history keep the name.
+
+![Closing a facility for maintenance](images/admin-maintenance.jpg)
 
 ### Facility types
 
@@ -120,7 +132,7 @@ A new type appears on the booking pages at once. A type can be deleted once no f
 
 ## Emails
 
-When mail is set up, you get an email for every new request. People are emailed when you decide their request, cancel their booking, free one of their classes, mark a day with their booking as a holiday, or create their account or reset their password. New users get their user ID by email, but never a password: give it to them yourself.
+When mail is set up, you get an email for every new request. People are emailed when you decide their request, cancel their booking, free one of their classes, mark a day with their booking as a holiday, close a facility they planned to use, or create their account or reset their password. New users get their user ID by email, but never a password: give it to them yourself.
 
 ## Good practice
 

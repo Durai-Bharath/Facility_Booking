@@ -100,10 +100,10 @@ describe('building a class timetable', () => {
     const options = (await call('repQ1', 'get', path).expect(200)).body;
     expect(options.courses.map((c) => c.code)).toEqual(['CS101', 'CS102']);
     expect(options.places).toEqual([
-      { name: 'H1', type: 'hall', typeName: 'Seminar hall', kind: 'hall', capacity: 120, usedBy: null, pending: 0 },
-      { name: 'LAB1', type: 'lab', typeName: 'Laboratory', kind: 'place', capacity: 30, usedBy: null, pending: 0 },
-      { name: 'R1', type: 'room', typeName: 'Classroom', kind: 'place', capacity: 60, usedBy: 'BE CSE · Year 2 · Batch P', pending: 0 },
-      { name: 'R2', type: 'room', typeName: 'Classroom', kind: 'place', capacity: 40, usedBy: null, pending: 0 },
+      { name: 'H1', type: 'hall', typeName: 'Seminar hall', kind: 'hall', capacity: 120, usedBy: null, pending: 0, closed: null },
+      { name: 'LAB1', type: 'lab', typeName: 'Laboratory', kind: 'place', capacity: 30, usedBy: null, pending: 0, closed: null },
+      { name: 'R1', type: 'room', typeName: 'Classroom', kind: 'place', capacity: 60, usedBy: 'BE CSE · Year 2 · Batch P', pending: 0, closed: null },
+      { name: 'R2', type: 'room', typeName: 'Classroom', kind: 'place', capacity: 40, usedBy: null, pending: 0, closed: null },
     ]);
     expect(options.faculty).toEqual([
       { userId: 'fac2', name: 'Dr. Jane Roe', usedBy: null },

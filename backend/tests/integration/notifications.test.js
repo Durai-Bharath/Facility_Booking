@@ -140,6 +140,45 @@ describe('classes and bookings', () => {
   });
 });
 
+describe('reasons', () => {
+  it('are in the email about a rejected request, a cancelled event, a freed booking and a freed class', async () => {
+    const texts = async () => (await sent()).messages.map((m) => m.text);
+    await hall('csea1');
+    await sent();
+    await call('admin1', 'post', `/requests/${await pendingId('Talk')}/status`, { status: 'rejected', reason: 'Exam week' }).expect(200);
+    expect(await texts()).toEqual([expect.stringMatching(/rejected[\s\S]*Reason: Exam week/)]);
+
+    await hall('fac1', { eventName: 'Lecture' });
+    await sent();
+    await call('admin1', 'post', `/requests/${await pendingId('Lecture')}/status`, { status: 'withdrawn', reason: 'Power cut' }).expect(200);
+    expect(await texts()).toEqual([expect.stringMatching(/withdrew[\s\S]*Reason: Power cut/)]);
+
+    const { id } = (await call('fac2', 'post', '/bookings', { date: WED, periodNo: 1, facilityName: 'R1' }).expect(201)).body;
+    await call('admin1', 'delete', `/bookings/${id}`, { reason: 'Needed for exams' }).expect(200);
+    expect(await texts()).toEqual([expect.stringContaining('Reason: Needed for exams')]);
+
+    await call('admin1', 'post', `/timetable/entries/${await addClass()}/free`, { date: WED, reason: 'Sports day' }).expect(200);
+    expect(await texts()).toEqual(Array(3).fill(expect.stringContaining('Reason: Sports day')));
+  });
+});
+
+describe('maintenance', () => {
+  it('tells everyone with something planned there, one message each', async () => {
+    await addClass(); // R1, Wednesdays, period 4: fac1, repP1 and repP2
+    for (const periodNo of [1, 2]) await call('fac2', 'post', '/bookings', { date: WED, periodNo, facilityName: 'R1' }).expect(201);
+    await hall('csea1', { facilityName: 'R1', startTime: '13:00', endTime: '14:00' });
+    await sent();
+    const { _id } = (await call('admin1', 'get', '/facilities')).body.find((f) => f.name === 'R1');
+    const res = await call('admin1', 'post', `/facilities/${_id}/maintenance`, { from: WED, to: '2026-12-30', reason: 'AC repair' }).expect(201);
+    expect(res.body.emailed).toBe(true);
+    const result = await sent();
+    expect([...result]).toEqual(['csea1', 'fac1', 'fac2', 'repP1', 'repP2'].map((u) => `${u}: R1 is closed for maintenance`));
+    const textTo = (u) => result.messages.find((m) => m.to.startsWith(u)).text;
+    expect(textTo('fac2')).toMatch(/AC repair[\s\S]*Period 1[\s\S]*Period 2/);
+    expect(textTo('repP1')).toMatch(/CS101, period 4.*Wed, 23 Dec.*Wed, 30 Dec/);
+  });
+});
+
 describe('accounts', () => {
   it('tells new users and warns about password changes, never with a password', async () => {
     const user = { userId: 'new1', password: 'Secret-9', role: 'csea', name: 'New One', email: 'new1@campus.edu' };

@@ -102,6 +102,7 @@ function RequestCard({ item, onChanged }) {
         <StatusBadge status={item.status} />
         <h2 className="mt-1 font-semibold text-slate-900">{requestTitle(item)}</h2>
         <p className="text-sm text-slate-700"><span>{item.facilityName}</span> · {requestDate(item)}, {requestTime(item)}</p>
+        {item.decisionReason && <p className="mt-1 break-words text-sm text-slate-900"><span className="font-medium">Reason:</span> {item.decisionReason}</p>}
         <p className="mt-0.5 text-xs text-slate-500">Requested {new Date(item.bookedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' })}</p>
       </div>
       {accepted && isClass && <p className="text-sm">In your <Link to="/timetable">class timetable</Link>; free or remove it there.</p>}

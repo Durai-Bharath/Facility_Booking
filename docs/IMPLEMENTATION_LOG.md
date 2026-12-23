@@ -586,3 +586,13 @@ Four requested changes; decisions in [DECISIONS.md](DECISIONS.md#clearer-booking
 ### Course and class of an academic booking (2026-12-23)
 
 **Book** on Academic Booking opens `BookPeriodDialog` with an optional course and class; `POST /bookings` accepts `courseCode` and `classKey` from faculty and admins and checks that they exist. A program can't be deleted while an upcoming booking names one of its classes. Existing bookings need no migration. Verified by `booking.test.js`, `FacilityGridPage.test.jsx` and `e2e/tests/booking.spec.js`.
+
+### Free search, reasons and maintenance (2026-12-23)
+
+Decisions in [DECISIONS.md](DECISIONS.md#free-search-reasons-and-maintenance-2026-12-23).
+
+- **Find a Free Facility** (`FindFacilityPage.jsx`, `freeFacilities.js`) works on the existing `GET /admin/usage-status`; no new endpoint. The event form moved to `EventDialog.jsx`, shared with Event Booking.
+- **Reasons:** `FacilityRequest.decisionReason`, `reason` on the endpoints that reject, cancel or free, and `reasonFor` in `useConfirm`.
+- **Maintenance:** `Facility.maintenance`, two endpoints, `MaintenanceDialog.jsx`. `schedule.assertOpen` is the one check, called under the facility's lock wherever something is booked for a date. A class whose room is closed has the new status `closed`.
+
+Existing data needs no migration. Verified by `maintenance.test.js`, `notifications.test.js`, `FindFacilityPage.test.jsx`, `freeFacilities.test.js`, `FacilitiesPage.test.jsx`, `RequestsPage.test.jsx`, `MessagesPage.test.jsx` and the E2E suite.

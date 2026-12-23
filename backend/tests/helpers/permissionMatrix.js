@@ -55,6 +55,8 @@ export const MATRIX = [
   ['post', '/api/facility-types', [A]],
   ['put', `/api/facility-types/${FAKE_ID}`, [A]],
   ['delete', `/api/facility-types/${FAKE_ID}`, [A]],
+  ['post', `/api/facilities/${FAKE_ID}/maintenance`, [A]],
+  ['delete', `/api/facilities/${FAKE_ID}/maintenance/${FAKE_ID}`, [A]],
   ['post', '/api/event-bookings', [A, C, F]],
   ['post', '/api/class-requests', [R]],
   ['get', '/api/requests', ALL],

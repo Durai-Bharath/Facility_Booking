@@ -14,7 +14,9 @@ import { EmptyState, QueryView } from '../../../components/ui/States'
 import { addFacility, deleteFacility, getFacilities, updateFacility } from '../api'
 import { hasSeats, typeName, useFacilityTypes } from '../../../app/facilityTypes'
 import Tabs from '../../../components/ui/Tabs'
+import { maintenanceDates, upcomingMaintenance } from '../../../lib/maintenance'
 import FacilityTypes from './FacilityTypes'
+import MaintenanceDialog from './MaintenanceDialog'
 import { EMPTY_FACILITY, describeDetails, detailsFromForm, facilityErrors, formFrom } from './facilityForm'
 
 const TABS = [{ key: 'facilities', label: 'Facilities' }, { key: 'types', label: 'Facility types' }]
@@ -119,6 +121,7 @@ function FacilityList({ facilities, onChanged }) {
   const [filter, setFilter] = useState('all')
   const [search, setSearch] = useState('')
   const [editing, setEditing] = useState(null)
+  const [closing, setClosing] = useState(null) // the facility whose maintenance is open
 
   const chips = useMemo(() => [
     { value: 'all', label: 'All', count: facilities.length },
@@ -160,12 +163,13 @@ function FacilityList({ facilities, onChanged }) {
     { key: 'type', label: 'Type', render: f => typeName(types, f.type) },
     { key: 'capacity', label: 'Capacity', className: 'tabular-nums', render: f => f.capacity ?? <span className="text-slate-400">—</span> },
     { key: 'details', label: 'Details', render: f => describeDetails(f) || <span className="text-slate-400">—</span> },
-    { key: 'bookable', label: 'Bookings', render: f => (f.bookable ? 'Open' : <span className="font-medium text-amber-800">Stopped</span>) },
+    { key: 'bookable', label: 'Bookings', render: f => <BookingState facility={f} /> },
     {
       key: 'actions', label: <span className="sr-only">Actions</span>,
       render: f => (
         <div className="flex justify-end gap-1 whitespace-nowrap">
           <Button size="sm" variant="ghost" disabled={busyId !== null} onClick={() => setEditing(f)} aria-label={`Edit ${f.name}`}>Edit</Button>
+          <Button size="sm" variant="ghost" disabled={busyId !== null} onClick={() => setClosing(f)} aria-label={`Maintenance of ${f.name}`}>Maintenance</Button>
           <Button size="sm" variant="ghost" loading={busyId === f._id} disabled={busyId !== null} onClick={() => toggle(f)} aria-label={`${f.bookable ? 'Stop' : 'Allow'} bookings for ${f.name}`}>
             {f.bookable ? 'Stop bookings' : 'Allow bookings'}
           </Button>
@@ -185,8 +189,20 @@ function FacilityList({ facilities, onChanged }) {
       {shown.length === 0
         ? <EmptyState title="No facilities match">Try another type or search.</EmptyState>
         : <DataTable columns={columns} rows={shown} rowKey={f => f._id} caption="Facilities" />}
+      {closing && <MaintenanceDialog facility={closing} onClose={() => setClosing(null)} onChanged={onChanged} />}
       {editing && <EditFacilityDialog facility={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); onChanged() }} />}
     </section>
+  )
+}
+
+/** Whether a facility can be booked, and its next maintenance. */
+function BookingState({ facility }) {
+  const [next] = upcomingMaintenance(facility)
+  return (
+    <>
+      {facility.bookable ? 'Open' : <span className="font-medium text-amber-800">Stopped</span>}
+      {next && <span className="block text-xs text-amber-800" title={next.reason}>Maintenance {maintenanceDates(next)}</span>}
+    </>
   )
 }
 

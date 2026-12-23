@@ -52,6 +52,7 @@ Indexes: `userId` (unique), `classKey`, `resetTokenHash` (sparse).
 | `bookable` | boolean | `false` means "Stop bookings": nothing new can be booked or requested. |
 | `capacity` | number \| null | Seats. Required for places and halls; `null` for equipment. |
 | `location`, `features` | string, string[] | Optional, shown to people booking |
+| `maintenance` | `[{from, to, reason}]` | Dates (first and last day) on which it is closed; never overlapping |
 | `free`, `bookedBy` | boolean, string | **Deprecated.** Left over from the original design; never read or updated. See [KNOWN_ISSUES.md](KNOWN_ISSUES.md). |
 
 Index: `name` (unique).
@@ -128,6 +129,7 @@ Event bookings, and requests the admin decides. A booking by an admin or faculty
 | `classKey`, `courseCode`, `facultyId`, `periodNo` | | Class requests only |
 | `weekly`, `semesterId`, `day` | | `weekly` requests cover every week of the semester |
 | `bookedAt` | date | When it was submitted |
+| `decisionReason` | string | Optional: why it was rejected, or cancelled by the admin |
 | `status` | string | `pending`, `accepted`, `rejected`, `withdrawn` |
 
 An accepted event occupies its facility. An accepted class request doesn't: accepting it creates the `timetableentries` or `reservations` row that does.

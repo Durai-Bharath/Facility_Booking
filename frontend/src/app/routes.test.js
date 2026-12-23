@@ -5,9 +5,9 @@ import { ROUTES, canOpen, navItemsFor, titleAt } from './routes'
 
 // The menu each role sees, from docs/DECISIONS.md (the permission matrix).
 const EXPECTED_MENUS = {
-  admin: ['Home', 'Requests', 'Class Timetables', 'Academic Booking', 'Event Booking', 'History & Reports', { Setup: ['Manage Facilities', 'Academic Setup', 'Users'] }],
-  csea: ['Home', 'Request a Facility', 'My Requests'],
-  faculty: ['Home', 'My Schedule', 'Academic Booking', 'Event Booking', 'My Event Bookings'],
+  admin: ['Home', 'Requests', 'Class Timetables', 'Find a Free Facility', 'Academic Booking', 'Event Booking', 'History & Reports', { Setup: ['Manage Facilities', 'Academic Setup', 'Users'] }],
+  csea: ['Home', 'Find a Free Facility', 'Request a Facility', 'My Requests'],
+  faculty: ['Home', 'My Schedule', 'Find a Free Facility', 'Academic Booking', 'Event Booking', 'My Event Bookings'],
   student_rep: ['Home', 'My Schedule', 'Class Timetable', 'My Requests'],
 }
 const TYPES = [...BUILT_IN_TYPES, { key: 'smart-board', name: 'Smart Board', kind: 'equipment' }]

@@ -74,9 +74,9 @@ router.get('/requests/filter', auth, requirePermission('viewRequestsAndHistory')
   res.json(await present(page));
 });
 
-// Admin decision (accept / reject), or withdrawing someone's event. Everyone affected is notified.
+// Admin decision (accept / reject), or withdrawing someone's event, with an optional reason. Everyone affected is notified.
 router.post('/requests/:id/status', auth, adminOnly, validate(S.setStatus), async (req, res) => {
-  const result = await requests.decide(req.params.id, req.body.status);
+  const result = await requests.decide(req.params.id, req.body.status, req.body.reason);
   await notifyOutcome(req.app.locals.notify, result);
   res.json({ status: result.request.status });
 });

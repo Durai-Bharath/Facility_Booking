@@ -73,4 +73,12 @@ describe('Messages page', () => {
     await user.click(screen.getByRole('button', { name: 'Try again' }))
     expect(await screen.findByText('Seminar Hall')).toBeInTheDocument()
   })
+
+  it('shows why a request was rejected', async () => {
+    requestsApi.getMyRequests.mockResolvedValue([{ ...other, decisionReason: 'Exam week' }, hall])
+    renderPage(<MessagesPage />, { user: { userId: 'csea1', role: 'csea' } })
+    const [rejected, pending] = await screen.findAllByRole('listitem')
+    expect(rejected).toHaveTextContent('Reason: Exam week')
+    expect(pending).not.toHaveTextContent('Reason:')
+  })
 })

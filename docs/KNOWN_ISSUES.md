@@ -20,6 +20,7 @@ None. See [DECISIONS.md](DECISIONS.md).
 These follow decisions in [DECISIONS.md](DECISIONS.md) and are working as intended:
 
 - Adding a holiday, or removing a special Saturday, keeps bookings already made for that day. The admin can free them.
+- Closing a facility for maintenance keeps what is already planned there. The admin sees the list and can free it.
 - A class added to a timetable gives way to bookings its room already has; the page lists the dates.
 - Freeing a class releases one date. The other weeks stay reserved until the class is removed from the timetable.
 - Bookings close 5 minutes before the period starts. Bookings and classes can be freed until it starts, by anyone who may free them.

@@ -5,6 +5,7 @@ As a CSEA member you can:
 | Page | What it is for |
 |---|---|
 | Home | Your open requests, with shortcuts |
+| Find a Free Facility | Everything free at one time, with enough seats; request it there |
 | Request a Facility | Request any facility for an event, up to **60 days** ahead |
 | My Requests | Follow, withdraw, and download receipts for your requests |
 | Account | Change your password |
@@ -12,6 +13,12 @@ As a CSEA member you can:
 ![Home for CSEA](images/home-csea.jpg)
 
 @include _start.md
+## Find a Free Facility
+
+Use this when you know the time and the size, but not which room. Enter the **Date** and the start and end time. **Seats needed** and **Type** are optional; with a number of seats, the closest fit comes first. Everything listed is free for the whole time. Choose **Request** and add the event name and the PDF in the window that opens.
+
+![Find a Free Facility](images/find-free-csea.jpg)
+
 ## Request a Facility
 
 Every booking for an event goes to the administrator, who accepts or rejects it. Choose the kind of facility at the top: classrooms, labs, projectors, seminar halls and so on. Then:
@@ -32,7 +39,7 @@ A request is refused if the date is a holiday, the time has already started, or 
 
 ## My Requests
 
-**My Requests** lists your requests, newest first: **Pending**, **Accepted**, **Rejected** or **Withdrawn**. Use the chips to show one status.
+**My Requests** lists your requests, newest first: **Pending**, **Accepted**, **Rejected** or **Withdrawn**. Use the chips to show one status. If the administrator gave a reason for rejecting or cancelling, it is shown with the request.
 
 ![My Requests](images/my-requests.jpg)
 

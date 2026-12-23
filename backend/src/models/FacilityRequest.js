@@ -18,6 +18,8 @@ const facilityRequestSchema = new mongoose.Schema({
   endTime: { type: String, required: true },
   status: { type: String, enum: REQUEST_STATUSES, default: 'pending' },
   bookedAt: { type: Date, default: Date.now },
+  // Why it was rejected, or withdrawn by the admin. Optional.
+  decisionReason: { type: String },
   // Events
   eventName: { type: String, required() { return this.purpose === 'event'; } },
   pdf: { data: Buffer, contentType: String },

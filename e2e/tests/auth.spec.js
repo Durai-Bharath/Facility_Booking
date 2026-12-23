@@ -102,9 +102,9 @@ test('forgot password: the emailed link sets a new password, once', async ({ pag
 })
 
 const MENUS = {
-  e2eadmin: { menu: ['Home', 'Requests', 'Class Timetables', 'Academic Booking', 'Event Booking', 'History & Reports', 'Setup', 'Account'], groups: { Setup: ['Manage Facilities', 'Academic Setup', 'Users'] } },
-  csea1: { menu: ['Home', 'Request a Facility', 'My Requests', 'Account'], groups: {} },
-  fac1: { menu: ['Home', 'My Schedule', 'Academic Booking', 'Event Booking', 'My Event Bookings', 'Account'], groups: {} },
+  e2eadmin: { menu: ['Home', 'Requests', 'Class Timetables', 'Find a Free Facility', 'Academic Booking', 'Event Booking', 'History & Reports', 'Setup', 'Account'], groups: { Setup: ['Manage Facilities', 'Academic Setup', 'Users'] } },
+  csea1: { menu: ['Home', 'Find a Free Facility', 'Request a Facility', 'My Requests', 'Account'], groups: {} },
+  fac1: { menu: ['Home', 'My Schedule', 'Find a Free Facility', 'Academic Booking', 'Event Booking', 'My Event Bookings', 'Account'], groups: {} },
   rep1: { menu: ['Home', 'My Schedule', 'Class Timetable', 'My Requests', 'Account'], groups: {} },
 }
 
@@ -112,7 +112,7 @@ const MENUS = {
 const FORBIDDEN = {
   csea1: { pages: ['/requests', '/register', '/booking', '/timetable', '/book/room'] },
   fac1: { pages: ['/requests', '/facilities', '/timetable', '/academic'] },
-  rep1: { pages: ['/history', '/book/room', '/events/hall', '/academic'] },
+  rep1: { pages: ['/find', '/history', '/book/room', '/events/hall', '/academic'] },
   e2eadmin: { pages: ['/messages', '/booking', '/enrollment', '/auditorium'] },
 }
 

@@ -24,6 +24,9 @@ const { KINDS } = require('../constants/facilityTypes');
 const { PERIODS_PER_DAY } = require('../constants/periods');
 const { ROLES } = require('../constants/roles');
 
+/** Why someone rejects or cancels what another person booked: optional, shown and emailed to that person. */
+const reason = optionalText(300);
+
 // ── Auth & users ─────────────────────────────────────────────────────────────
 
 // bcrypt only uses the first 72 bytes of a password; same rule for registration, change and reset.
@@ -134,6 +137,7 @@ const timetable = {
   create: { body: z.object({ semesterId: objectId, classKey: classKey.optional(), day: weekday, periodNo, ...entryChoices }) },
   update: { ...byId, body: z.object(entryChoices) },
   onDate: { ...byId, body: z.object({ date }) },
+  free: { ...byId, body: z.object({ date, reason }) },
 };
 
 const history = {
@@ -143,6 +147,7 @@ const history = {
 // ── Bookings ─────────────────────────────────────────────────────────────────
 
 const booking = {
+  release: { ...byId, body: z.object({ reason }) },
   create: { body: z.object({ date, periodNo, facilityName: text(), courseCode: text(30).optional(), facultyId: userId.optional(), classKey: classKey.optional() }) },
   byId,
   myDay: { query: z.object({ date }) },
@@ -165,6 +170,11 @@ const facilities = {
       .refine((v) => Object.values(v).some((x) => x !== undefined), { message: 'nothing to update' }),
   },
   remove: { params: z.object({ id: objectId }) },
+  addMaintenance: {
+    params: z.object({ id: objectId }),
+    body: z.object({ from: date, to: date, reason: text(200) }).refine((v) => v.to >= v.from, { message: 'must not be before the first day', path: ['to'] }),
+  },
+  removeMaintenance: { params: z.object({ id: objectId, maintenanceId: objectId }) },
 };
 
 const facilityTypes = {
@@ -188,7 +198,7 @@ const requests = {
   filter: { query: z.object({ facilityName: optionalText(), date: date.optional(), ...paging }) },
   setStatus: {
     ...byId,
-    body: z.object({ status: z.enum(['accepted', 'rejected', 'withdrawn'], { error: 'must be accepted, rejected or withdrawn' }) }),
+    body: z.object({ status: z.enum(['accepted', 'rejected', 'withdrawn'], { error: 'must be accepted, rejected or withdrawn' }), reason }),
   },
   byId,
 };

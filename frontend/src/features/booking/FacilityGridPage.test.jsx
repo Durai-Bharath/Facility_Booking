@@ -57,7 +57,7 @@ describe('facility grids', () => {
     expect(bookingApi.createBooking).toHaveBeenCalledWith({ date: '2026-12-21', periodNo: 5, facilityName: 'R1' })
     await ui.click(await screen.findByRole('button', { name: 'Free R1 period 4' }))
     await ui.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Free' }))
-    expect(bookingApi.freeBooking).toHaveBeenCalledWith('b1')
+    expect(bookingApi.freeBooking).toHaveBeenCalledWith('b1', undefined)
   })
 
   it('takes an optional course and class; a started class must be complete', async () => {
@@ -97,8 +97,9 @@ describe('facility grids', () => {
     expect(screen.getByRole('button', { name: 'Book R1 period 1' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Book R1 period [78]/ })).not.toBeInTheDocument()
     await ui.click(screen.getByRole('button', { name: 'Cancel Tech Talk in R1' }))
+    await ui.type(screen.getByLabelText('Reason (optional)'), 'Power cut')
     await ui.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel event' }))
-    expect(adminApi.decideRequest).toHaveBeenCalledWith('e1', 'withdrawn')
+    expect(adminApi.decideRequest).toHaveBeenCalledWith('e1', 'withdrawn', 'Power cut')
   })
 
   it.each([
@@ -112,5 +113,13 @@ describe('facility grids', () => {
     await screen.findByRole('row', { name: /^R1/ })
     expect(screen.queryByRole('button', { name: 'Book R1 period 6' })).not.toBeInTheDocument() // 14:05
     expect(Boolean(screen.queryByRole('button', { name: 'Book R1 period 7' }))).toBe(open)
+  })
+
+  it('closes a facility under maintenance on its dates only, with the reason', async () => {
+    bookingApi.getAllFacilities.mockResolvedValue([{ name: 'R1', type: 'room', capacity: 60 }, { name: 'R2', type: 'room', capacity: 40, maintenance: [{ from: '2026-12-21', to: '2026-12-21', reason: 'AC repair' }] }])
+    renderPage(page('room'), { user: { userId: 'fac1', role: 'faculty' }, path: '/book/room' })
+    expect(await screen.findByRole('row', { name: /^R2/ })).toHaveTextContent(/Closed for maintenance, .*21 Dec.*2026: AC repair/)
+    expect(screen.queryByRole('button', { name: /^Book R2/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Book R1 period 1' })).toBeInTheDocument()
   })
 })

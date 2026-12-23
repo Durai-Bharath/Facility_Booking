@@ -30,6 +30,25 @@ router.delete('/facilities/:id', auth, adminOnly, validate(schemas.facilities.re
   res.json({ message: 'Facility deleted successfully' });
 });
 
+// Close a facility on some dates. What is already planned there stays; it is returned, and the people are emailed.
+router.post('/facilities/:id/maintenance', auth, adminOnly, validate(schemas.facilities.addMaintenance), async (req, res) => {
+  const { facility, planned } = await facilities.addMaintenance(req.params.id, req.body);
+  const emailed = await req.app.locals.notify.maintenanceAdded(facility.name, req.body, planned);
+  res.status(201).json({
+    facility,
+    emailed,
+    affected: {
+      bookings: planned.bookings.map(({ date, periodNo, bookedByName }) => ({ date, periodNo, bookedByName })),
+      requests: planned.requests.map(({ date, startTime, endTime, status, eventName, courseCode, userName }) => ({ date, startTime, endTime, status, title: eventName || courseCode, userName })),
+      classes: planned.classes.map(({ courseCode, classLabel, periodNo, dates }) => ({ courseCode, classLabel, periodNo, dates })),
+    },
+  });
+});
+
+router.delete('/facilities/:id/maintenance/:maintenanceId', auth, adminOnly, validate(schemas.facilities.removeMaintenance), async (req, res) => {
+  res.json(await facilities.removeMaintenance(req.params.id, req.params.maintenanceId));
+});
+
 // ─── Facility types ──────────────────────────────────────────────────────────
 
 // The menu and booking pages are built from these.

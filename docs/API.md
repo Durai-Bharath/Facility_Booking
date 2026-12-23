@@ -183,11 +183,11 @@ A F R. The dropdown choices for one period, either weekly (`?semesterId=&day=&pe
 
 ```json
 { "courses": [{ "code": "CS101", "name": "DBMS" }], "faculty": [{ "userId": "fac1", "name": "Dr. John Doe", "usedBy": null }],
-  "places": [{ "name": "R1", "type": "room", "typeName": "Classroom", "kind": "place", "capacity": 60, "usedBy": "ME CSE · Year 1", "pending": 2 }],
-  "equipment": [{ "name": "P1", "type": "projector", "typeName": "Projector", "kind": "equipment", "capacity": null, "usedBy": null, "pending": 0 }] }
+  "places": [{ "name": "R1", "type": "room", "typeName": "Classroom", "kind": "place", "capacity": 60, "usedBy": "ME CSE · Year 1", "pending": 2, "closed": null }],
+  "equipment": [{ "name": "P1", "type": "projector", "typeName": "Projector", "kind": "equipment", "capacity": null, "usedBy": null, "pending": 0, "closed": null }] }
 ```
 
-`places` are rooms and halls. `usedBy` says who already has the choice, or is `null`. `pending` counts the requests waiting for the administrator: weekly ones for a weekly period, all that overlap for a date.
+`places` are rooms and halls. `usedBy` says who already has the choice, or is `null`. `pending` counts the requests waiting for the administrator: weekly ones for a weekly period, all that overlap for a date. `closed` is the reason a facility is under maintenance on the date.
 
 ### `POST /api/timetable/entries`
 
@@ -203,15 +203,15 @@ A R. Removes the class for the whole semester.
 
 ### `GET /api/timetable/entries/:id/dates`
 
-A R. The upcoming dates of the class, `[{ date, status }]`. `status` is `on`, `freed`, or `booked` (a booking or event has the room).
+A R. The upcoming dates of the class, `[{ date, status }]`. `status` is `on`, `freed`, `closed` (the room is under maintenance), or `booked` (a booking or event has the room).
 
 ### `POST /api/timetable/entries/:id/free`
 
-A F R: an admin, the faculty member who teaches the class, or a rep of the class. Body: `{ date }`. Frees the room and equipment on that date only. When an admin does it, the faculty member and reps are emailed. A class that has started, or doesn't take place that day, gives `400`.
+A F R: an admin, the faculty member who teaches the class, or a rep of the class. Body: `{ date, reason? }`; the reason goes into the email. Frees the room and equipment on that date only. When an admin does it, the faculty member and reps are emailed. A class that has started, or doesn't take place that day, gives `400`.
 
 ### `POST /api/timetable/entries/:id/restore`
 
-A F R, as above. Body: `{ date }`. Takes the room back, unless someone has booked it since (`409`).
+A F R, as above. Body: `{ date }`. Takes the room back, unless someone has booked it since or it is under maintenance (`409`).
 
 ## Academic bookings (by period)
 
@@ -231,7 +231,7 @@ A F R. Body: `{ date, periodNo, facilityName }`; student reps also send `courseC
 
 ### `DELETE /api/bookings/:id`
 
-A F R. Frees a booking: the caller's own, an extra class that names the caller as faculty member, or any for an admin. The booker is emailed when someone else does it. Someone else's gives `403`, and a period that has started gives `400`.
+A F R. Frees a booking: the caller's own, an extra class that names the caller as faculty member, or any for an admin. Optional body: `{ reason }` (up to 300 characters), for the email. The booker is emailed when someone else does it. Someone else's gives `403`, and a period that has started gives `400`.
 
 ### `GET /api/my-day`
 
@@ -245,7 +245,7 @@ F R. The caller's bookings (as in `/my-day`) from now on, soonest first.
 
 ### `GET /api/allFacilities`
 
-Any signed-in user. Every facility that's open for booking (full documents).
+Any signed-in user. Every facility that's open for booking (full documents), with its `maintenance`: `[{ _id, from, to, reason }]`.
 
 ### `GET /api/Facilities`
 
@@ -258,6 +258,24 @@ A. Body: `{ name, type, bookable?, location?, capacity?, features? }`. `type` is
 ### `PUT /api/facilities/:id`
 
 A. Body: any of `{ name, bookable, location, capacity, features }`. The type can't be changed. A new name is carried over to bookings, timetables and requests; history keeps the name used at the time. Setting `bookable: false` ("Stop bookings") stops new bookings and requests; existing ones stay.
+
+### `POST /api/facilities/:id/maintenance`
+
+A. Closes the facility from the first to the last day, both included. Body: `{ from, to, reason }`. On those dates every booking, event, request and acceptance for it gives `409 MAINTENANCE` with the reason, and weekly classes go without it. What is already planned stays; the people are emailed. Returns:
+
+```json
+{ "facility": { "_id": "…", "name": "KP101", "maintenance": [{ "_id": "…", "from": "2026-12-28", "to": "2026-12-30", "reason": "AC repair" }] },
+  "emailed": true,
+  "affected": { "bookings": [{ "date": "2026-12-28", "periodNo": 2, "bookedByName": "Dr. Meena Rao" }],
+    "requests": [{ "date": "2026-12-29", "startTime": "10:00", "endTime": "11:00", "status": "pending", "title": "Tech talk", "userName": "Ravi Menon" }],
+    "classes": [{ "courseCode": "CS101", "classLabel": "BE CSE · Year 2 · Batch P", "periodNo": 1, "dates": ["2026-12-28"] }] } }
+```
+
+`400` when it starts in the past; `409` when it overlaps other maintenance of the facility.
+
+### `DELETE /api/facilities/:id/maintenance/:maintenanceId`
+
+A. Removes maintenance, planned or under way. Returns the facility; `404` when it no longer exists.
 
 ### `DELETE /api/facilities/:id`
 
@@ -330,7 +348,7 @@ A, or the requester. The supporting document (`application/pdf`); `404` when the
 
 ### `POST /api/requests/:id/status`
 
-A. Body: `{ status }`, one of `accepted`, `rejected`, `withdrawn`. Only a pending request can be accepted or rejected; `withdrawn` also cancels an accepted event. The requester is emailed. `409` when the request was already decided or the facility is taken.
+A. Body: `{ status, reason? }`; `status` is one of `accepted`, `rejected`, `withdrawn`. The `reason` (up to 300 characters) for rejecting or withdrawing is emailed to the requester and returned in lists as `decisionReason`. Requests rejected automatically have one too. Only a pending request can be accepted or rejected; `withdrawn` also cancels an accepted event. The requester is emailed. `409` when the request was already decided or the facility is taken.
 
 ### `POST /api/requests/:id/withdraw`
 

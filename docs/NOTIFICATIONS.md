@@ -9,12 +9,13 @@ The app emails people when something happens that they need to know about and di
 | CSEA requests a facility for an event, or a student rep requests a hall for a class | Every admin |
 | The admin accepts a request | The requester, with the PDF receipt for an event |
 | Faculty book a facility for an event | The faculty member, with the PDF receipt |
-| The admin rejects a request | The requester |
+| The admin rejects a request | The requester, with the reason if one was given |
 | A request is rejected automatically, because its time was booked | The requester |
-| The admin cancels an event | The person who made it |
+| The admin cancels an event | The person who made it, with the reason if one was given |
 | Someone else frees a booking: the admin, or the faculty member of a rep's extra class | The person who booked it |
 | A class is freed for one date, or restored | Its faculty member and all reps of the class, except the person who did it |
 | A date is marked as a holiday | Everyone with a booking, event or open request on that date |
+| A facility is closed for maintenance | Everyone with a booking, event, open request or class there on those dates, one message each |
 | Someone chooses **Forgot password?** for an account | The account's owner, with a one-time reset link |
 | An account is created (single or bulk) | The new user, with their user ID |
 | A password is changed by its owner, or reset by the admin | The account's owner |

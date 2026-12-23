@@ -98,6 +98,36 @@ test('CSEA and student rep screens', async ({ page }) => {
   await shot(page, 'timetable-free')
 })
 
+test('finding a free facility, rejecting with a reason, maintenance', async ({ page }) => {
+  await signIn(page, 'fac1', '/find')
+  await page.getByLabel('Date').fill(day(1))
+  await page.getByLabel('Seats needed').fill('50')
+  await settled(page)
+  await shot(page, 'find-free', full)
+  await signIn(page, 'csea1', '/find')
+  await page.getByLabel('Date').fill(day(1))
+  await page.getByLabel('Start time').selectOption('10:00')
+  await page.getByLabel('End time').selectOption('12:00')
+  await settled(page)
+  await shot(page, 'find-free-csea', full)
+  await signIn(page, 'e2eadmin', '/requests')
+  await page.getByRole('button', { name: 'Reject Tech talk by csea1' }).click()
+  await page.getByLabel('Reason (optional)').fill('The hall is kept free for exams that week.')
+  await page.waitForTimeout(300)
+  await shot(page, 'admin-reject')
+  await page.goto('/facilities')
+  await page.getByRole('button', { name: 'Maintenance of KP101' }).click()
+  await page.getByLabel('First day').fill(day(3))
+  await page.getByLabel('Last day').fill(day(4))
+  await page.getByLabel('Reason').fill('AC repair')
+  await page.getByRole('button', { name: 'Add maintenance' }).click()
+  await expect(page.getByText('This was already planned')).toBeVisible()
+  await page.waitForTimeout(300)
+  await shot(page, 'admin-maintenance')
+  await page.getByRole('button', { name: /^Remove maintenance/ }).click()
+  await expect(page.getByText('Planned', { exact: true })).toHaveCount(0)
+})
+
 test('admin screens', async ({ page }) => {
   await shots(page, 'e2eadmin', [
     ['/home', 'home-admin'], ['/book/room', 'admin-bookings', full], ['/requests', 'admin-requests'],

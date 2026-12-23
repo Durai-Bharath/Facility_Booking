@@ -20,6 +20,9 @@ const isBlocked = (r) => (r.weekly
   ? TimetableEntry.exists({ semesterId: r.semesterId, day: r.day, periodNo: r.periodNo, ...schedule.usingFacility(r.facilityName) })
   : schedule.isTaken(r.facilityName, r.date, r));
 
+/** What a requester whose request was rejected automatically reads in My Requests. */
+const OVERRIDDEN = 'The facility was booked by someone else for an overlapping time.';
+
 /**
  * Direct bookings win over pending requests: rejects the pending requests for these facilities that can no longer
  * be accepted, and returns them so the requesters can be told. Call after a facility was booked or timetabled,
@@ -32,7 +35,7 @@ async function rejectBlocked(facilityNames) {
   const rejected = [];
   for (const request of pending) {
     if (!(await isBlocked(request))) continue;
-    const updated = await FacilityRequest.findOneAndUpdate({ _id: request._id, status: 'pending' }, { status: 'rejected' }, { returnDocument: 'after' }).select('-pdf').lean();
+    const updated = await FacilityRequest.findOneAndUpdate({ _id: request._id, status: 'pending' }, { status: 'rejected', decisionReason: OVERRIDDEN }, { returnDocument: 'after' }).select('-pdf').lean();
     if (updated) rejected.push(updated);
   }
   return rejected;

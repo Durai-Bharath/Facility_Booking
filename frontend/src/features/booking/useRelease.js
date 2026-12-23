@@ -18,7 +18,7 @@ export function describeUse(item) {
 /**
  * Freeing a booking, cancelling an event, or freeing and restoring one date of a class, after asking for
  * confirmation. `date` is the date shown, for items without their own. Items come from the server with `canFree` and `canRestore`. onChanged runs after every attempt, so
- * the page also catches up when someone else changed the slot first.
+ * the page also catches up when someone else changed the slot first. The admin can give the people affected a reason.
  */
 export function useRelease(date, onChanged) {
   const { user } = useAuth()
@@ -27,10 +27,11 @@ export function useRelease(date, onChanged) {
   const [busyId, setBusyId] = useState(null)
 
   const run = async (item, question, action, failure) => {
-    if (!(await confirm(question))) return
+    const answer = await confirm(question)
+    if (!answer) return
     setBusyId(item.id)
     try {
-      const { message } = await action()
+      const { message } = await action(answer.reason)
       toast.success(message || `${item.facilityName} released.`)
     } catch (err) {
       toast.error(getErrorMessage(err, failure))
@@ -40,6 +41,9 @@ export function useRelease(date, onChanged) {
     }
   }
 
+  /** Who reads the admin's reason, or undefined to not ask for one: for the admin's own bookings, and for other roles. */
+  const reasonFor = (item, reader) => (user.role === ROLES.ADMIN && !item.mine ? reader : undefined)
+
   const cancelEvent = item => run(
     item,
     {
@@ -48,8 +52,9 @@ export function useRelease(date, onChanged) {
       confirmLabel: 'Cancel event',
       cancelLabel: 'Keep it',
       danger: true,
+      reasonFor: reasonFor(item, 'The person who booked it'),
     },
-    () => (user.role === ROLES.ADMIN ? decideRequest(item.id, 'withdrawn') : withdrawRequest(item.id)),
+    reason => (user.role === ROLES.ADMIN ? decideRequest(item.id, 'withdrawn', reason) : withdrawRequest(item.id)),
     'Could not cancel this event.',
   )
 
@@ -66,8 +71,9 @@ export function useRelease(date, onChanged) {
           : `${describeUse(item)} is released and others can book the period.`,
         confirmLabel: 'Free',
         danger: true,
+        reasonFor: reasonFor(item, isClass ? 'The class\'s faculty member and reps' : 'The person who booked it'),
       },
-      () => (isClass ? freeClassOn(item.id, date) : freeBooking(item.id)),
+      reason => (isClass ? freeClassOn(item.id, date, reason) : freeBooking(item.id, reason)),
       'Could not free this period.',
     )
   }

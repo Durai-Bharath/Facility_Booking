@@ -101,30 +101,42 @@ test('forgot password: the emailed link sets a new password, once', async ({ pag
   expect((await call(null, 'POST', '/login', { userId: 'forgetful', password: PASSWORD })).status).toBe(401)
 })
 
+const TYPES = ['Classrooms', 'Labs', 'Projectors', 'Seminar Halls']
 const MENUS = {
-  e2eadmin: ['Home', 'Class Timetables', 'Classrooms', 'Labs', 'Projectors', 'Halls', 'Hall Bookings', 'Requests', 'History & Reports', 'Manage Facilities', 'Academic Setup', 'Users', 'Account'],
-  csea1: ['Home', 'Classrooms', 'Labs', 'Projectors', 'Halls', 'My Requests', 'Account'],
-  fac1: ['Home', 'Daily Timetable', 'Classrooms', 'Labs', 'Projectors', 'Halls', 'My Hall Bookings', 'Account'],
-  rep1: ['Home', 'Daily Timetable', 'Class Timetable', 'Classrooms', 'Labs', 'Projectors', 'Halls', 'My Requests', 'Account'],
+  e2eadmin: { menu: ['Home', 'Requests', 'Class Timetables', 'Facility Bookings', 'Event Booking', 'History & Reports', 'Setup', 'Account'], groups: { Setup: ['Manage Facilities', 'Academic Setup', 'Users'] } },
+  csea1: { menu: ['Home', 'Request a Facility', 'My Requests', 'Account'], groups: {} },
+  fac1: { menu: ['Home', 'Daily Timetable', 'Academic Booking', 'Event Booking', 'My Event Bookings', 'Account'], groups: { 'Academic Booking': TYPES, 'Event Booking': TYPES } },
+  rep1: { menu: ['Home', 'Daily Timetable', 'Class Timetable', 'My Requests', 'Account'], groups: {} },
 }
 
 // Pages a role must not open; Home is shown instead.
 const FORBIDDEN = {
-  csea1: { pages: ['/requests', '/register', '/booking', '/timetable'] },
+  csea1: { pages: ['/requests', '/register', '/booking', '/timetable', '/book/room'] },
   fac1: { pages: ['/requests', '/facilities', '/timetable', '/academic'] },
-  rep1: { pages: ['/history', '/hall-usage', '/academic'] },
+  rep1: { pages: ['/history', '/book/room', '/events/hall', '/academic'] },
   e2eadmin: { pages: ['/messages', '/booking', '/enrollment', '/auditorium'] },
 }
 
 test.describe('Role access (DECISIONS.md matrix)', () => {
-  for (const [userId, expected] of Object.entries(MENUS)) {
+  for (const [userId, { menu: expected, groups }] of Object.entries(MENUS)) {
     test(`${userId} sees exactly their menu, and every entry opens`, async ({ page }) => {
       await signIn(page, userId)
       expect(await menuLabels(page)).toEqual(expected)
-      for (const label of expected) {
-        await page.getByRole('navigation', { name: 'Main menu' }).getByRole('link', { name: label, exact: true }).click()
+      const menu = page.getByRole('navigation', { name: 'Main menu' })
+      const opens = async link => {
+        await link.click()
         await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
         await expect(page.getByText(/Could not load|Something went wrong/)).toHaveCount(0)
+      }
+      for (const label of expected.filter(l => !groups[l])) await opens(menu.getByRole('link', { name: label, exact: true }))
+      for (const [label, entries] of Object.entries(groups)) {
+        const button = menu.getByRole('button', { name: label, exact: true })
+        const inside = menu.getByRole('listitem').filter({ has: page.getByRole('button', { name: label, exact: true }) }).getByRole('link')
+        await expect(inside).toHaveCount(0)
+        await button.click()
+        await expect(inside).toHaveText(entries)
+        for (const entry of entries) await opens(inside.getByText(entry, { exact: true }))
+        await button.click()
       }
     })
   }

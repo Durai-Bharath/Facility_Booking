@@ -11,4 +11,10 @@ const PERIOD_TIMES = Object.freeze([
 ]);
 const PERIODS_PER_DAY = PERIOD_TIMES.length;
 
-module.exports = { PERIOD_TIMES, PERIODS_PER_DAY };
+/** Whether two time ranges ({ startTime, endTime }, 'HH:MM') share any time. Touching ends don't. */
+const timesOverlap = (a, b) => a.startTime < b.endTime && b.startTime < a.endTime;
+
+/** The numbers of the periods a time range touches. */
+const periodsDuring = (range) => PERIOD_TIMES.flatMap((p, i) => (timesOverlap(p, range) ? [i + 1] : []));
+
+module.exports = { PERIOD_TIMES, PERIODS_PER_DAY, timesOverlap, periodsDuring };

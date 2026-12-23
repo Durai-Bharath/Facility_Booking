@@ -14,8 +14,10 @@ The usual setup is the backend on **Render** (a Node web service), the frontend 
    1. Take a backup: `mongodump --uri "<prod URI>" --out backup-$(date +%F)`.
    2. From `backend/`, with `MONGODB_URI` set to production and `NODE_ENV=production`, dry-run the migrations, then apply them in order:
       ```bash
-      node scripts/migrate-class-timetables.js
+      node scripts/migrate-class-timetables.js --allow-production
       node scripts/migrate-class-timetables.js --confirm --allow-production
+      node scripts/migrate-event-bookings.js --allow-production
+      node scripts/migrate-event-bookings.js --confirm --allow-production
       ```
    Read each dry-run report before applying ([MIGRATION.md](MIGRATION.md)). Both scripts are safe to run again.
 
@@ -64,9 +66,9 @@ The app uses browser routing, so the host must answer every path with `index.htm
 1. `GET https://<backend>/health` returns `{"status":"ok","database":"connected"}`.
 2. Open the frontend and sign in as an admin. Home shows "… waiting for a decision", which means the API and database are reachable.
 3. Open **any page except Home and reload it**: it should load, not show a 404 (this checks the SPA fallback).
-4. Classrooms (as faculty): book a free period, then free it from Daily Timetable.
+4. Academic Booking → Classrooms (as faculty): book a free period, then free it from Daily Timetable.
 5. Class Timetables lists the programs (if not, the migration hasn't run). Add the semester, courses, capacities and reps' classes as described in [MIGRATION.md](MIGRATION.md#procedure).
-6. If mail is configured, accept a test hall request and check that the receipt arrives.
+6. If mail is configured, accept a test event request and check that the receipt arrives.
 
 ## 5. Rolling back
 

@@ -14,7 +14,7 @@ const bookingHistoryRoutes = require('./routes/bookingHistoryRoutes');
 const academicRoutes = require('./routes/academicRoutes');
 const bookRoutes = require('./routes/bookRoutes');
 const facilityRoutes = require('./routes/facilityRoutes');
-const hallRoutes = require('./routes/hallRoutes');
+const requestRoutes = require('./routes/requestRoutes');
 const adminRoutes = require('./routes/adminRoutes');
 
 function corsOptions(allowedOrigins) {
@@ -38,7 +38,7 @@ function apiRouters(config) {
     ['', academicRoutes],
     ['', bookRoutes],
     ['', facilityRoutes],
-    ['', hallRoutes],
+    ['', requestRoutes],
     ['/admin', adminRoutes],
   ];
 }

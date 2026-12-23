@@ -30,15 +30,16 @@ export default function EditEntryDialog({ entry, onClose, onSaved }) {
   return (
     <Dialog
       title={`${entry.courseCode} ${entry.courseName}`}
-      description={`${WEEKDAY_NAMES[entry.day]}, period ${entry.periodNo} · ${entry.facultyName} · ${entry.facilityName}`}
+      description={`${WEEKDAY_NAMES[entry.day]}, period ${entry.periodNo} · ${entry.facultyName} · ${[entry.facilityName, ...(entry.equipment || [])].join(', ')}`}
       onClose={onClose}
     >
       <Tabs label="What to do with this class" tabs={TABS} value={tab} onChange={setTab}>
         {tab === 'free' && <FreeDate entry={entry} onClose={onClose} />}
         {tab === 'edit' && (
           <EntryForm
-            semesterId={entry.semesterId} day={entry.day} periodNo={entry.periodNo} excludeId={entry._id}
-            initial={{ courseCode: entry.courseCode, facultyId: entry.facultyId, facilityName: entry.facilityName }}
+            slot={{ semesterId: entry.semesterId, day: entry.day, periodNo: entry.periodNo, excludeId: entry._id }}
+            initial={{ courseCode: entry.courseCode, facultyId: entry.facultyId, facilityName: entry.facilityName, equipment: entry.equipment || [] }}
+            hallNote="needs approval; add it as a new class"
             submitLabel="Save changes" onSubmit={save} onCancel={onClose}
           />
         )}

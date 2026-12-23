@@ -7,7 +7,7 @@ What is still open after the re-engineering, ordered by how much it matters. Eac
 | # | Issue | What to do |
 |---|---|---|
 | K1 | **Credentials have been exposed.** `backend/.env` holds real Atlas passwords, a Gmail App Password and a JWT secret, and `users.txt` lists account passwords. Neither file is committed, but they existed in plain text on shared machines (audit C6). | Rotate the Atlas database user passwords, the Gmail App Password and `JWT_SECRET`, and change every account listed in `users.txt`. Changing `JWT_SECRET` signs everyone out once. |
-| K2 | **The data migration hasn't been run on Atlas production.** The current code expects classes, semesters and the new roles. | Back up, then run `migrate-class-timetables.js` as described in [MIGRATION.md](MIGRATION.md), as a dry run first. |
+| K2 | **The data migrations haven't been run on Atlas production.** The current code expects classes, semesters, the new roles and event bookings. | Back up, then run `migrate-class-timetables.js` and `migrate-event-bookings.js` as described in [MIGRATION.md](MIGRATION.md), as a dry run first. |
 | K3 | **Hosting settings.** The backend needs Node ≥ 20.19, `NODE_ENV=production` and `CORS_ORIGINS`. The frontend needs `VITE_BACKEND_URL`. | See [DEPLOYMENT.md](DEPLOYMENT.md). |
 | K4 | **The Vercel rewrite is untested.** `frontend/vercel.json` sends every path to the app so that reloading `/history` works. Without a Vercel project it couldn't be tried. | After deploying, open any page except `/` and reload it. |
 
@@ -25,8 +25,10 @@ These follow decisions in [DECISIONS.md](DECISIONS.md) and are working as intend
 - Bookings close 5 minutes before the period starts. Bookings and classes can be freed until it starts, by anyone who may free them.
 - Accounts from before names were required are shown by user ID until the admin adds a name.
 - All times come from the server's clock. If that is wrong, periods open and close at the wrong time ([TROUBLESHOOTING.md](TROUBLESHOOTING.md#the-servers-clock)).
-- Everyone sees who holds a taken slot (name or user id, never the email).
-- Hall requests and bookings are refused on holidays.
+- A direct booking or class rejects pending requests for the same time, however long they have waited. The booking pages show the count first.
+- CSEA no longer book by period. Period bookings they made earlier stay; the admin can free them.
+- Admins, CSEA and faculty see who holds a taken slot (name or user id, never the email).
+- All bookings and requests are refused on holidays.
 - A facility, program, course, semester or faculty member that is still in use can't be deleted. The message says what uses it.
 
 ## Technical limitations

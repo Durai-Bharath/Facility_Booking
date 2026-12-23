@@ -48,7 +48,7 @@ function periodRow(page, n) {
   return page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: `Period ${n}`, exact: true }) })
 }
 
-/** The cell of a facility's row for period N on the Classrooms, Labs and Projectors pages. */
+/** The cell of a facility's row for period N on the Academic Booking and Facility Bookings pages. */
 function gridCell(page, facility, period) {
   return page.getByRole('row', { name: new RegExp(`^${facility}\\b`) }).getByRole('cell').nth(period - 1)
 }

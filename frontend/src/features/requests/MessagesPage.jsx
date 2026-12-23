@@ -1,8 +1,8 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useAuth } from '../../app/auth'
 import { ROLES } from '../../constants/roles'
-import { canWithdraw } from '../../lib/requests'
-import { formatDate } from '../../lib/campusTime'
+import { canWithdraw, requestDate, requestTime, requestTitle } from '../../lib/requests'
 import { getErrorMessage } from '../../lib/errors'
 import { useApi } from '../../hooks/useApi'
 import { useConfirm, useToast } from '../../components/ui/feedback'
@@ -11,26 +11,28 @@ import FilterChips from '../../components/ui/FilterChips'
 import StatusBadge from '../../components/ui/StatusBadge'
 import PageHeader from '../../components/layout/PageHeader'
 import { EmptyState, QueryView } from '../../components/ui/States'
-import { getMyHallRequests, withdrawRequest } from './api'
-import { downloadHallReceipt } from './receipts'
+import { getMyRequests, withdrawRequest } from './api'
+import { downloadReceipt } from './receipts'
 
 const FILTERS = ['all', 'pending', 'accepted', 'rejected', 'withdrawn']
 const FILTER_LABELS = { all: 'All', pending: 'Pending', accepted: 'Accepted', rejected: 'Rejected', withdrawn: 'Withdrawn' }
 
-/** The signed-in user's hall bookings and requests in every status (Q5, Q6). */
+const DESCRIPTIONS = {
+  [ROLES.FACULTY]: 'Your event bookings, newest first. Withdraw one you no longer need, or download its receipt.',
+  [ROLES.CSEA]: 'Your event requests, newest first. Withdraw a request or download the receipt of an accepted one.',
+  [ROLES.STUDENT_REP]: 'Your requests for a hall for your class, newest first. An accepted one is in the class timetable.',
+}
+
+/** The signed-in user's event bookings and requests in every status (Q5, Q6). */
 export default function MessagesPage() {
   const { user } = useAuth()
-  const isFaculty = user.role === ROLES.FACULTY
   const [filter, setFilter] = useState('all')
 
-  const query = useApi(getMyHallRequests, []) // newest first
+  const query = useApi(getMyRequests, []) // newest first
 
   return (
     <div className="mx-auto max-w-4xl">
-      <PageHeader description={isFaculty
-        ? 'Your hall bookings, newest first. Withdraw one you no longer need, or download its receipt.'
-        : 'Your hall requests, newest first. Withdraw a request or download the receipt of an accepted one.'}
-       />
+      <PageHeader description={DESCRIPTIONS[user.role]} />
       <QueryView query={query} loadingMessage="Loading your requests..." errorTitle="Could not load your requests">
         {items => {
           const visible = filter === 'all' ? items : items.filter(i => i.status === filter)
@@ -64,11 +66,12 @@ function RequestCard({ item, onChanged }) {
   const confirm = useConfirm()
   const [busy, setBusy] = useState(false)
   const accepted = item.status === 'accepted'
+  const isClass = item.purpose === 'class'
 
   const handleWithdraw = async () => {
     const ok = await confirm({
       title: `Withdraw this ${accepted ? 'booking' : 'request'}?`,
-      message: `${item.hallName} on ${formatDate(item.date)} (${item.startTime}–${item.endTime}) will be withdrawn${accepted ? ' and the hall released' : ''}.`,
+      message: `${item.facilityName}, ${requestDate(item)} (${requestTime(item)}) will be withdrawn${accepted ? ' and the facility released' : ''}.`,
       confirmLabel: 'Withdraw',
       danger: true,
     })
@@ -76,7 +79,7 @@ function RequestCard({ item, onChanged }) {
     setBusy(true)
     try {
       await withdrawRequest(item._id)
-      toast.success(`${item.hallName} withdrawn.`)
+      toast.success(`${item.facilityName} withdrawn.`)
       onChanged()
     } catch (err) {
       toast.error(getErrorMessage(err, 'Could not withdraw the request.'))
@@ -87,7 +90,7 @@ function RequestCard({ item, onChanged }) {
 
   const handleReceipt = async () => {
     try {
-      await downloadHallReceipt(item)
+      await downloadReceipt(item)
     } catch (err) {
       toast.error(getErrorMessage(err, 'Could not create the receipt.'))
     }
@@ -97,13 +100,14 @@ function RequestCard({ item, onChanged }) {
     <li className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-start sm:gap-6 sm:px-6">
       <div className="min-w-0 flex-1">
         <StatusBadge status={item.status} />
-        <h2 className="mt-1 font-semibold text-slate-900">{item.eventName || 'Event'}</h2>
-        <p className="text-sm text-slate-700"><span>{item.hallName}</span> · {formatDate(item.date)}, {item.startTime}–{item.endTime}</p>
+        <h2 className="mt-1 font-semibold text-slate-900">{requestTitle(item)}</h2>
+        <p className="text-sm text-slate-700"><span>{item.facilityName}</span> · {requestDate(item)}, {requestTime(item)}</p>
         <p className="mt-0.5 text-xs text-slate-500">Requested {new Date(item.bookedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' })}</p>
       </div>
-      {(item.status === 'accepted' || canWithdraw(item)) && (
+      {accepted && isClass && <p className="text-sm">In your <Link to="/timetable">class timetable</Link>; free or remove it there.</p>}
+      {((accepted && !isClass) || canWithdraw(item)) && (
         <div className="flex flex-wrap gap-2 sm:justify-end">
-          {item.status === 'accepted' && <Button size="sm" variant="secondary" onClick={handleReceipt}>Download receipt</Button>}
+          {accepted && !isClass && <Button size="sm" variant="secondary" onClick={handleReceipt}>Download receipt</Button>}
           {canWithdraw(item) && <Button size="sm" variant="danger-ghost" loading={busy} onClick={handleWithdraw}>Withdraw</Button>}
         </div>
       )}

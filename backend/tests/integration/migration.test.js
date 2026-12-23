@@ -1,9 +1,10 @@
-/** scripts/migrate-class-timetables.js on data shaped like the previous version. */
+/** The migration scripts on data shaped like the versions they start from. */
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import { startTestDatabase, clearDatabase, cjsRequire } from '../helpers/testApp.js';
 
 const mongoose = cjsRequire('mongoose');
 const { migrate } = cjsRequire('../../scripts/migrate-class-timetables.js');
+const { migrate: migrateEvents } = cjsRequire('../../scripts/migrate-event-bookings.js');
 
 let stopDatabase;
 const col = (name) => mongoose.connection.collection(name);
@@ -50,5 +51,35 @@ describe('class timetable migration', () => {
 
     const again = await migrate({ apply: true });
     expect(again).toMatchObject({ secretariesToCsea: 0, studentsDeleted: 0, collectionsDropped: {}, timetableReservationsDeleted: 0, programsAdded: [] });
+  });
+});
+
+describe('event booking migration', () => {
+  beforeEach(async () => {
+    await col('facilities').insertOne({ name: 'Seminar Hall A', type: 'hall' });
+    await col('hallrequests').insertMany([
+      { userId: 'fac1', hallName: 'Seminar Hall A', date: '2027-01-05', startTime: '10:00', endTime: '11:00', eventName: 'Talk', status: 'accepted', bookedAt: new Date() },
+      { userId: 'rep1', hallName: 'Old Hall', date: '2027-01-06', startTime: '10:00', endTime: '11:00', eventName: 'Quiz', status: 'pending', bookedAt: new Date(), pdf: { data: Buffer.from('%PDF'), contentType: 'application/pdf' } },
+    ]);
+    await col('classcancellations').insertMany([{ entryId: 1, date: '2027-01-05', reason: 'booked' }, { entryId: 1, date: '2027-01-06', reason: 'freed' }]);
+  });
+
+  it('a dry run reports without changing anything', async () => {
+    expect(await migrateEvents()).toMatchObject({ hallRequestsMoved: 2, bookedMarksDeleted: 1 });
+    expect(await col('hallrequests').countDocuments()).toBe(2);
+    expect(await col('facilityrequests').countDocuments()).toBe(0);
+  });
+
+  it('moves every hall request with its PDF, and a second run finds nothing left', async () => {
+    const before = await col('hallrequests').find().sort({ eventName: 1 }).toArray();
+    await migrateEvents({ apply: true });
+    const [quiz, talk] = await col('facilityrequests').find().sort({ eventName: 1 }).toArray();
+    expect(talk).toMatchObject({ _id: before[1]._id, purpose: 'event', weekly: false, facilityName: 'Seminar Hall A', facilityType: 'hall', status: 'accepted' });
+    expect(quiz).toMatchObject({ facilityName: 'Old Hall', facilityType: 'hall', status: 'pending' });
+    expect(quiz.pdf.data.toString()).toBe('%PDF');
+    expect(quiz.hallName).toBeUndefined();
+    expect((await col('classcancellations').find().toArray()).map((c) => c.reason)).toEqual(['freed']);
+    expect(await migrateEvents({ apply: true })).toMatchObject({ hallRequestsMoved: 0, bookedMarksDeleted: 0 });
+    expect(await col('facilityrequests').countDocuments()).toBe(2);
   });
 });

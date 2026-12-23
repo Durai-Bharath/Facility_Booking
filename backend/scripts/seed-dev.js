@@ -24,13 +24,13 @@ const PDF = Buffer.from('%PDF-1.4\n1 0 obj<< /Type /Catalog >>endobj\ntrailer<< 
 
 const tokens = {};
 
-async function call(who, method, url, { body, form, withPdf = true } = {}) {
+async function call(who, method, url, { body, form } = {}) {
   const headers = { Authorization: `Bearer ${tokens[who]}` };
   let payload;
   if (form) {
     payload = new FormData();
     for (const [k, v] of Object.entries(form)) payload.append(k, v);
-    if (withPdf) payload.append('pdf', new Blob([PDF], { type: 'application/pdf' }), 'request.pdf');
+    payload.append('pdf', new Blob([PDF], { type: 'application/pdf' }), 'request.pdf');
   } else if (body !== undefined) {
     headers['Content-Type'] = 'application/json';
     payload = JSON.stringify(body);
@@ -154,37 +154,45 @@ async function seed() {
   await call(admin, 'POST', '/admin/holidays', { body: { dates: ['2027-01-26'], label: 'Republic Day' } });
   await call(admin, 'POST', '/admin/special-days', { body: { date: '2027-01-09', followsDay: 1, label: 'Compensatory working day' } });
 
-  const book = (who, date, periodNo, facilityName, type) => call(who, 'POST', '/bookings', { body: { date, periodNo, facilityName, type } });
-  await book('fac1', w[0], 7, 'KP105', 'room');
-  await book('fac1', w[0], 7, 'P1', 'projector');
-  await book('fac3', w[1], 7, 'IT Lab', 'lab');
-  await book('csea1', w[1], 8, 'KP106', 'room');
-  await book('csea2', w[3], 7, 'KP105', 'room');
-  await book('rep1', w[0], 8, 'IT Lab', 'lab');
-  await book('rep4', w[2], 6, 'KP103', 'room');
-  await book('fac4', w[4], 5, 'P2', 'projector');
+  // Academic bookings: by faculty, and extra classes by student reps (with course and faculty member).
+  const book = (who, date, periodNo, facilityName, forClass) => call(who, 'POST', '/bookings', { body: { date, periodNo, facilityName, ...forClass } });
+  await book('fac1', w[0], 7, 'KP105');
+  await book('fac1', w[0], 7, 'P1');
+  await book('fac3', w[1], 7, 'IT Lab');
+  await book('fac2', w[1], 8, 'KP106');
+  await book('fac4', w[3], 7, 'Seminar Hall B');
+  await book('fac4', w[4], 5, 'P2');
+  await book('rep1', w[0], 8, 'IT Lab', { courseCode: 'CS103L', facultyId: 'fac1' });
+  await book('rep4', w[2], 6, 'KP103', { courseCode: 'CP502', facultyId: 'fac3' });
 
   // One freed class: the first of rep1's class on a coming working day.
   const { entries } = await call('rep1', 'GET', `/timetable?semesterId=${semester._id}`);
   const freed = entries.find((e) => e.day === dayOfWeek(w[1]));
   await call('rep2', 'POST', `/timetable/entries/${freed._id}/free`, { body: { date: w[1] } });
 
-  // Halls: booked directly by faculty; requested by CSEA and student reps.
-  const hall = (who, hallName, date, startTime, endTime, eventName) =>
-    call(who, 'POST', '/hall-request', { form: { hallName, date, startTime, endTime, eventName }, withPdf: !who.startsWith('fac') });
-  const idOf = async (who, eventName) => (await call(who, 'GET', '/hall-requests')).find((r) => r.eventName === eventName)._id;
-  const decide = async (who, eventName, status) => call(admin, 'POST', `/hall-requests/${await idOf(who, eventName)}/status`, { body: { status } });
-  await hall('rep1', 'Seminar Hall A', w[1], '11:00', '12:30', 'Coding Club Meetup'); // rejected by the next booking
-  await hall('fac1', 'Seminar Hall A', w[1], '10:00', '12:00', 'Guest Lecture on AI');
-  await hall('fac3', 'Seminar Hall A', w[5], '13:30', '15:30', 'Project Review');
-  await hall('rep3', 'Seminar Hall A', w[2], '15:00', '16:30', 'Inter-class Quiz');
-  await hall('csea1', 'Seminar Hall B', w[4], '10:00', '12:00', 'CSEA Tech Talk');
-  await hall('csea1', 'Seminar Hall B', w[2], '14:00', '15:00', 'CSEA General Meeting');
-  await hall('rep4', 'Seminar Hall B', w[3], '09:00', '11:00', 'ME Orientation');
-  await hall('csea2', 'Seminar Hall A', w[4], '10:00', '11:00', 'Poster Session');
-  await decide('rep3', 'Inter-class Quiz', 'rejected');
-  await decide('csea1', 'CSEA Tech Talk', 'accepted');
-  await call('csea2', 'POST', `/hall-requests/${await idOf('csea2', 'Poster Session')}/withdraw`);
+  // Events: booked directly by faculty, requested by CSEA; always with a PDF.
+  const event = (who, facilityName, date, startTime, endTime, eventName) =>
+    call(who, 'POST', '/event-bookings', { form: { facilityName, date, startTime, endTime, eventName } });
+  const idOf = async (who, matches) => (await call(who, 'GET', '/requests')).find(matches)._id;
+  const named = (eventName) => (r) => r.eventName === eventName;
+  const decide = async (who, matches, status) => call(admin, 'POST', `/requests/${await idOf(who, matches)}/status`, { body: { status } });
+  await event('csea2', 'Seminar Hall A', w[1], '11:00', '12:30', 'Coding Club Meetup'); // rejected by the next booking
+  await event('fac1', 'Seminar Hall A', w[1], '10:00', '12:00', 'Guest Lecture on AI');
+  await event('fac3', 'KP106', w[5], '13:30', '15:30', 'Project Review');
+  await event('csea1', 'Seminar Hall A', w[2], '15:00', '16:30', 'Inter-class Quiz');
+  await event('csea1', 'Seminar Hall B', w[4], '10:00', '12:00', 'CSEA Tech Talk');
+  await event('csea1', 'KP106', w[2], '14:00', '15:00', 'CSEA General Meeting'); // these two compete
+  await event('csea2', 'KP106', w[2], '14:30', '16:00', 'Volunteer Briefing');
+  await event('csea2', 'CS Lab 2', w[4], '10:00', '11:00', 'Poster Session');
+  await decide('csea1', named('Inter-class Quiz'), 'rejected');
+  await decide('csea1', named('CSEA Tech Talk'), 'accepted');
+  await call('csea2', 'POST', `/requests/${await idOf('csea2', named('Poster Session'))}/withdraw`);
+
+  // Student reps request a hall for a class: one accepted for every week, one waiting for one date.
+  const askHall = (who, body) => call(who, 'POST', '/class-requests', { body });
+  await askHall('rep3', { semesterId: semester._id, day: 2, periodNo: 6, courseCode: 'CS101', facultyId: 'fac1', facilityName: 'Seminar Hall A' });
+  await decide('rep3', (r) => r.weekly, 'accepted');
+  await askHall('rep4', { date: w[3], periodNo: 8, courseCode: 'CP501', facultyId: 'fac3', facilityName: 'Seminar Hall B' });
 
   return { today, workingDays: w };
 }

@@ -21,8 +21,8 @@ export function parsePeriodId(periodId) {
   return { periodNo: Number(match[1]), day: Number(match[2]) }
 }
 
-/** Hall bookings use 15-minute slots from 08:00 to 17:00. */
-export const HALL_SLOTS = Object.freeze(buildSlots('08:00', '17:00', 15))
+/** Events use 15-minute steps from 08:00 to 17:00. */
+export const EVENT_SLOTS = Object.freeze(buildSlots('08:00', '17:00', 15))
 
 function buildSlots(start, end, minutes) {
   const toMin = t => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5))

@@ -21,13 +21,13 @@ test('extra data for realistic screens', async () => {
   const [semester] = await must(admin, 'GET', '/semesters')
   const add = (d, periodNo, facilityName) => must(rep1, 'POST', '/timetable/entries', { semesterId: semester._id, day: d, periodNo, courseCode: 'CS201', facultyId: 'fac2', facilityName })
   for (const [d, p] of [[1, 2], [2, 4], [3, 2], [4, 6]]) await add(d, p, 'KP102')
-  await must(fac1, 'POST', '/bookings', { date: day(0), periodNo: 7, facilityName: 'KP103', type: 'room' })
-  await must(fac1, 'POST', '/bookings', { date: day(0), periodNo: 3, facilityName: 'P1', type: 'projector' })
-  await must(csea1, 'POST', '/bookings', { date: day(0), periodNo: 5, facilityName: 'KP103', type: 'room' })
-  await must(rep1, 'POST', '/bookings', { date: day(0), periodNo: 6, facilityName: 'CS Lab 2', type: 'lab' })
-  await must(fac1, 'POST', '/hall-request', pdfForm({ hallName: 'Seminar Hall A', date: day(0), startTime: '14:00', endTime: '15:30', eventName: 'Department seminar' }))
-  await must(csea1, 'POST', '/hall-request', pdfForm({ hallName: 'Seminar Hall A', date: day(2), startTime: '10:00', endTime: '11:00', eventName: 'Tech talk' }))
-  await must(rep1, 'POST', '/hall-request', pdfForm({ hallName: 'Seminar Hall B', date: day(3), startTime: '14:00', endTime: '16:00', eventName: 'Robotics club meet' }))
+  await must(fac1, 'POST', '/bookings', { date: day(0), periodNo: 7, facilityName: 'KP103' })
+  await must(fac1, 'POST', '/bookings', { date: day(0), periodNo: 3, facilityName: 'P1' })
+  await must(csea1, 'POST', '/event-bookings', pdfForm({ facilityName: 'KP103', date: day(0), startTime: '13:00', endTime: '14:00', eventName: 'Club meeting' }))
+  await must(rep1, 'POST', '/bookings', { date: day(0), periodNo: 6, facilityName: 'CS Lab 2', courseCode: 'CS201', facultyId: 'fac2' })
+  await must(fac1, 'POST', '/event-bookings', pdfForm({ facilityName: 'Seminar Hall A', date: day(0), startTime: '14:00', endTime: '15:30', eventName: 'Department seminar' }))
+  await must(csea1, 'POST', '/event-bookings', pdfForm({ facilityName: 'Seminar Hall A', date: day(2), startTime: '10:00', endTime: '11:00', eventName: 'Tech talk' }))
+  await must(rep1, 'POST', '/class-requests', { semesterId: semester._id, day: 5, periodNo: 7, courseCode: 'CS201', facultyId: 'fac2', facilityName: 'Seminar Hall B' })
   await must(admin, 'POST', '/facility-types', { name: 'Smart Board', kind: 'equipment' })
   await must(admin, 'POST', '/admin/holidays', { dates: [day(17)], label: 'Pongal' })
 })
@@ -53,30 +53,34 @@ test('everyone: sign in, account', async ({ page }) => {
 })
 
 test('faculty screens', async ({ page }) => {
-  await shots(page, 'fac1', [['/home', 'home-faculty'], ['/booking', 'daily-timetable', full], ['/classrooms', 'classrooms', full], ['/messages', 'my-hall-bookings']])
-  await page.goto('/classrooms')
+  await shots(page, 'fac1', [['/home', 'home-faculty'], ['/booking', 'daily-timetable', full], ['/book/room', 'academic-booking', full], ['/messages', 'my-event-bookings']])
+  await page.goto('/book/room')
   await page.getByRole('button', { name: 'Free KP101 period 1' }).click()
   await expect(page.getByRole('alertdialog')).toBeVisible()
   await page.waitForTimeout(300) // let the backdrop finish painting
   await shot(page, 'free-class-dialog')
-  await page.goto('/halls')
+  await page.goto('/events/hall')
   await page.getByRole('radio', { name: /Seminar Hall A/ }).check()
   await settled(page)
-  await shot(page, 'hall-booking-faculty', full)
+  await shot(page, 'event-booking', full)
 })
 
 test('CSEA and student rep screens', async ({ page }) => {
   await shots(page, 'csea1', [['/home', 'home-csea'], ['/messages', 'my-requests']])
-  await page.goto('/halls')
-  await page.getByRole('radio', { name: /Seminar Hall A/ }).check()
+  await page.goto('/events/room')
+  await page.getByRole('radio', { name: /KP103/ }).check()
   await settled(page)
-  await shot(page, 'hall-request', full)
+  await shot(page, 'event-request', full)
 
   await shots(page, 'rep1', [['/home', 'home-rep'], ['/timetable', 'class-timetable', full]])
-  await page.getByRole('button', { name: 'Add a class on Wednesday period 4' }).click()
+  await page.getByRole('button', { name: 'Add on Wednesday period 4' }).click()
   await expect(page.getByRole('dialog').getByLabel('Course')).toBeVisible()
   await page.waitForTimeout(300)
   await shot(page, 'timetable-add')
+  await page.getByRole('dialog').getByRole('tab', { name: 'One date only' }).click()
+  await expect(page.getByRole('dialog').getByLabel('Course')).toBeVisible()
+  await page.waitForTimeout(300)
+  await shot(page, 'timetable-once')
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: /^CS101 on Wednesday period 1/ }).click()
   const date = page.getByRole('dialog').getByRole('combobox', { name: 'Date' })
@@ -87,7 +91,7 @@ test('CSEA and student rep screens', async ({ page }) => {
 
 test('admin screens', async ({ page }) => {
   await shots(page, 'e2eadmin', [
-    ['/home', 'home-admin'], ['/classrooms', 'admin-classrooms', full], ['/hall-usage', 'admin-halls'], ['/requests', 'admin-requests'],
+    ['/home', 'home-admin'], ['/book/room', 'admin-bookings', full], ['/requests', 'admin-requests'],
     ['/history', 'admin-history'], ['/facilities', 'admin-facilities', full], ['/academic', 'admin-academic'], ['/register', 'admin-users'],
   ])
   await page.getByRole('tab', { name: 'Manage users' }).click()

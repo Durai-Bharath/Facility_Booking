@@ -119,12 +119,18 @@ const academic = {
 const classKey = z.string().regex(/^[a-f\d]{24}\|[1-6]\|[A-Za-z0-9 -]{0,20}$/i, 'is not a valid class');
 const weekday = integer(1, 5);
 const periodNo = integer(1, PERIODS_PER_DAY);
-const entryChoices = { courseCode: text(30), facultyId: userId, facilityName: text() };
+const equipment = z.array(text()).max(5, 'may list at most 5').refine((list) => new Set(list).size === list.length, 'must not repeat a name');
+const classChoices = { courseCode: text(30), facultyId: userId, facilityName: text() };
+const entryChoices = { ...classChoices, equipment: equipment.default([]) };
+/** Either one date, or a weekday of a semester. */
+const onceOrWeekly = { date: date.optional(), semesterId: objectId.optional(), day: weekday.optional() };
+const isOnceOrWeekly = (v) => (v.date ? !v.semesterId && !v.day : Boolean(v.semesterId && v.day));
+const onceOrWeeklyIssue = { message: 'is required, or a semester and a day', path: ['date'] };
 
 const timetable = {
   byId,
   get: { query: z.object({ semesterId: objectId, classKey: classKey.optional() }) },
-  options: { query: z.object({ semesterId: objectId, day: weekday, periodNo, excludeId: objectId.optional() }) },
+  options: { query: z.object({ ...onceOrWeekly, periodNo, excludeId: objectId.optional() }).refine(isOnceOrWeekly, onceOrWeeklyIssue) },
   create: { body: z.object({ semesterId: objectId, classKey: classKey.optional(), day: weekday, periodNo, ...entryChoices }) },
   update: { ...byId, body: z.object(entryChoices) },
   onDate: { ...byId, body: z.object({ date }) },
@@ -137,7 +143,7 @@ const history = {
 // ── Bookings ─────────────────────────────────────────────────────────────────
 
 const booking = {
-  create: { body: z.object({ date, periodNo, facilityName: text(), type: facilityType }) },
+  create: { body: z.object({ date, periodNo, facilityName: text(), courseCode: text(30).optional(), facultyId: userId.optional() }) },
   byId,
   myDay: { query: z.object({ date }) },
 };
@@ -167,27 +173,24 @@ const facilityTypes = {
   remove: { params: z.object({ id: objectId }) },
 };
 
-// ── Hall bookings and requests ───────────────────────────────────────────────
+// ── Event bookings and requests ──────────────────────────────────────────────
 
-const hallStatuses = ['pending', 'accepted', 'rejected', 'withdrawn'];
+const requestStatuses = ['pending', 'accepted', 'rejected', 'withdrawn'];
 
 const requests = {
-  createHall: {
+  createEvent: {
     body: z
-      .object({ hallName: text(), date, startTime: time, endTime: time, eventName: text(200) })
+      .object({ facilityName: text(), date, startTime: time, endTime: time, eventName: text(200) })
       .refine(endAfterStart, endAfterStartIssue),
   },
-  listHall: {
-    query: z.object({ status: z.enum(hallStatuses).optional(), userId: userId.optional() }),
-  },
-  filterHall: { query: z.object({ hallName: optionalText(), date: date.optional(), ...paging }) },
-  hallSlots: { query: z.object({ hallName: text(), date }) },
-  setHallStatus: {
-    params: z.object({ id: objectId }),
+  createClass: { body: z.object({ ...onceOrWeekly, periodNo, ...classChoices }).refine(isOnceOrWeekly, onceOrWeeklyIssue) },
+  list: { query: z.object({ status: z.enum(requestStatuses).optional(), userId: userId.optional() }) },
+  filter: { query: z.object({ facilityName: optionalText(), date: date.optional(), ...paging }) },
+  setStatus: {
+    ...byId,
     body: z.object({ status: z.enum(['accepted', 'rejected', 'withdrawn'], { error: 'must be accepted, rejected or withdrawn' }) }),
   },
-  withdraw: { params: z.object({ id: objectId }) },
-  pdf: { params: z.object({ id: objectId }) },
+  byId,
 };
 
 // ── Admin: calendar, usage, overrides ────────────────────────────
@@ -203,11 +206,6 @@ const admin = {
   usageStatus: { query: z.object({ date }) },
   addSpecialDay: {
     body: z.object({ date, followsDay: integer(1, 5).nullable().optional(), label: optionalText() }),
-  },
-  freeSlotHall: {
-    body: z
-      .object({ hallName: text(), date, startTime: time, endTime: time, userId })
-      .refine(endAfterStart, endAfterStartIssue),
   },
 };
 

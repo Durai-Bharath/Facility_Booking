@@ -559,3 +559,22 @@ Six requested changes. The decisions are in [DECISIONS.md](DECISIONS.md#names-fa
 **The reported error in item 3** ("This period has already started" at 14:45 for the 15:00 period) wasn't a fault in the rule. The clock of the computer running the backend was about 5 h 27 min fast, so for the server it was already evening. The steps to fix that are in [TROUBLESHOOTING.md](TROUBLESHOOTING.md#the-servers-clock).
 
 No data migration is needed.
+
+## Academic and event bookings (2026-12-23)
+
+Six requested changes. The decisions are in [DECISIONS.md](DECISIONS.md#academic-and-event-bookings-2026-12-23).
+
+| # | Change | Verified by |
+|---|---|---|
+| 1 | Events for any facility and time range; faculty book directly with a required PDF | `requests.test.js`, `EventBookingPage.test.jsx`, E2E requests |
+| 2 | Faculty menu: expandable Academic Booking and Event Booking, listing every facility type. Halls and equipment can be booked by period too | `booking.test.js`, `routes.test.js`, `auth.test.jsx`, E2E menus |
+| 3 | Student reps reserve everything in Class Timetable: weekly or one date, with equipment; halls by request | `timetable.test.js`, `TimetablePage.test.jsx`, E2E timetable |
+| 4 | CSEA: every booking is an event request with a PDF | `requests.test.js`, `authorization.test.js`, E2E requests |
+| 5 | Pending counts per period, time range and dropdown choice. A direct booking rejects the requests it overlaps | `requests.test.js`, `FacilityGridPage.test.jsx`, E2E |
+| 6 | Admin menu of fixed length: one page for all types, and a Setup group. Hall Bookings merged into Facility Bookings | `routes.test.js`, E2E menus |
+
+**Structure.** `HallRequest` became `FacilityRequest` with a `purpose`. `schedule.isTaken` is the only check whether a facility is free, and every writer holds that facility's lock. That a booking wins over a class is now worked out instead of stored. `services/pending.js` is new.
+
+**API.** Removed: `/hall-request`, `/hall-requests*`, `/admin/free-slot-hall`. Added: `/event-bookings`, `/class-requests`, `/requests*`, `/my-bookings`. `/bookings` no longer takes a `type`. See [API.md](API.md).
+
+**Data.** Existing databases need `migrate-event-bookings.js`; see [MIGRATION.md](MIGRATION.md#event-bookings).

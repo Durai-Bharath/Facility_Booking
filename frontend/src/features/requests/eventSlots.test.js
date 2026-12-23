@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { barSegment, freeStarts, requestableDates, validEnds } from './hallSlots'
+import { barSegment, freeStarts, requestableDates, validEnds } from './eventSlots'
 
 const SLOTS = [
   { start: '08:00', end: '08:15' }, { start: '08:15', end: '08:30' }, { start: '08:30', end: '08:45' },

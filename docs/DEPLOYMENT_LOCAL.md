@@ -249,12 +249,13 @@ mongodump --uri "<old connection string>" --gzip --archive=old-data.gz
 mongorestore --uri "mongodb://facility@127.0.0.1:27017/facility_booking?authSource=facility_booking" --gzip --archive=old-data.gz --nsInclude "<old database>.*" --nsFrom "<old database>.*" --nsTo "facility_booking.*"
 ```
 
-If the data comes from an earlier version of the app, also run the migration. It deletes old data on purpose, so read [MIGRATION.md](MIGRATION.md) first. The first command only reports:
+If the data comes from an earlier version of the app, also run the two migrations. The first deletes old data on purpose, so read [MIGRATION.md](MIGRATION.md) first. The first command only reports:
 
 ```bash
 cd /opt/facility-booking/backend
 sudo -u facility node scripts/migrate-class-timetables.js --allow-production
 sudo -u facility node scripts/migrate-class-timetables.js --confirm --allow-production
+sudo -u facility node scripts/migrate-event-bookings.js --confirm --allow-production
 sudo systemctl restart facility-booking
 ```
 

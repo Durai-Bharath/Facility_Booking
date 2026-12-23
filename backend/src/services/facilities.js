@@ -1,14 +1,13 @@
 const Facility = require('../models/Facility');
 const Reservation = require('../models/Reservation');
-const HallRequest = require('../models/HallRequest');
+const FacilityRequest = require('../models/FacilityRequest');
 const Semester = require('../models/Semester');
 const TimetableEntry = require('../models/TimetableEntry');
 const AppError = require('../lib/AppError');
 const { todayStr } = require('../lib/campusTime');
 const { KINDS } = require('../constants/facilityTypes');
 const { getType } = require('./facilityTypes');
-
-const OPEN_REQUEST = { $in: ['pending', 'accepted'] };
+const { ACCEPTED_EVENTS, usingFacility } = require('./schedule');
 
 /** Places and halls need a number of seats; equipment has none. 400 for a type that doesn't exist. */
 async function checkCapacity(typeKey, capacity) {
@@ -28,7 +27,8 @@ async function renameEverywhere(oldName, name) {
   await Promise.all([
     Reservation.updateMany({ facilityName: oldName }, { facilityName: name }),
     TimetableEntry.updateMany({ facilityName: oldName }, { facilityName: name }),
-    HallRequest.updateMany({ hallName: oldName }, { hallName: name }),
+    TimetableEntry.updateMany({ equipment: oldName }, { $set: { 'equipment.$': name } }),
+    FacilityRequest.updateMany({ facilityName: oldName }, { facilityName: name }),
   ]);
 }
 
@@ -44,17 +44,18 @@ async function updateFacility(id, changes) {
   return facility;
 }
 
-/** What still uses a facility from today on: bookings, weekly classes and open hall requests. */
-async function futureUse(facility, today) {
-  if ((await getType(facility.type)).kind === KINDS.HALL) {
-    return { bookings: 0, classes: 0, requests: await HallRequest.countDocuments({ hallName: facility.name, date: { $gte: today }, status: OPEN_REQUEST }) };
-  }
+/** What still uses a facility from today on: bookings, weekly classes, events and pending requests. */
+async function futureUse({ name }, today) {
   const openSemesters = await Semester.distinct('_id', { endDate: { $gte: today } });
-  const [bookings, classes] = await Promise.all([
-    Reservation.countDocuments({ facilityName: facility.name, date: { $gte: today } }),
-    TimetableEntry.countDocuments({ facilityName: facility.name, semesterId: { $in: openSemesters } }),
+  const [bookings, classes, requests] = await Promise.all([
+    Reservation.countDocuments({ facilityName: name, date: { $gte: today } }),
+    TimetableEntry.countDocuments({ ...usingFacility(name), semesterId: { $in: openSemesters } }),
+    FacilityRequest.countDocuments({
+      facilityName: name,
+      $or: [{ status: 'pending', weekly: true, semesterId: { $in: openSemesters } }, { status: 'pending', date: { $gte: today } }, { ...ACCEPTED_EVENTS, date: { $gte: today } }],
+    }),
   ]);
-  return { bookings, classes, requests: 0 };
+  return { bookings, classes, requests };
 }
 
 const count = (n, one, many) => n && `${n} ${n === 1 ? one : many}`;
@@ -72,7 +73,7 @@ async function deleteFacility(id, now = new Date()) {
     const parts = [
       count(use.bookings, 'future booking', 'future bookings'),
       count(use.classes, 'weekly class', 'weekly classes'),
-      count(use.requests, 'pending or accepted request', 'pending or accepted requests'),
+      count(use.requests, 'event or pending request', 'events or pending requests'),
     ].filter(Boolean);
     throw new AppError(409,
       `${facility.name} can't be deleted: it still has ${parts.join(', ')}. Use "Stop bookings" instead, or free them first.`,

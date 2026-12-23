@@ -1,109 +1,160 @@
 /**
- * Hall bookings (docs/DECISIONS.md Q1, Q4, Q6).
- * Admins and faculty book a hall directly: the booking is accepted at once. CSEA and student reps send a request:
+ * Event bookings, and requests the admin decides (docs/DECISIONS.md).
+ *
+ * Any facility can be booked for an event, for a time range. Admins and faculty book directly: accepted at once.
+ * CSEA sends a request. Student reps send a request when their class needs a hall. A request goes:
  *   pending ──accept──▶ accepted ──withdraw──▶ withdrawn
  *      │  └──reject──▶ rejected
  *      └──withdraw──▶ withdrawn
- * Every step that accepts re-checks overlaps under a lock, so two overlapping bookings can never both be
- * accepted, and it rejects the pending requests it overlaps.
+ * Every step that accepts re-checks under the facility's lock that it is free, so nothing is ever booked twice,
+ * and rejects the pending requests it overlaps. An accepted class request becomes a weekly class or a booking;
+ * from then on it is changed in the class timetable, not here.
  */
 const AppError = require('../lib/AppError');
-const HallRequest = require('../models/HallRequest');
+const Facility = require('../models/Facility');
+const FacilityRequest = require('../models/FacilityRequest');
+const User = require('../models/User');
 const time = require('../lib/campusTime');
+const { KINDS } = require('../constants/facilityTypes');
+const { PERIOD_TIMES } = require('../constants/periods');
 const { ROLES } = require('../constants/roles');
-const { withLock } = require('../lib/lock');
-const { assertBookable } = require('./booking');
+const { facilityLock } = require('../lib/lock');
+const booking = require('./booking');
+const { getType } = require('./facilityTypes');
+const { rejectBlocked } = require('./pending');
+const schedule = require('./schedule');
+const timetable = require('./timetable');
 
-const overlapping = (req) => ({
-  hallName: req.hallName,
-  date: req.date,
-  startTime: { $lt: req.endTime },
-  endTime: { $gt: req.startTime },
-});
+const OPEN = ['pending', 'accepted'];
 
-const hallLock = ({ hallName, date }, fn) => withLock(`hall:${hallName}:${date}`, fn);
-
-async function assertHallFree(request) {
-  const clash = await HallRequest.exists({ _id: { $ne: request._id }, status: 'accepted', ...overlapping(request) });
-  if (clash) throw AppError.conflict('Hall already booked for this time slot');
-}
-
-/** Rejects the pending requests a newly accepted one overlaps, and returns them. */
-async function rejectOverlappingPending(request) {
-  const pending = await HallRequest.find({ _id: { $ne: request._id }, status: 'pending', ...overlapping(request) }).select('-pdf').lean();
-  const rejected = [];
-  for (const { _id } of pending) {
-    const updated = await HallRequest.findOneAndUpdate({ _id, status: 'pending' }, { status: 'rejected' }, { returnDocument: 'after' }).select('-pdf').lean();
-    if (updated) rejected.push(updated);
+async function assertFree(request) {
+  if (await schedule.isTaken(request.facilityName, request.date, request)) {
+    throw AppError.conflict(`${request.facilityName} is already booked for this time`);
   }
-  return rejected;
 }
+
+const create = async (fields) => (await FacilityRequest.create(fields)).toObject();
 
 const booksDirectly = (user) => [ROLES.ADMIN, ROLES.FACULTY].includes(user.role);
 
+/** Everyone but the admin backs an event with a document. */
+const needsPdf = (user) => user.role !== ROLES.ADMIN;
+
 /**
- * Create a hall booking (admins and faculty: accepted at once) or a pending request (CSEA, student reps).
- * Returns { request, overlapped }: overlapped are the pending requests this booking rejected.
+ * Book a facility for an event (admins and faculty) or request it (CSEA).
+ * Returns { request, rejected }: rejected are the pending requests this booking overrode.
  */
-async function submit(user, fields) {
-  assertBookable(user.role, fields.date, fields.startTime);
+async function submitEvent(user, fields) {
+  if (needsPdf(user) && !fields.pdf) throw AppError.badRequest('A supporting PDF is required for events');
+  const facility = await Facility.findOne({ name: fields.facilityName, bookable: true }).lean();
+  if (!facility) throw AppError.notFound(`No bookable facility named "${fields.facilityName}"`);
+  const { holiday } = await schedule.describeDate(fields.date);
+  if (holiday) throw AppError.badRequest(`${fields.date} is a holiday${holiday.label ? `: ${holiday.label}` : ''}`);
+  booking.assertBookable(user.role, fields.date, fields.startTime);
+
+  const event = { ...fields, purpose: 'event', facilityType: facility.type, userId: user.userId };
   if (!booksDirectly(user)) {
-    await assertHallFree(fields);
-    return { request: await HallRequest.create({ ...fields, userId: user.userId, status: 'pending' }), overlapped: [] };
+    await assertFree(fields);
+    return { request: await create({ ...event, status: 'pending' }), rejected: [] };
   }
-  return hallLock(fields, async () => {
-    await assertHallFree(fields);
-    const booking = await HallRequest.create({ ...fields, userId: user.userId, status: 'accepted' });
-    return { request: booking, overlapped: await rejectOverlappingPending(booking) };
+  return facilityLock(fields.facilityName, async () => {
+    await assertFree(fields);
+    const request = await create({ ...event, status: 'accepted' });
+    return { request, rejected: await rejectBlocked([fields.facilityName]) };
   });
 }
 
-/** Admin decision. Accepting needs the request to still be pending and nothing overlapping accepted. Returns the same as submit(). */
-async function decide(id, status) {
-  const current = await HallRequest.findById(id).select('-pdf').lean();
-  if (!current) throw AppError.notFound('Request not found');
-
-  if (status === 'withdrawn') {
-    if (!['pending', 'accepted'].includes(current.status)) {
-      throw AppError.conflict(`Only pending or accepted requests can be withdrawn (this one is ${current.status})`);
-    }
-    return { request: await HallRequest.findByIdAndUpdate(id, { status }, { returnDocument: 'after' }).select('-pdf'), overlapped: [] };
+/** A student rep asks for a hall for their class: on `date`, or every week on `day` of a semester. */
+async function submitClass(user, fields) {
+  if (!user.classKey) throw AppError.badRequest('Your account has no class yet. Ask the administrator to set it.');
+  const { facilityName, courseCode, facultyId, periodNo, date, semesterId, day } = fields;
+  let place;
+  if (date) {
+    place = await booking.checkSlot(user, fields);
+    await assertFree({ facilityName, date, ...PERIOD_TIMES[periodNo - 1] });
+  } else {
+    await timetable.openSemester(semesterId);
+    place = await timetable.checkChoices(fields);
   }
-  if (current.status !== 'pending') throw AppError.conflict(`This request has already been ${current.status}`);
-
-  const settle = async () => {
-    const updated = await HallRequest.findOneAndUpdate({ _id: id, status: 'pending' }, { status }, { returnDocument: 'after' }).select('-pdf');
-    if (!updated) throw AppError.conflict('This request was decided by someone else just now');
-    return updated;
-  };
-  if (status === 'rejected') return { request: await settle(), overlapped: [] };
-  return hallLock(current, async () => {
-    await assertHallFree(current);
-    const request = await settle();
-    return { request, overlapped: await rejectOverlappingPending(current) };
+  if ((await getType(place.type)).kind !== KINDS.HALL) throw AppError.badRequest(`${facilityName} needs no approval. Reserve it directly.`);
+  const when = date ? { date } : { weekly: true, semesterId, day };
+  if (await FacilityRequest.exists({ status: 'pending', purpose: 'class', classKey: user.classKey, periodNo, facilityName, ...when })) {
+    throw AppError.conflict(`Your class is already waiting for ${facilityName} in this period`);
+  }
+  return create({
+    userId: user.userId, purpose: 'class', facilityName, facilityType: place.type, classKey: user.classKey, courseCode, facultyId, periodNo,
+    ...PERIOD_TIMES[periodNo - 1], ...when,
   });
 }
 
-/**
- * The requester withdraws their own request: any time while pending, or once accepted until the event
- * starts (Q6). Withdrawing an accepted request frees the slot.
- */
-async function withdrawOwn(id, user) {
-  const current = await HallRequest.findById(id).select('-pdf').lean();
-  if (!current || current.userId !== user.userId) throw AppError.notFound('Request not found');
-  if (!['pending', 'accepted'].includes(current.status)) {
-    throw AppError.conflict(`This request is already ${current.status}`);
+/** Gives a class the hall its accepted request asked for. Returns the pending requests this overrode. */
+async function reserveForClass(request) {
+  const { classKey, courseCode, facultyId, facilityName, periodNo, date, semesterId, day } = request;
+  if (request.weekly) {
+    return (await timetable.createEntry(classKey, { semesterId, day, periodNo, courseCode, facultyId, facilityName })).rejected;
   }
-  if (current.status === 'accepted' && time.hasStarted(current.date, current.startTime)) {
-    throw AppError.badRequest('This event has already started and can no longer be withdrawn');
-  }
-  const updated = await HallRequest.findOneAndUpdate(
-    { _id: id, status: current.status },
-    { status: 'withdrawn' },
-    { returnDocument: 'after' },
-  ).select('-pdf');
+  const rep = await User.findOne({ userId: request.userId }).select('userId role').lean();
+  if (!rep) throw AppError.conflict('The student rep who sent this request no longer exists');
+  const user = { id: rep._id, userId: rep.userId, role: rep.role, classKey };
+  const slot = { date, periodNo, facilityName, courseCode, facultyId };
+  return (await booking.reserve(user, slot, await booking.checkSlot(user, slot))).rejected;
+}
+
+/** Moves a request from one status to another, or fails when someone else was faster. */
+async function move(id, from, to) {
+  const updated = await FacilityRequest.findOneAndUpdate({ _id: id, status: from }, { status: to }, { returnDocument: 'after' }).select('-pdf').lean();
   if (!updated) throw AppError.conflict('This request changed just now; please reload');
   return updated;
 }
 
-module.exports = { booksDirectly, submit, decide, withdrawOwn };
+function assertWithdrawable(request) {
+  if (!OPEN.includes(request.status)) throw AppError.conflict(`Only pending or accepted requests can be withdrawn (this one is ${request.status})`);
+  if (request.purpose === 'class' && request.status === 'accepted') {
+    throw AppError.conflict('This request became part of the class timetable. Free or remove the class there.');
+  }
+}
+
+async function accept(request) {
+  if (request.purpose === 'event') {
+    return facilityLock(request.facilityName, async () => {
+      await assertFree(request);
+      return { request: await move(request._id, 'pending', 'accepted'), rejected: await rejectBlocked([request.facilityName]) };
+    });
+  }
+  // Accepted first, so that it can't be decided twice and doesn't count as one of the pending requests it overrides.
+  const accepted = await move(request._id, 'pending', 'accepted');
+  try {
+    return { request: accepted, rejected: await reserveForClass(request) };
+  } catch (err) {
+    await FacilityRequest.updateOne({ _id: request._id }, { status: 'pending' });
+    throw err;
+  }
+}
+
+/** Admin decision. Accepting needs the request to still be pending and the facility free. Returns the same as submitEvent(). */
+async function decide(id, status) {
+  const current = await FacilityRequest.findById(id).select('-pdf').lean();
+  if (!current) throw AppError.notFound('Request not found');
+  if (status === 'withdrawn') {
+    assertWithdrawable(current);
+    return { request: await move(id, current.status, status), rejected: [] };
+  }
+  if (current.status !== 'pending') throw AppError.conflict(`This request has already been ${current.status}`);
+  return status === 'accepted' ? accept(current) : { request: await move(id, 'pending', status), rejected: [] };
+}
+
+/**
+ * The requester withdraws their own request or event booking: any time while pending, or once accepted until
+ * the event starts (Q6). Withdrawing an accepted one frees the facility.
+ */
+async function withdrawOwn(id, user) {
+  const current = await FacilityRequest.findById(id).select('-pdf').lean();
+  if (!current || current.userId !== user.userId) throw AppError.notFound('Request not found');
+  assertWithdrawable(current);
+  if (current.status === 'accepted' && time.hasStarted(current.date, current.startTime)) {
+    throw AppError.badRequest('This event has already started and can no longer be withdrawn');
+  }
+  return move(id, current.status, 'withdrawn');
+}
+
+module.exports = { submitEvent, submitClass, decide, withdrawOwn };

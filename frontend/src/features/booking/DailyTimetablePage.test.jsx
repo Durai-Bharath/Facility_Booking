@@ -53,9 +53,16 @@ describe('Daily timetable page', () => {
     expect(bookingApi.restoreClassOn).toHaveBeenCalledWith('c3', '2026-12-21')
   })
 
+  it('lists events with their own times above the periods', async () => {
+    bookingApi.getMyDay.mockResolvedValue({ holiday: null, workingDay: true, items: [{ kind: 'event', id: 'e1', facilityName: 'H1', eventName: 'Tech Talk', startTime: '10:00', endTime: '12:30', canFree: true }] })
+    renderPage(<DailyTimetablePage />, { user: { userId: 'fac1', role: 'faculty' } })
+    expect(await screen.findByText('H1 · 10:00–12:30')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Cancel Tech Talk' })).toBeInTheDocument()
+  })
+
   it('opens on today; another date shows that date, and the links book on it', async () => {
     const ui = userEvent.setup()
-    renderPage(<DailyTimetablePage />, { user, path: '/booking' })
+    renderPage(<DailyTimetablePage />, { user: { userId: 'fac1', role: 'faculty' }, path: '/booking' })
     await row(1)
     expect(screen.getByLabelText('Date')).toHaveValue('2026-12-21')
     expect(screen.getByRole('heading', { level: 1, name: 'Daily Timetable' })).toBeInTheDocument()
@@ -64,7 +71,7 @@ describe('Daily timetable page', () => {
     expect(await screen.findByText(/^Thu, 24 Dec/)).toBeInTheDocument()
     await row(5)
     expect(bookingApi.getMyDay).toHaveBeenLastCalledWith('2026-12-24')
-    expect(within(await row(5)).getByRole('link', { name: 'book a classroom' })).toHaveAttribute('href', '/classrooms?date=2026-12-24')
+    expect(within(await row(5)).getByRole('link', { name: 'book a classroom' })).toHaveAttribute('href', '/book/room?date=2026-12-24')
 
     await ui.click(screen.getByRole('button', { name: 'Next day' }))
     await row(5)

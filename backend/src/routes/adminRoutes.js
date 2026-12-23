@@ -1,6 +1,5 @@
 const express = require('express');
 const router = express.Router();
-const HallRequest = require('../models/HallRequest');
 const Reservation = require('../models/Reservation');
 const Semester = require('../models/Semester');
 const SpecialWorkingDay = require('../models/SpecialWorkingDay');
@@ -44,7 +43,6 @@ router.post('/holidays', auth, adminOnly, validate(schemas.admin.addHolidays), a
 
 router.delete('/holidays/:date', auth, adminOnly, validate(schemas.admin.dateParam), async (req, res) => {
   await HolidayDay.deleteOne({ date: req.params.date });
-  await schedule.yieldToBookings();
   res.json({ message: 'Holiday removed' });
 });
 
@@ -79,7 +77,6 @@ router.post('/special-days', auth, adminOnly, validate(schemas.admin.addSpecialD
     { date, followsDay: followsDay ?? null, label: label || '' },
     { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true },
   );
-  await schedule.yieldToBookings();
   return res.json(doc);
 });
 
@@ -89,20 +86,6 @@ router.delete('/special-days/:date', auth, adminOnly, validate(schemas.admin.dat
   await SpecialWorkingDay.deleteOne({ date });
   const bookingsKept = await Reservation.countDocuments({ date });
   res.json({ message: 'Special day removed', bookingsKept });
-});
-
-// ─── Admin frees a hall slot and notifies the user ───────────────────────────
-
-router.post('/free-slot-hall', auth, adminOnly, validate(schemas.admin.freeSlotHall), async (req, res) => {
-  const { hallName, date, startTime, endTime, userId } = req.body;
-  const hallReq = await HallRequest.findOneAndUpdate(
-    { userId, hallName, date, startTime: { $lte: startTime }, endTime: { $gte: endTime }, status: 'accepted' },
-    { $set: { status: 'withdrawn' } },
-    { returnDocument: 'after' },
-  );
-  if (!hallReq) return res.status(404).json({ error: 'No matching accepted hall booking found', code: 'NOT_FOUND' });
-  const emailed = userId !== req.user.userId && (await req.app.locals.notify.hallWithdrawn(hallReq));
-  return res.json({ message: emailed ? 'Hall booking withdrawn. The user is being emailed.' : 'Hall booking withdrawn.' });
 });
 
 module.exports = router;

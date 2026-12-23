@@ -3,14 +3,14 @@ import { pageFrom } from '../../lib/paging'
 
 const body = res => res.data
 
-// Hall requests
-export const getHallRequests = params => api.get('/hall-requests', { params }).then(body)
-export const decideHallRequest = (id, status) => api.post(`/hall-requests/${id}/status`, { status }).then(body)
+// Requests and event bookings
+export const getRequests = params => api.get('/requests', { params }).then(body)
+/** status: 'accepted', 'rejected', or 'withdrawn' to cancel someone's event. */
+export const decideRequest = (id, status) => api.post(`/requests/${id}/status`, { status }).then(body)
 /** A request's supporting PDF as a Blob (fetched only when someone opens it). */
-export const getRequestPdf = id => api.get(`/hall-requests/${id}/pdf`, { responseType: 'blob' }).then(body)
-/** One page of hall-request history: { items, total }. */
-export const filterHallRequests = params => api.get('/hall-requests/filter', { params }).then(pageFrom)
-export const adminFreeHall = payload => api.post('/admin/free-slot-hall', payload).then(body)
+export const getRequestPdf = id => api.get(`/requests/${id}/pdf`, { responseType: 'blob' }).then(body)
+/** One page of request history: { items, total }. */
+export const filterRequests = params => api.get('/requests/filter', { params }).then(pageFrom)
 
 // History
 /** One page of booking history: { items, total }. */

@@ -1,7 +1,7 @@
 const PDFDocument = require('pdfkit');
 
-/** Render the hall booking confirmation receipt. bookedBy: the booker's name. Resolves with the PDF bytes. */
-function buildHallReceiptPdf(booking, bookedBy = booking.userId) {
+/** Render the confirmation receipt of an event booking. bookedBy: the booker's name. Resolves with the PDF bytes. */
+function buildReceiptPdf(booking, bookedBy = booking.userId) {
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({ margin: 50, size: 'A4' });
     const chunks = [];
@@ -9,13 +9,13 @@ function buildHallReceiptPdf(booking, bookedBy = booking.userId) {
     doc.on('end', () => resolve(Buffer.concat(chunks)));
     doc.on('error', reject);
 
-    doc.fontSize(20).font('Helvetica-Bold').text('Hall Booking Confirmation', { align: 'center' });
+    doc.fontSize(20).font('Helvetica-Bold').text('Facility Booking Confirmation', { align: 'center' });
     doc.moveDown(0.5);
     doc
       .fontSize(11)
       .font('Helvetica')
       .fillColor('#555555')
-      .text('Your hall booking is confirmed.', { align: 'center' });
+      .text('Your booking is confirmed.', { align: 'center' });
     doc.moveDown(1);
 
     doc.moveTo(50, doc.y).lineTo(545, doc.y).strokeColor('#cccccc').stroke();
@@ -23,7 +23,7 @@ function buildHallReceiptPdf(booking, bookedBy = booking.userId) {
 
     const rows = [
       ['Booking Reference', String(booking._id)],
-      ['Hall', booking.hallName],
+      ['Facility', booking.facilityName],
       ['Event', booking.eventName],
       ['Date', booking.date],
       ['Time', `${booking.startTime} – ${booking.endTime}`],
@@ -55,7 +55,7 @@ function buildHallReceiptPdf(booking, bookedBy = booking.userId) {
       .fontSize(10)
       .font('Helvetica')
       .fillColor('#888888')
-      .text('Please carry this receipt when using the hall. This is a system-generated document.', {
+      .text('Please carry this receipt when using the facility. This is a system-generated document.', {
         align: 'center',
       });
 
@@ -63,4 +63,4 @@ function buildHallReceiptPdf(booking, bookedBy = booking.userId) {
   });
 }
 
-module.exports = { buildHallReceiptPdf };
+module.exports = { buildReceiptPdf };

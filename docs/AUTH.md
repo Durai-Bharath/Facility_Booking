@@ -37,14 +37,15 @@ Permissions are named in one place, `backend/src/constants/roles.js`, and routes
 
 | Permission | Roles | Used for |
 |---|---|---|
-| `viewAvailability` | every role | Which facilities are taken, and by whom |
-| `book` | every role | Booking facilities by period |
-| `releaseBooking` | every role | Freeing a booking (own, or any for an admin) |
+| `viewAvailability` | admin, CSEA, faculty | Which facilities are taken, and by whom (student reps see it per period, in their timetable) |
+| `book` | admin, faculty, student rep | Booking any facility by period (reps: not halls) |
+| `releaseBooking` | admin, faculty, student rep | Freeing a booking (own, or any for an admin) |
 | `viewMyDay` | faculty, student rep | Daily Timetable: your own classes and bookings on a date |
 | `editTimetable` | admin, student rep | Class timetables (reps: their own class) |
 | `freeClass` | admin, faculty, student rep | Freeing or restoring one date of a class |
-| `requestHall` | every role | Booking or requesting halls, withdrawing your own |
-| `viewRequestsAndHistory` | every role | Hall requests, their PDFs, booking history |
+| `bookEvent` | admin, CSEA, faculty | Booking a facility for an event (CSEA: a request) |
+| `requestClassHall` | student rep | Requesting a hall for your own class |
+| `viewRequestsAndHistory` | every role | Requests and events, their PDFs, booking history; withdrawing your own |
 | `manage` (`adminOnly`) | admin | Users, facilities, programs, courses, semesters, calendar, approvals |
 
 The full role-by-feature table, and the decisions behind it, are in [DECISIONS.md](DECISIONS.md).
@@ -56,7 +57,7 @@ Holding a permission isn't enough. Each endpoint also limits **which records** a
 - **Acting user from the token.** Bookings, requests, frees and password changes always act for the signed-in user. A `userId` in the body is dropped by validation (mass-assignment protection).
 - **Reads scoped to yourself.** Non-admins get only their own requests, request PDFs and booking history, whatever `?userId=` they send. Profiles: only your own (`403` otherwise). Emails are visible to admins only.
 - **Not found looks the same as not yours.** A request PDF or withdrawal for someone else's request answers `404`, exactly as for an id that doesn't exist.
-- **Freeing.** A user frees only bookings they made themselves; an admin frees any. One date of a timetabled class can be freed by the class's reps, the faculty member who teaches it, or an admin.
+- **Freeing.** A user frees only bookings they made themselves; an admin frees any. A faculty member can also free an extra class a rep booked with them. One date of a timetabled class can be freed by the class's reps, the faculty member who teaches it, or an admin.
 - **Class timetables.** A student rep reads and changes only the timetable of the class on their account, whatever class they ask for (`403` otherwise).
 - **Shared availability.** Everyone who can book sees who holds a taken slot (name or user id, and for a class its course, class and faculty member). That's agreed behaviour (Q5): it shows names, never documents or emails.
 

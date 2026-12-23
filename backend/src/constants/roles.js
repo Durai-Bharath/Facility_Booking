@@ -12,17 +12,19 @@ const { ADMIN, CSEA, FACULTY, STUDENT_REP } = ROLES;
 
 /** Which roles may do what. Anything admin-only uses `manage`. */
 const PERMISSIONS = Object.freeze({
-  // See which facilities are taken (and by whom) on a date
-  viewAvailability: [ADMIN, CSEA, FACULTY, STUDENT_REP],
-  // Book rooms, labs, projectors and other facilities booked by period
-  book: [ADMIN, CSEA, FACULTY, STUDENT_REP],
-  // Release a booking: the booker's own, or any for an admin (services/booking.js)
-  releaseBooking: [ADMIN, CSEA, FACULTY, STUDENT_REP],
+  // See which facilities are taken (and by whom) on a date. Student reps see it per period, in their timetable
+  viewAvailability: [ADMIN, CSEA, FACULTY],
+  // Book any facility for a class, by period (student reps: halls need a request)
+  book: [ADMIN, FACULTY, STUDENT_REP],
+  // Release a booking: one's own, or any for an admin (services/booking.js)
+  releaseBooking: [ADMIN, FACULTY, STUDENT_REP],
   // The signed-in user's own classes and bookings on a date
   viewMyDay: [FACULTY, STUDENT_REP],
-  // Halls: admins and faculty book directly; CSEA and student reps send a request for an admin to decide
-  requestHall: [ADMIN, CSEA, FACULTY, STUDENT_REP],
-  // View hall requests and booking history (non-admins: their own only)
+  // Any facility for an event: admins and faculty book directly; CSEA sends a request for an admin to decide
+  bookEvent: [ADMIN, CSEA, FACULTY],
+  // Ask for a hall for one's own class
+  requestClassHall: [STUDENT_REP],
+  // View and withdraw requests and event bookings, and view booking history (non-admins: their own only)
   viewRequestsAndHistory: [ADMIN, CSEA, FACULTY, STUDENT_REP],
   // Build class timetables (student reps: their own class only)
   editTimetable: [ADMIN, STUDENT_REP],

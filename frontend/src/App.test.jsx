@@ -54,8 +54,12 @@ describe('route protection', () => {
     ['faculty', '/timetable', '/home'],
     ['csea', '/booking', '/home'],
     ['admin', '/booking', '/home'],
-    ['admin', '/labs', '/labs'],
-    ['admin', '/halls', '/halls'],
+    ['admin', '/book/lab', '/book/lab'],
+    ['faculty', '/events/hall', '/events/hall'],
+    ['csea', '/events', '/events'],
+    ['csea', '/book/lab', '/home'],
+    ['student_rep', '/book/room', '/home'],
+    ['student_rep', '/events', '/home'],
   ])('%s opening %s ends on %s (docs/DECISIONS.md)', (role, path, expected) => {
     renderAt(path, { userId: `${role}1`, role })
     expect(window.location.pathname).toBe(expected)

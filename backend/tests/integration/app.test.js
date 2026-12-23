@@ -148,7 +148,7 @@ describe('error responses from existing routes', () => {
   it('returns 400 JSON (not an HTML stack trace) for a non-PDF upload', async () => {
     const token = await loginAs(await createUser({ userId: 'fac1', role: 'faculty' }));
     const res = await request(app)
-      .post('/api/hall-request')
+      .post('/api/event-bookings')
       .set('Authorization', `Bearer ${token}`)
       .field('userId', 'fac1')
       .attach('pdf', Buffer.from('not a pdf'), { filename: 'notes.txt', contentType: 'text/plain' });
@@ -160,7 +160,7 @@ describe('error responses from existing routes', () => {
   it('returns 413 for a PDF over 2 MB', async () => {
     const token = await loginAs(await createUser({ userId: 'fac1', role: 'faculty' }));
     const res = await request(app)
-      .post('/api/hall-request')
+      .post('/api/event-bookings')
       .set('Authorization', `Bearer ${token}`)
       .attach('pdf', Buffer.alloc(2 * 1024 * 1024 + 1), { filename: 'big.pdf', contentType: 'application/pdf' });
     expect(res.status).toBe(413);

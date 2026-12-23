@@ -1,4 +1,4 @@
-import { HALL_SLOTS } from '../../constants/periods'
+import { EVENT_SLOTS } from '../../constants/periods'
 import { addDays, bookingClosed, dayOfWeek, inBookingWindow, timesOverlap, todayStr, windowDays } from '../../lib/campusTime'
 
 /** Weekdays from today through the role's window (Q4; a year for admins, who have none), plus special working Saturdays in it. */
@@ -17,12 +17,12 @@ export function requestableDates(role, specialDays) {
 const isFree = (slot, bookings) => !bookings.some(b => timesOverlap(b.startTime, b.endTime, slot.start, slot.end))
 
 /** Slot start times that can begin a request: not booked and still open for booking. */
-export function freeStarts(bookings, date, slots = HALL_SLOTS) {
+export function freeStarts(bookings, date, slots = EVENT_SLOTS) {
   return slots.filter(s => isFree(s, bookings) && !bookingClosed(date, s.start)).map(s => s.start)
 }
 
 /** End times reachable from `start` without crossing a booking (the range must be continuous). */
-export function validEnds(start, bookings, slots = HALL_SLOTS) {
+export function validEnds(start, bookings, slots = EVENT_SLOTS) {
   const ends = []
   const from = slots.findIndex(s => s.start === start)
   if (from < 0) return ends
@@ -31,7 +31,7 @@ export function validEnds(start, bookings, slots = HALL_SLOTS) {
 }
 
 /** Position of a time range on the day's bar, as percentages of the bookable day. */
-export function barSegment(startTime, endTime, slots = HALL_SLOTS) {
+export function barSegment(startTime, endTime, slots = EVENT_SLOTS) {
   const toMin = t => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5))
   const dayStart = toMin(slots[0].start)
   const dayLength = toMin(slots[slots.length - 1].end) - dayStart
@@ -40,3 +40,6 @@ export function barSegment(startTime, endTime, slots = HALL_SLOTS) {
   const right = clamp(((toMin(endTime) - dayStart) / dayLength) * 100)
   return { left, width: Math.max(0, right - left) }
 }
+
+/** How many pending requests share time with a range. */
+export const countOverlapping = (pending, startTime, endTime) => pending.filter(p => timesOverlap(p.startTime, p.endTime, startTime, endTime)).length

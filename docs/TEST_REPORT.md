@@ -363,3 +363,10 @@ Reported: other users' bookings visible, "Missing fields" when booking, errors l
 - End-to-end: **47 tests, all passed**, in four isolated groups side by side. Manuals rebuilt.
 - Live check on a throwaway local database: **377/377 checks, 62/62 endpoints.** `seed-dev.js` ran on the same database.
 - The 5-minute cutoff is tested with a set clock in the backend and page tests, not in the browser suite, whose day starts at 08:00.
+
+## Run 18: academic and event bookings (2026-12-23)
+
+- Backend **488 passed**, frontend **136 passed**, lint clean in both.
+- End-to-end: **51 tests, all passed**, in six isolated groups side by side, twice. Manuals rebuilt: 9 passed.
+- Live check on a throwaway local database: **389/389 checks, 62/62 endpoints**; again after `seed-dev.js` had filled it: 387/387.
+- `migrate-event-bookings.js` is covered by `migration.test.js`. On the development database it has only been run as a dry run (8 hall requests to move).

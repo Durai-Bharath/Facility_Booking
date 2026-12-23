@@ -6,15 +6,16 @@
  * Every recipient gets a separate message, so nobody sees another person's address. Nobody is told
  * about something they did themselves, except for confirmations and security notices.
  */
-const HallRequest = require('../models/HallRequest');
+const FacilityRequest = require('../models/FacilityRequest');
 const Reservation = require('../models/Reservation');
 const User = require('../models/User');
 const logger = require('../lib/logger');
 const { createMailer } = require('../lib/mailer');
-const { buildHallReceiptPdf } = require('../lib/receiptPdf');
+const { buildReceiptPdf } = require('../lib/receiptPdf');
 const { todayStr } = require('../lib/campusTime');
 const { ROLES } = require('../constants/roles');
 const { displayName, namesOf } = require('../services/people');
+const { describeEntries } = require('../services/timetable');
 const { templates, render, formatPeriod } = require('./templates');
 
 const ROLE_LABELS = { [ROLES.ADMIN]: 'Admin', [ROLES.CSEA]: 'CSEA', [ROLES.FACULTY]: 'Faculty', [ROLES.STUDENT_REP]: 'Student Rep' };
@@ -47,31 +48,38 @@ function createNotifier(config, { mailer = createMailer(config.mail) } = {}) {
     userId: { $ne: actorId },
   });
 
+  /** A request with the names of its course, faculty member and class. */
+  const described = async (request) => (await describeEntries([request]))[0];
+
   const events = {
-    // ── Halls ──
+    // ── Events and requests ──
     /** A request waits for a decision → every admin. */
-    async hallRequested(request) {
+    async requestSent(request) {
       const [requester] = await usersMatching({ userId: request.userId });
       const label = [displayName(requester), requester?.name && `(${request.userId})`].filter(Boolean).join(' ') || request.userId;
-      return sendTo(await usersMatching({ role: ROLES.ADMIN }), templates.hallRequested(request, label));
+      return sendTo(await usersMatching({ role: ROLES.ADMIN }), templates.requestSent(await described(request), label));
     },
-    /** Booked directly by faculty or an admin, or accepted by an admin → the booker, with the receipt. */
-    async hallConfirmed(request) {
+    /** Booked directly by faculty or an admin, or accepted by an admin → the booker; events with the receipt. */
+    async requestAccepted(request) {
+      if (request.purpose === 'class') return sendToUser(request.userId, templates.classRequestAccepted(await described(request)));
       const bookedBy = (await namesOf([request.userId]))(request.userId);
-      const attachments = [{ filename: 'HallBookingReceipt.pdf', content: await buildHallReceiptPdf(request, bookedBy), contentType: 'application/pdf' }];
-      return sendToUser(request.userId, templates.hallConfirmed(request), { attachments });
+      const attachments = [{ filename: 'BookingReceipt.pdf', content: await buildReceiptPdf(request, bookedBy), contentType: 'application/pdf' }];
+      return sendToUser(request.userId, templates.eventConfirmed(request), { attachments });
     },
-    hallRejected: (request) => sendToUser(request.userId, templates.hallRejected(request)),
-    /** Pending requests rejected because their time was booked → each requester. */
-    async hallsOverlapped(requests) {
-      const sent = await Promise.all(requests.map((r) => sendToUser(r.userId, templates.hallOverlapped(r))));
+    requestRejected: async (request) => sendToUser(request.userId, templates.requestRejected(await described(request))),
+    /** Pending requests rejected because their facility was booked → each requester. */
+    async requestsOverridden(requests) {
+      const sent = await Promise.all(requests.map(async (r) => sendToUser(r.userId, templates.requestOverridden(await described(r)))));
       return sent.some(Boolean);
     },
-    hallWithdrawn: (request) => sendToUser(request.userId, templates.hallWithdrawn(request)),
+    requestWithdrawn: async (request) => sendToUser(request.userId, templates.requestWithdrawn(await described(request))),
 
     // ── Classes and bookings ──
-    /** An admin cancelled someone's booking → the person who made it. */
-    bookingFreed: (booking) => sendToUser(booking.bookedBy, templates.bookingFreed(booking)),
+    /** Someone else cancelled a booking → the person who made it. */
+    async bookingFreed(booking, actor) {
+      const [by] = await usersMatching({ userId: actor.userId });
+      return sendToUser(booking.bookedBy, templates.bookingFreed(booking, displayName(by)));
+    },
     /** A class was freed for one date, or restored → its faculty member and reps. */
     async classFreed(cls, actor) {
       const [by] = await usersMatching({ userId: actor.userId });
@@ -81,12 +89,13 @@ function createNotifier(config, { mailer = createMailer(config.mail) } = {}) {
       const [by] = await usersMatching({ userId: actor.userId });
       return sendTo(await classMembers(cls, actor.userId), templates.classRestored(cls, displayName(by)));
     },
-    /** Dates became holidays → everyone with a booking or open hall request on one of them. */
+    /** Dates became holidays → everyone with a booking, event or pending request on one of them. */
     async holidaysAdded(dates, label) {
       const upcoming = dates.filter((d) => d >= todayStr());
-      const [bookings, halls] = await Promise.all([
+      const [bookings, requests] = await Promise.all([
         Reservation.find({ date: { $in: upcoming } }).sort({ periodNo: 1 }).lean(),
-        HallRequest.find({ date: { $in: upcoming }, status: { $in: ['pending', 'accepted'] } }).select('-pdf').lean(),
+        // Accepted class requests are among the bookings.
+        FacilityRequest.find({ date: { $in: upcoming }, $or: [{ status: 'pending' }, { status: 'accepted', purpose: 'event' }] }).select('-pdf').lean(),
       ]);
       const byPersonAndDate = new Map();
       const add = (userId, date, item) => {
@@ -94,7 +103,7 @@ function createNotifier(config, { mailer = createMailer(config.mail) } = {}) {
         byPersonAndDate.set(key, [...(byPersonAndDate.get(key) || []), item]);
       };
       bookings.forEach((b) => add(b.bookedBy, b.date, [b.facilityName, `Period ${formatPeriod(b.periodNo)}`]));
-      halls.forEach((h) => add(h.userId, h.date, [h.hallName, `${h.startTime}–${h.endTime}, ${h.eventName}`]));
+      requests.forEach((r) => add(r.userId, r.date, [r.facilityName, `${r.startTime}–${r.endTime}, ${r.eventName || r.courseCode}`]));
       const sent = await Promise.all([...byPersonAndDate].map(([key, items]) => {
         const [userId, date] = JSON.parse(key);
         return sendToUser(userId, templates.holidayOnBooking(date, label, items));

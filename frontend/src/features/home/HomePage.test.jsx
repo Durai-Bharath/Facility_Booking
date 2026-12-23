@@ -7,8 +7,8 @@ import * as requestsApi from '../requests/api'
 import * as adminApi from '../admin/api'
 
 vi.mock('../booking/api', () => ({ getMyDay: vi.fn() }))
-vi.mock('../requests/api', () => ({ getMyHallRequests: vi.fn() }))
-vi.mock('../admin/api', () => ({ getHallRequests: vi.fn() }))
+vi.mock('../requests/api', () => ({ getMyRequests: vi.fn() }))
+vi.mock('../admin/api', () => ({ getRequests: vi.fn() }))
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
@@ -21,11 +21,11 @@ beforeEach(() => {
       { ...cls, id: 'c', periodNo: 4, startTime: '11:25', endTime: '12:15', status: 'freed' },
     ],
   })
-  requestsApi.getMyHallRequests.mockResolvedValue([
-    { _id: 'h1', status: 'pending', hallName: 'Hall A', date: '2026-12-23', startTime: '10:00', endTime: '11:00', eventName: 'Talk' },
-    { _id: 'h2', status: 'rejected', hallName: 'Hall A', date: '2026-12-22', startTime: '10:00', endTime: '11:00', eventName: 'Old' },
+  requestsApi.getMyRequests.mockResolvedValue([
+    { _id: 'h1', purpose: 'event', status: 'pending', facilityName: 'Hall A', date: '2026-12-23', startTime: '10:00', endTime: '11:00', eventName: 'Talk' },
+    { _id: 'h2', status: 'rejected', facilityName: 'Hall A', date: '2026-12-22', startTime: '10:00', endTime: '11:00', eventName: 'Old' },
   ])
-  adminApi.getHallRequests.mockResolvedValue([{}, {}, {}])
+  adminApi.getRequests.mockResolvedValue([{}, {}, {}])
 })
 afterEach(() => vi.useRealTimers())
 
@@ -36,10 +36,10 @@ describe('Home (Q11)', () => {
     renderPage(<HomePage />, { user: { userId: 'fac1', role: 'faculty' } })
     const today = await card('Your periods today')
     expect(await within(today).findByText('2 today · 1 still to come')).toBeInTheDocument()
-    const mine = await card('Your hall bookings')
+    const mine = await card('Your event bookings')
     expect(await within(mine).findByText('Talk')).toBeInTheDocument()
     expect(within(mine).queryByText('Old')).not.toBeInTheDocument()
-    expect(adminApi.getHallRequests).not.toHaveBeenCalled()
+    expect(adminApi.getRequests).not.toHaveBeenCalled()
   })
 
   it('shows CSEA their requests but no periods', async () => {
@@ -56,9 +56,9 @@ describe('Home (Q11)', () => {
   })
 
   it('keeps other summaries when one fails', async () => {
-    requestsApi.getMyHallRequests.mockRejectedValue({ request: {} })
+    requestsApi.getMyRequests.mockRejectedValue({ request: {} })
     renderPage(<HomePage />, { user: { userId: 'rep1', role: 'student_rep' } })
-    expect(await screen.findByText('Could not load your halls')).toBeInTheDocument()
+    expect(await screen.findByText('Could not load your requests')).toBeInTheDocument()
     expect(await screen.findByText(/2 today/)).toBeInTheDocument()
   })
 })

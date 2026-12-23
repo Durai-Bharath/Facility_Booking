@@ -4,7 +4,7 @@ import request from 'supertest';
 import { startTestDatabase, clearDatabase, buildTestApp, createCampus, cjsRequire, freezeTime, unfreezeTime } from '../helpers/testApp.js';
 
 const Reservation = cjsRequire('../../src/models/Reservation');
-const HallRequest = cjsRequire('../../src/models/HallRequest');
+const FacilityRequest = cjsRequire('../../src/models/FacilityRequest');
 const TimetableEntry = cjsRequire('../../src/models/TimetableEntry');
 const Facility = cjsRequire('../../src/models/Facility');
 const User = cjsRequire('../../src/models/User');
@@ -133,10 +133,10 @@ describe('deleting users', () => {
     expect((await admin('delete', '/users/fac1')).body.code).toBe('FACULTY_IN_TIMETABLE');
     expect((await admin('post', '/users/bulk-delete', { userIds: ['fac1', 'ghost'] })).body.failed).toHaveLength(2);
     await Reservation.create({ facilityName: 'R2', type: 'room', date: '2026-12-23', periodNo: 1, bookedBy: 'fac2' });
-    await HallRequest.create({ userId: 'fac2', hallName: 'H1', date: '2026-12-23', startTime: '10:00', endTime: '11:00', eventName: 'T', status: 'accepted' });
+    await FacilityRequest.create({ purpose: 'event', facilityType: 'hall', userId: 'fac2', facilityName: 'H1', date: '2026-12-23', startTime: '10:00', endTime: '11:00', eventName: 'T', status: 'accepted' });
     await admin('delete', '/users/fac2').expect(200);
     expect(await Reservation.countDocuments()).toBe(0);
-    expect((await HallRequest.findOne()).status).toBe('withdrawn');
+    expect((await FacilityRequest.findOne()).status).toBe('withdrawn');
   });
 });
 
@@ -154,13 +154,13 @@ describe('facilities', () => {
   it('every type can be edited, and a new name follows into bookings, timetables and requests', async () => {
     await useR1();
     await Reservation.create({ facilityName: 'R1', type: 'room', date: '2026-12-24', periodNo: 1, bookedBy: 'fac2' });
-    await HallRequest.create({ userId: 'fac2', hallName: 'H1', date: '2026-12-23', startTime: '10:00', endTime: '11:00', eventName: 'T' });
+    await FacilityRequest.create({ purpose: 'event', facilityType: 'hall', userId: 'fac2', facilityName: 'H1', date: '2026-12-23', startTime: '10:00', endTime: '11:00', eventName: 'T' });
     await admin('put', `/facilities/${await idOf('R1')}`, { name: 'KP101', capacity: 75, location: 'KP' }).expect(200);
     await admin('put', `/facilities/${await idOf('H1')}`, { name: 'Main Hall' }).expect(200);
     await admin('put', `/facilities/${await idOf('P1')}`, { name: 'Epson 1', location: 'Store' }).expect(200);
     expect((await Reservation.findOne()).facilityName).toBe('KP101');
     expect((await TimetableEntry.findOne()).facilityName).toBe('KP101');
-    expect((await HallRequest.findOne()).hallName).toBe('Main Hall');
+    expect((await FacilityRequest.findOne()).facilityName).toBe('Main Hall');
     expect((await admin('put', `/facilities/${await idOf('R2')}`, { name: 'KP101' })).status).toBe(409);
   });
 });

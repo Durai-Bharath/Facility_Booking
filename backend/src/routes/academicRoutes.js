@@ -11,7 +11,6 @@ const { validate } = require('../middleware/validate');
 const schemas = require('../validators/schemas');
 const classes = require('../services/classes');
 const { addCourses } = require('../services/courses');
-const { yieldToBookings } = require('../services/schedule');
 
 const S = schemas.academic;
 
@@ -87,7 +86,6 @@ router.put('/semesters/:id', auth, adminOnly, validate(S.updateSemester), async 
   await assertNoOverlap(req.body, req.params.id);
   const semester = await Semester.findByIdAndUpdate(req.params.id, req.body, { returnDocument: 'after' });
   if (!semester) throw AppError.notFound('Semester not found');
-  await yieldToBookings({ semesterId: semester._id });
   res.json(semester);
 });
 

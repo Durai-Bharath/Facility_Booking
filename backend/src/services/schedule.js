@@ -1,19 +1,34 @@
 /**
- * What happens on a date: the campus calendar and the timetabled classes that take place on it.
+ * What happens on a date: the campus calendar, the timetabled classes that take place on it, and whether a
+ * facility is taken.
  *
  * Classes are worked out from the weekly timetable (TimetableEntry), the semester dates, the calendar
- * (holidays, special Saturdays) and the dates on which a class was freed (ClassCancellation). Nothing
- * is generated in advance, so a change to any of them applies at once.
+ * (holidays, special Saturdays), the dates on which a class was freed (ClassCancellation) and the bookings.
+ * Nothing is generated in advance, so a change to any of them applies at once.
+ *
+ * A facility can't be booked while a class uses it. A booking that is already there when a class is put on
+ * its date (a new timetable entry, a holiday removed) wins: the class goes without the facility on that date.
  */
 const Semester = require('../models/Semester');
 const TimetableEntry = require('../models/TimetableEntry');
 const ClassCancellation = require('../models/ClassCancellation');
+const FacilityRequest = require('../models/FacilityRequest');
 const Reservation = require('../models/Reservation');
 const SpecialWorkingDay = require('../models/SpecialWorkingDay');
 const HolidayDay = require('../models/HolidayDay');
 const time = require('../lib/campusTime');
+const { PERIOD_TIMES, periodsDuring, timesOverlap } = require('../constants/periods');
 
 const maxDate = (a, b) => (a > b ? a : b);
+
+/** Accepted events: they occupy their facility for a time range. */
+const ACCEPTED_EVENTS = { purpose: 'event', status: 'accepted' };
+
+/** Filter on TimetableEntry: the classes that have this facility, as their place or their equipment. */
+const usingFacility = (name) => ({ $or: [{ facilityName: name }, { equipment: name }] });
+
+/** Every facility a weekly class holds. */
+const facilitiesOf = (entry) => [entry.facilityName, ...(entry.equipment || [])];
 
 /**
  * How a date is scheduled: { holiday, patternDay } where patternDay is the weekday (1–5) whose timetable
@@ -36,9 +51,24 @@ function semesterOn(dateStr) {
   return Semester.findOne({ startDate: { $lte: dateStr }, endDate: { $gte: dateStr } }).lean();
 }
 
+/** Period bookings and accepted events of some facilities on some dates, each with its start and end time. */
+async function bookingsOf(facilityNames, dates) {
+  const filter = { facilityName: { $in: facilityNames }, date: dates };
+  const [reservations, events] = await Promise.all([
+    Reservation.find(filter).lean(),
+    FacilityRequest.find({ ...filter, ...ACCEPTED_EVENTS }).select('-pdf').lean(),
+  ]);
+  return [
+    ...reservations.map((r) => ({ facilityName: r.facilityName, date: r.date, bookedBy: r.bookedBy, ...PERIOD_TIMES[r.periodNo - 1] })),
+    ...events.map((e) => ({ facilityName: e.facilityName, date: e.date, bookedBy: e.userId, startTime: e.startTime, endTime: e.endTime })),
+  ];
+}
+
 /**
- * Timetabled classes on a date matching a filter on TimetableEntry, each with `cancellation`
- * (null while the class uses its room). Empty on holidays, days off and outside semesters.
+ * Timetabled classes on a date matching a filter on TimetableEntry. Empty on holidays, days off and outside
+ * semesters. Each has:
+ *   status  'on', 'freed' (doesn't take place) or 'booked' (its room is used by a booking)
+ *   holds   the facilities it really uses on this date
  */
 async function classesOn(dateStr, filter = {}) {
   const { holiday, patternDay } = await describeDate(dateStr);
@@ -47,14 +77,31 @@ async function classesOn(dateStr, filter = {}) {
   if (!semester) return [];
   const entries = await TimetableEntry.find({ ...filter, semesterId: semester._id, day: patternDay }).sort({ periodNo: 1 }).lean();
   if (!entries.length) return [];
-  const cancellations = await ClassCancellation.find({ date: dateStr, entryId: { $in: entries.map((e) => e._id) } }).lean();
-  const byEntry = new Map(cancellations.map((c) => [String(c.entryId), c]));
-  return entries.map((e) => ({ ...e, cancellation: byEntry.get(String(e._id)) || null }));
+  const [cancellations, bookings] = await Promise.all([
+    ClassCancellation.find({ date: dateStr, entryId: { $in: entries.map((e) => e._id) } }).lean(),
+    bookingsOf(entries.flatMap(facilitiesOf), dateStr),
+  ]);
+  const freed = new Set(cancellations.map((c) => String(c.entryId)));
+  return entries.map((e) => {
+    if (freed.has(String(e._id))) return { ...e, status: 'freed', holds: [] };
+    const free = (name) => !bookings.some((b) => b.facilityName === name && timesOverlap(b, PERIOD_TIMES[e.periodNo - 1]));
+    const holds = facilitiesOf(e).filter(free);
+    return { ...e, status: holds.includes(e.facilityName) ? 'on' : 'booked', holds };
+  });
 }
 
-/** Only the classes that use their room on the date. */
+/** Only the classes that take place in their room on the date. */
 async function activeClassesOn(dateStr, filter) {
-  return (await classesOn(dateStr, filter)).filter((c) => !c.cancellation);
+  return (await classesOn(dateStr, filter)).filter((c) => c.status === 'on');
+}
+
+/** Whether a class, a period booking or an accepted event uses a facility at some moment of a time range. */
+async function isTaken(facilityName, date, range, { exceptRequest = null } = {}) {
+  const { startTime, endTime } = range;
+  const periodNo = { $in: periodsDuring(range) };
+  if (await FacilityRequest.exists({ _id: { $ne: exceptRequest }, ...ACCEPTED_EVENTS, facilityName, date, startTime: { $lt: endTime }, endTime: { $gt: startTime } })) return true;
+  if (await Reservation.exists({ facilityName, date, periodNo })) return true;
+  return (await classesOn(date, { ...usingFacility(facilityName), periodNo })).some((c) => c.holds.includes(facilityName));
 }
 
 /** Working dates from `from` to `to`: weekdays and special Saturdays, minus holidays, with their patternDay. */
@@ -82,52 +129,24 @@ async function datesOfEntry(entry) {
   return dates.filter((d) => d.patternDay === entry.day).map((d) => d.date);
 }
 
-/**
- * Bookings win over classes added later: on every date from today on when one of these entries' rooms is
- * already booked in that period, the class gives way ('booked') instead of using the room twice.
- * Call after anything that can put a class on a new date. Returns the bookings that were kept.
- */
-async function yieldToBookings(filter = {}) {
-  const today = time.todayStr();
-  const kept = [];
-  for (const semester of await Semester.find({ endDate: { $gte: today } }).lean()) {
-    const entries = await TimetableEntry.find({ ...filter, semesterId: semester._id }).lean();
-    if (!entries.length) continue;
-    const from = maxDate(today, semester.startDate);
-    const [bookings, days] = await Promise.all([
-      Reservation.find({ facilityName: { $in: [...new Set(entries.map((e) => e.facilityName))] }, date: { $gte: from, $lte: semester.endDate } }).lean(),
-      workingDates(from, semester.endDate),
-    ]);
-    const patternOf = new Map(days.map((d) => [d.date, d.patternDay]));
-    const slotOf = (facility, day, periodNo) => `${facility}|${day}|${periodNo}`;
-    const bySlot = new Map(entries.map((e) => [slotOf(e.facilityName, e.day, e.periodNo), e]));
-    for (const b of bookings) {
-      const entry = bySlot.get(slotOf(b.facilityName, patternOf.get(b.date), b.periodNo));
-      if (!entry) continue;
-      const already = await ClassCancellation.findOneAndUpdate(
-        { entryId: entry._id, date: b.date },
-        { $setOnInsert: { reason: 'booked', by: b.bookedBy } },
-        { upsert: true, setDefaultsOnInsert: true },
-      );
-      if (already?.reason !== 'freed') kept.push({ facilityName: b.facilityName, date: b.date, periodNo: b.periodNo, bookedBy: b.bookedBy });
-    }
-  }
-  return kept.sort((a, b) => a.date.localeCompare(b.date));
-}
-
-/** After a booking is released: the class that gave way to it gets its room back. */
-async function returnRoomToClass({ facilityName, date, periodNo }) {
-  const entries = await TimetableEntry.distinct('_id', { facilityName, periodNo });
-  if (entries.length) await ClassCancellation.deleteMany({ entryId: { $in: entries }, date, reason: 'booked' });
+/** The bookings that keep a weekly class out of its facilities on some of its coming dates, by date. */
+async function bookingsOver(entry) {
+  const dates = await datesOfEntry(entry);
+  const bookings = await bookingsOf(facilitiesOf(entry), { $in: dates });
+  return bookings
+    .filter((b) => timesOverlap(b, PERIOD_TIMES[entry.periodNo - 1]))
+    .sort((a, b) => a.date.localeCompare(b.date));
 }
 
 module.exports = {
+  ACCEPTED_EVENTS,
+  usingFacility,
   describeDate,
   semesterOn,
   classesOn,
   activeClassesOn,
+  isTaken,
   workingDates,
   datesOfEntry,
-  yieldToBookings,
-  returnRoomToClass,
+  bookingsOver,
 };

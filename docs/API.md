@@ -39,7 +39,7 @@ Who may call what is in [DECISIONS.md](DECISIONS.md) and [AUTH.md](AUTH.md). In 
 | 503 | `EMAIL_OFF` | A reset link was asked for while email is off |
 | 500 | `INTERNAL_ERROR` | Anything unexpected (logged on the server) |
 
-**Paged lists** (`/booking-history`, `/hall-requests/filter`) take `limit` (1–500, default 100) and `skip` (default 0). The response body is still a plain array, and the total number of matches is in the `X-Total-Count` header, which CORS exposes to the frontend.
+**Paged lists** (`/booking-history`, `/requests/filter`) take `limit` (1–500, default 100) and `skip` (default 0). The response body is still a plain array, and the total number of matches is in the `X-Total-Count` header, which CORS exposes to the frontend.
 
 **Time.** All dates and times are campus time (Asia/Kolkata), whatever the server's own time zone. The eight periods are fixed:
 
@@ -166,7 +166,7 @@ A. `409 SEMESTER_IN_USE` once it has timetables.
 
 ## Class timetables
 
-A timetable entry is one weekly class. It reserves its room every week of the semester, except on holidays and on dates it was freed. Admins work on every class; a student rep only on the class they represent (`403` otherwise). The rules are in `backend/src/services/timetable.js`.
+A timetable entry is one weekly class. It reserves its room or hall, and its equipment, every week of the semester, except on holidays and on dates it was freed. Admins work on every class; a student rep only on the class they represent (`403` otherwise). The rules are in `backend/src/services/timetable.js`.
 
 ### `GET /api/timetable`
 
@@ -174,20 +174,28 @@ A R. `?semesterId=&classKey=` (`classKey` is required for admins; a rep always g
 
 ```json
 { "_id": "…", "semesterId": "…", "classKey": "…", "classLabel": "BE CSE · Year 2 · Batch P", "day": 1, "periodNo": 1,
-  "courseCode": "CS101", "courseName": "DBMS", "facultyId": "fac1", "facultyName": "Dr. John Doe", "facilityName": "R1", "facilityType": "room" }
+  "courseCode": "CS101", "courseName": "DBMS", "facultyId": "fac1", "facultyName": "Dr. John Doe", "facilityName": "R1", "facilityType": "room", "equipment": ["P1"] }
 ```
 
 ### `GET /api/timetable/options`
 
-A R. `?semesterId=&day=&periodNo=&excludeId=`. The dropdown choices for one weekly period: `{ courses: [{ code, name }], faculty: [{ userId, name, usedBy }], places: [{ name, type, capacity, usedBy }] }`. `usedBy` names the class that already has that faculty member or place, or is `null`. `excludeId` ignores the entry being edited.
+A R. The dropdown choices for one period, either weekly (`?semesterId=&day=&periodNo=`, and `excludeId` to ignore the entry being edited) or on one date (`?date=&periodNo=`):
+
+```json
+{ "courses": [{ "code": "CS101", "name": "DBMS" }], "faculty": [{ "userId": "fac1", "name": "Dr. John Doe", "usedBy": null }],
+  "places": [{ "name": "R1", "type": "room", "typeName": "Classroom", "kind": "place", "capacity": 60, "usedBy": "ME CSE · Year 1", "pending": 2 }],
+  "equipment": [{ "name": "P1", "type": "projector", "typeName": "Projector", "kind": "equipment", "capacity": null, "usedBy": null, "pending": 0 }] }
+```
+
+`places` are rooms and halls. `usedBy` says who already has the choice, or is `null`. `pending` counts the requests waiting for the administrator: weekly ones for a weekly period, all that overlap for a date.
 
 ### `POST /api/timetable/entries`
 
-A R. Body: `{ semesterId, classKey, day, periodNo, courseCode, facultyId, facilityName }`. A class may have several entries in one period (electives). A room or faculty member another entry already has gives `409 TIMETABLE_CLASH`, enforced by unique indexes. Returns `201 { entry, keptBookings }`: `keptBookings` lists existing bookings of the room, `[{ facilityName, date, periodNo, bookedBy }]`. They stay, and the class doesn't use the room on those dates.
+A R. Body: `{ semesterId, classKey, day, periodNo, courseCode, facultyId, facilityName, equipment? }`. `facilityName` is a room or hall, `equipment` a list of names. A student rep gets `403` for a hall and sends `POST /class-requests` instead. A class may have several entries in one period (electives). A facility or faculty member another entry already has gives `409 TIMETABLE_CLASH`, enforced by unique indexes. Returns `201 { entry, keptBookings }`: `keptBookings` lists existing bookings of its facilities, `[{ facilityName, date, startTime, endTime, bookedBy }]`. They stay, and the class doesn't use the facility on those dates. Pending requests it makes impossible are rejected and their senders emailed.
 
 ### `PUT /api/timetable/entries/:id`
 
-A R. Body: `{ courseCode, facultyId, facilityName }`. Same checks and response as adding. Dates already freed stay freed.
+A R. Body: `{ courseCode, facultyId, facilityName, equipment? }`. Same checks and response as adding. Dates already freed stay freed.
 
 ### `DELETE /api/timetable/entries/:id`
 
@@ -195,38 +203,43 @@ A R. Removes the class for the whole semester.
 
 ### `GET /api/timetable/entries/:id/dates`
 
-A R. The upcoming dates of the class, `[{ date, status }]`. `status` is `on`, `freed`, or `booked` (the room was already booked when the class was added).
+A R. The upcoming dates of the class, `[{ date, status }]`. `status` is `on`, `freed`, or `booked` (a booking or event has the room).
 
 ### `POST /api/timetable/entries/:id/free`
 
-A F R: an admin, the faculty member who teaches the class, or a rep of the class. Body: `{ date }`. Frees the room on that date only. When an admin does it, the faculty member and reps are emailed. A class that has started, or doesn't take place that day, gives `400`.
+A F R: an admin, the faculty member who teaches the class, or a rep of the class. Body: `{ date }`. Frees the room and equipment on that date only. When an admin does it, the faculty member and reps are emailed. A class that has started, or doesn't take place that day, gives `400`.
 
 ### `POST /api/timetable/entries/:id/restore`
 
 A F R, as above. Body: `{ date }`. Takes the room back, unless someone has booked it since (`409`).
 
-## Booking by period (rooms, labs, projectors and similar)
+## Academic bookings (by period)
 
-The rules, in `backend/src/services/booking.js`:
+Any facility, halls and equipment included, for one period on one date. The rules, in `backend/src/services/booking.js`:
 
 - Only working days: weekdays that aren't holidays, plus special Saturdays.
 - Booking closes 5 minutes before the period starts, on the same day too. The refusal includes the server's time.
 - Up to 60 days ahead, or today and the next 6 days for student reps (Q4). Admins have no limit.
 - The facility must exist and be open for booking.
-- In one period, a user can hold one place (room, lab, …) plus one of each type of equipment. Admins have no such limit. A class counts for its faculty member and its reps, and the reps of a class share their bookings.
-- The database rejects a second booking of the same slot, even when two arrive at the same moment (`409`). A timetabled class in that room also counts as taken.
+- In one period, a user can hold one place or hall plus one of each type of equipment. Admins have no such limit. A class counts for its faculty member and its reps, and the reps of a class share their bookings. The faculty member a rep names must be free too.
+- The database rejects a second booking of the same slot, even when two arrive at the same moment (`409`). A timetabled class or an accepted event there also counts as taken.
+- A booking wins over pending requests: those it overlaps are rejected and their senders emailed.
 
 ### `POST /api/bookings`
 
-A C F R. Body: `{ date, periodNo, facilityName, type }`, where `type` is the key of a facility type booked by period (see [Facility types](#facility-types)). Books for the caller. Returns `201 { message, id }`.
+A F R. Body: `{ date, periodNo, facilityName }`; student reps also send `courseCode` and `facultyId` (an extra class). A rep gets `403` for a hall and sends `POST /class-requests` instead. Returns `201 { message, id }`.
 
 ### `DELETE /api/bookings/:id`
 
-A C F R. Frees a booking: the caller's own, or any for an admin, in which case the booker is emailed. Someone else's gives `403`, and a period that has started gives `400`.
+A F R. Frees a booking: the caller's own, an extra class that names the caller as faculty member, or any for an admin. The booker is emailed when someone else does it. Someone else's gives `403`, and a period that has started gives `400`.
 
 ### `GET /api/my-day`
 
-F R. `?date=`, past or future. Returns `{ date, holiday, workingDay, items }`: the classes the caller teaches or represents, including freed ones, and the bookings made by them or for their class. Items have the shape shown under `/admin/usage-status`.
+F R. `?date=`, past or future. Returns `{ date, holiday, workingDay, items }`: the classes the caller teaches or represents, including freed ones, the bookings made by them, for their class or with them as faculty member, and their events. Items have the shape shown under `/admin/usage-status`.
+
+### `GET /api/my-bookings`
+
+F R. The caller's bookings (as in `/my-day`) from now on, soonest first.
 
 ## Facilities
 
@@ -244,24 +257,24 @@ A. Body: `{ name, type, bookable?, location?, capacity?, features? }`. `type` is
 
 ### `PUT /api/facilities/:id`
 
-A. Body: any of `{ name, bookable, location, capacity, features }`. The type can't be changed. A new name is carried over to bookings, timetables and hall requests; history keeps the name used at the time. Setting `bookable: false` ("Stop bookings") stops new bookings and requests; existing ones stay.
+A. Body: any of `{ name, bookable, location, capacity, features }`. The type can't be changed. A new name is carried over to bookings, timetables and requests; history keeps the name used at the time. Setting `bookable: false` ("Stop bookings") stops new bookings and requests; existing ones stay.
 
 ### `DELETE /api/facilities/:id`
 
-A. Deletes the facility, unless it is still in use from today on (K6): a booking, a weekly class of a semester that hasn't ended, or a pending or accepted hall request. Past use doesn't count, and its records keep the name.
+A. Deletes the facility, unless it is still in use from today on (K6): a booking, a weekly class of a semester that hasn't ended, or a pending or accepted request. Past use doesn't count, and its records keep the name.
 
 - **409 `FACILITY_IN_USE`**: `{ error: "KP101 can't be deleted: it still has 3 weekly classes. Use \"Stop bookings\" instead, or free them first.", code, details: { bookings, classes, requests } }`.
 - **404**: no facility with that id.
 
 ## Facility types
 
-Built in: `room`, `lab`, `projector` and `hall`. Admins add more. The `kind` decides how facilities of the type are booked, and can't be changed later:
+Built in: `room`, `lab`, `projector` and `hall`. Admins add more. Every type can be booked by period and for events. The `kind` can't be changed later:
 
-| `kind` | Booked | Seats | Notes |
-|---|---|---|---|
-| `place` | by period | required | Can be used in class timetables; one per person and period |
-| `equipment` | by period | none | One of each type per person and period |
-| `hall` | for a time range | required | CSEA and student reps need an admin's approval |
+| `kind` | Seats | Notes |
+|---|---|---|
+| `place` | required | One per person and period |
+| `equipment` | none | One of each type per person and period; can be added to a class |
+| `hall` | required | Like a place, but student reps need an admin's approval |
 
 ### `GET /api/facility-types`
 
@@ -279,46 +292,49 @@ A. Body: `{ name }`. Renames a type an admin added.
 
 A. `409 TYPE_IN_USE` while a facility has this type.
 
-## Hall bookings and requests
+## Events and requests
 
-Admins and faculty book halls directly. CSEA and student reps send a request, and only the admin decides (Q1).
+Any facility can be booked for an event, for a time range. Admins and faculty book directly; CSEA sends a request, and only the admin decides (Q1). Student reps send a request when their class needs a hall.
 
-Workflow (`backend/src/services/requests.js`): `pending → accepted | rejected`, then `pending | accepted → withdrawn`. Accepting checks for an overlapping accepted request while holding a lock, so two overlapping requests can never both be accepted. Accepting also rejects every overlapping pending request. A direct booking starts as `accepted` and does the same.
+Workflow (`backend/src/services/requests.js`): `pending → accepted | rejected`, then `pending | accepted → withdrawn`. Accepting checks under a lock that the facility is free of classes, bookings and events, so nothing is ever booked twice, and rejects the pending requests it overlaps. A direct booking starts as `accepted` and does the same. An accepted class request becomes a weekly class or a booking, and is changed there from then on.
 
-### `POST /api/hall-request`
+### `POST /api/event-bookings`
 
-A C F R. `multipart/form-data` with fields `hallName`, `date`, `startTime`, `endTime`, `eventName` (up to 200 characters), and `pdf` (one PDF of at most 2 MB; required for CSEA and student reps, optional for admins and faculty). The hall must exist and be open for booking. The date can't be a holiday, and the start must be at least 5 minutes away and within the role's window. The time can't overlap an accepted request for that hall (`409`). Returns `{ success: true, status }`: `accepted` for admins and faculty, who are also emailed the receipt, and `pending` for everyone else.
+A C F. `multipart/form-data` with fields `facilityName`, `date`, `startTime`, `endTime`, `eventName` (up to 200 characters), and `pdf` (one PDF of at most 2 MB; required for CSEA and faculty, optional for admins). The facility must exist and be open for booking. The date can't be a holiday, and the start must be at least 5 minutes away and within the role's window. The time can't overlap a class, booking or accepted event (`409`). Returns `201 { id, status }`: `accepted` for admins and faculty, who are also emailed the receipt, and `pending` for CSEA.
 
-### `GET /api/hall-requests`
+### `POST /api/class-requests`
 
-A C F R. `?status=pending|accepted|rejected|withdrawn`; admins may also pass `?userId=`. Admins see everyone's requests, and everyone else only their own, newest first. Each request:
+R. A hall for the caller's class. Body: `{ periodNo, courseCode, facultyId, facilityName }` and either `date` (one date) or `semesterId` and `day` (every week). No PDF. The checks are those of a booking or a timetable entry; a facility that isn't a hall gives `400`. Returns `201 { id, status: "pending" }`.
+
+### `GET /api/requests`
+
+A C F R. `?status=&userId=` (`userId` only for admins). Newest first; non-admins get their own. An event and a class request:
 
 ```json
-{ "_id": "…", "userId": "fac1", "userName": "Dr. John Doe", "hallName": "Seminar Hall A", "date": "2027-01-06", "startTime": "10:00", "endTime": "11:00",
-  "eventName": "Guest lecture", "status": "pending", "bookedAt": "2026-12-28T03:00:00.000Z", "hasPdf": true }
+[{ "_id": "…", "purpose": "event", "userId": "csea1", "userName": "Ravi Menon", "facilityName": "KP106", "facilityType": "room", "date": "2027-01-06",
+   "startTime": "10:00", "endTime": "11:00", "eventName": "Tech talk", "status": "pending", "hasPdf": true, "bookedAt": "…" },
+ { "_id": "…", "purpose": "class", "userId": "rep3", "userName": "Nila Devi", "facilityName": "Seminar Hall A", "facilityType": "hall", "weekly": true, "day": 2, "semesterId": "…",
+   "periodNo": 6, "startTime": "14:05", "endTime": "14:55", "courseCode": "CS101", "courseName": "DBMS", "facultyName": "Dr. John Doe",
+   "classLabel": "BE CSE · Year 2 · Batch Q", "status": "accepted", "hasPdf": false, "bookedAt": "…" }]
 ```
 
-The PDF itself is never included in a list. Fetch it with `GET /api/hall-requests/:id/pdf`.
+The PDF itself is never included in a list. Fetch it with `GET /api/requests/:id/pdf`.
 
-### `GET /api/hall-requests/filter`
+### `GET /api/requests/filter`
 
-A C F R. The history search, paged. `?hallName=` (case-insensitive "contains"), `?date=`, `limit`, `skip`. Newest first, with `X-Total-Count`. Non-admins search only their own requests.
+A C F R. The history search, paged. `?facilityName=` (case-insensitive "contains"), `?date=`, `limit`, `skip`. Newest first, with `X-Total-Count`. Non-admins search only their own.
 
-### `GET /api/hall-requests/slots`
+### `GET /api/requests/:id/pdf`
 
-A C F R. `?hallName=&date=`. The accepted requests for that hall on that date (the times already taken), in the same shape as above.
+A, or the requester. The supporting document (`application/pdf`); `404` when there is none, or for someone else's request.
 
-### `GET /api/hall-requests/:id/pdf`
+### `POST /api/requests/:id/status`
 
-A C F R. The supporting PDF (`Content-Type: application/pdf`, `Cache-Control: private, no-store`). The admin can fetch any request's file; everyone else only their own. Someone else's request gives the same `404` as a missing one.
+A. Body: `{ status }`, one of `accepted`, `rejected`, `withdrawn`. Only a pending request can be accepted or rejected; `withdrawn` also cancels an accepted event. The requester is emailed. `409` when the request was already decided or the facility is taken.
 
-### `POST /api/hall-requests/:id/status`
+### `POST /api/requests/:id/withdraw`
 
-A. Body: `{ status: "accepted" | "rejected" | "withdrawn" }`. Only a pending request can be accepted or rejected; a pending or accepted one can be withdrawn. When a request is accepted and mail is configured, the requester is emailed a PDF receipt. Returns `{ success: true }`. A request that has already been decided gives `409`.
-
-### `POST /api/hall-requests/:id/withdraw`
-
-A C F R, own requests only. Withdraws a pending request at any time, or an accepted one until the event starts (Q6), which frees the hall. Returns `{ success: true }`.
+A C F R, own requests only. Withdraws a pending request at any time, or an accepted event until it starts (Q6), which frees the facility. An accepted class request gives `409`: free or remove the class instead.
 
 ## Booking history
 
@@ -353,16 +369,17 @@ A. Removes a holiday.
 
 ### `GET /api/admin/usage-status`
 
-A C F R. `?date=`. Who is using what on that date, keyed by facility name:
+A C F. `?date=`. Who is using what on that date, keyed by facility name:
 
 ```json
-{ "KP101": { "name": "KP101", "type": "room", "usage": [{ "kind": "class", "id": "…", "facilityName": "KP101", "type": "room",
+{ "KP101": { "name": "KP101", "usage": [{ "kind": "class", "id": "…", "facilityName": "KP101", "type": "room",
     "periodNo": 1, "startTime": "08:30", "endTime": "09:20", "bookedBy": "fac1", "bookedByName": "Dr. John Doe",
-    "courseCode": "CS101", "courseName": "DBMS", "classLabel": "BE CSE · Year 2 · Batch P", "status": "on", "canFree": true, "canRestore": false }] },
-  "Seminar Hall A": { "name": "Seminar Hall A", "type": "hall", "usage": [{ "kind": "hall", "id": "…", "startTime": "10:00", "endTime": "11:00", "bookedBy": "fac1", "bookedByName": "Dr. John Doe", "eventName": "Guest lecture" }] } }
+    "courseCode": "CS101", "courseName": "DBMS", "classLabel": "BE CSE · Year 2 · Batch P", "equipment": [], "status": "on", "canFree": true, "canRestore": false }],
+    "pending": [{ "startTime": "14:00", "endTime": "15:00" }] },
+  "Seminar Hall A": { "name": "Seminar Hall A", "pending": [], "usage": [{ "kind": "event", "id": "…", "startTime": "10:00", "endTime": "11:00", "bookedBy": "fac1", "bookedByName": "Dr. John Doe", "eventName": "Guest lecture", "canFree": false }] } }
 ```
 
-`kind` is `class`, `booking` or `hall`. `id` is the timetable entry, booking or hall request. `canFree` says whether the caller may free it. Classes freed for that date aren't listed here; `/my-day` lists them with `status: "freed"`.
+`kind` is `class`, `booking` or `event`. `id` is the timetable entry, booking or request. An event is freed with `/requests/:id/withdraw`, or by an admin with `/requests/:id/status`. `pending` lists the times of requests waiting for the administrator, without saying who sent them. `canFree` says whether the caller may free it. Classes freed for that date aren't listed here; `/my-day` lists them with `status: "freed"`.
 
 ### `GET /api/admin/special-days`
 
@@ -375,7 +392,3 @@ A. Body: `{ date, followsDay?, label? }`. The date must be a Saturday. A Saturda
 ### `DELETE /api/admin/special-days/:date`
 
 A. Removes the special day and its classes. Bookings made for it are kept. Returns `{ message, bookingsKept }`.
-
-### `POST /api/admin/free-slot-hall`
-
-A. Body: `{ hallName, date, startTime, endTime, userId }`. Withdraws that user's accepted hall request covering the time, and emails them. Returns `{ message }`.

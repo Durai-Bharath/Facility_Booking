@@ -46,7 +46,7 @@ describe('Facilities page', () => {
     await user.type(screen.getByLabelText('Name'), 'Smart Board')
     await user.click(screen.getByRole('button', { name: 'Add facility type' }))
     expect(adminApi.createOne).not.toHaveBeenCalled()
-    await user.selectOptions(screen.getByLabelText('How it is booked'), 'equipment')
+    await user.selectOptions(screen.getByLabelText('Kind'), 'equipment')
     await user.click(screen.getByRole('button', { name: 'Add facility type' }))
     expect(adminApi.createOne).toHaveBeenCalledWith('facility-types', { name: 'Smart Board', kind: 'equipment' })
   })

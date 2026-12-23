@@ -4,16 +4,17 @@ import { useFacilityTypes } from '../../app/facilityTypes'
 import { navItemsFor } from '../../app/routes'
 import { ROLES, roleLabel } from '../../constants/roles'
 import { formatDate, hasStarted, todayStr } from '../../lib/campusTime'
+import { requestDate, requestTime, requestTitle } from '../../lib/requests'
 import { useApi } from '../../hooks/useApi'
 import Card from '../../components/ui/Card'
 import StatusBadge from '../../components/ui/StatusBadge'
 import { QueryView } from '../../components/ui/States'
 import { getMyDay } from '../booking/api'
 import { takesPlace } from '../booking/today'
-import { getMyHallRequests } from '../requests/api'
-import { getHallRequests } from '../admin/api'
+import { getMyRequests } from '../requests/api'
+import { getRequests } from '../admin/api'
 
-const { ADMIN, FACULTY, STUDENT_REP } = ROLES
+const { ADMIN, CSEA, FACULTY, STUDENT_REP } = ROLES
 
 /**
  * Home (docs/DECISIONS.md Q11): a short summary from real data for the role, then a shortcut to
@@ -22,7 +23,9 @@ const { ADMIN, FACULTY, STUDENT_REP } = ROLES
 export default function HomePage() {
   const { user } = useAuth()
   const { types } = useFacilityTypes()
-  const shortcuts = navItemsFor(user.role, types).filter(item => item.path !== '/home')
+  const shortcuts = navItemsFor(user.role, types)
+    .flatMap(item => (item.path ? [item] : item.items)) // a group without a page of its own: its pages
+    .filter(item => item.path !== '/home')
 
   return (
     <div className="mx-auto max-w-5xl">
@@ -33,7 +36,7 @@ export default function HomePage() {
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         {[FACULTY, STUDENT_REP].includes(user.role) && <TodaySummary />}
-        {user.role !== ADMIN && <MyRequestsSummary direct={user.role === FACULTY} />}
+        {user.role !== ADMIN && <MyRequestsSummary role={user.role} />}
         {user.role === ADMIN && <PendingRequestsSummary />}
       </div>
 
@@ -61,7 +64,7 @@ function TodaySummary() {
         {({ holiday, workingDay, items }) => {
           if (holiday) return <Plain>Holiday{holiday.label ? `: ${holiday.label}` : ''}. No classes today.</Plain>
           if (!workingDay) return <Plain>No classes today. It&apos;s the weekend.</Plain>
-          const today = items.filter(takesPlace).sort((a, b) => a.periodNo - b.periodNo)
+          const today = items.filter(takesPlace).sort((a, b) => a.startTime.localeCompare(b.startTime))
           if (today.length === 0) return <Plain>Nothing booked or scheduled for you today.</Plain>
           const upcoming = today.filter(i => !hasStarted(date, i.startTime))
           return (
@@ -72,7 +75,7 @@ function TodaySummary() {
                   <li key={i.id} className={`flex gap-4 py-2 ${hasStarted(date, i.startTime) ? 'text-slate-500' : ''}`}>
                     <span className="w-24 shrink-0 tabular-nums">{i.startTime} – {i.endTime}</span>
                     <span className="min-w-0 flex-1 truncate">
-                      <span className="font-medium">{i.courseCode || 'Booking'}</span>
+                      <span className="font-medium">{i.courseCode || i.eventName || 'Booking'}</span>
                       <span className="text-slate-600"> · {i.facilityName}</span>
                     </span>
                   </li>
@@ -87,34 +90,43 @@ function TodaySummary() {
 }
 
 async function loadMyRequests() {
-  const all = await getMyHallRequests()
+  const all = await getMyRequests()
   const today = todayStr()
-  const byDate = (a, b) => `${a.date} ${a.startTime}`.localeCompare(`${b.date} ${b.startTime}`)
+  const when = r => `${r.date || ''} ${r.startTime}` // weekly ones have no date and come first
+  const byDate = (a, b) => when(a).localeCompare(when(b))
   return {
     pending: all.filter(r => r.status === 'pending').sort(byDate),
-    upcoming: all.filter(r => r.status === 'accepted' && r.date >= today).sort(byDate),
+    upcoming: all.filter(r => r.status === 'accepted' && r.purpose === 'event' && r.date >= today).sort(byDate),
   }
 }
 
-function MyRequestsSummary({ direct }) {
+/** Where each role books or requests, for when there is nothing to show. */
+const START = {
+  [FACULTY]: <Link to="/events">Book for an event</Link>,
+  [CSEA]: <Link to="/events">Request a facility</Link>,
+  [STUDENT_REP]: <Link to="/timetable">Open the class timetable</Link>,
+}
+
+function MyRequestsSummary({ role }) {
+  const direct = role === FACULTY
   const query = useApi(loadMyRequests, [])
   return (
-    <Card title={direct ? 'Your hall bookings' : 'Your hall requests'} actions={<Link to="/messages" className="text-sm font-semibold" aria-label="Open your hall bookings and requests">Open</Link>}>
-      <QueryView query={query} loadingMessage="Loading your halls..." errorTitle="Could not load your halls">
+    <Card title={direct ? 'Your event bookings' : 'Your requests'} actions={<Link to="/messages" className="text-sm font-semibold" aria-label="Open your bookings and requests">Open</Link>}>
+      <QueryView query={query} loadingMessage="Loading your requests..." errorTitle="Could not load your requests">
         {({ pending, upcoming }) => {
           if (pending.length === 0 && upcoming.length === 0) {
-            return <Plain>{direct ? 'No upcoming hall bookings.' : 'No pending requests and no upcoming events.'} <Link to="/halls">{direct ? 'Book' : 'Request'} a hall</Link>.</Plain>
+            return <Plain>{direct ? 'No upcoming events.' : 'No pending requests.'} {START[role]}.</Plain>
           }
           const shown = [...pending, ...upcoming].slice(0, 4)
           return (
             <>
-              <p className="mb-3 text-sm text-slate-600">{!direct && `${pending.length} waiting for a decision · `}{upcoming.length} confirmed and upcoming</p>
+              <p className="mb-3 text-sm text-slate-600">{[!direct && `${pending.length} waiting for a decision`, role !== STUDENT_REP && `${upcoming.length} confirmed and upcoming`].filter(Boolean).join(' · ')}</p>
               <ul className="divide-y divide-slate-100 text-sm">
                 {shown.map(r => (
                   <li key={r._id} className="flex items-center gap-3 py-2">
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate font-medium">{r.eventName}</span>
-                      <span className="block truncate text-slate-600">{r.hallName} · {formatDate(r.date)}, {r.startTime}–{r.endTime}</span>
+                      <span className="block truncate font-medium">{requestTitle(r)}</span>
+                      <span className="block truncate text-slate-600">{r.facilityName} · {requestDate(r)}, {requestTime(r)}</span>
                     </span>
                     <StatusBadge status={r.status} />
                   </li>
@@ -128,7 +140,7 @@ function MyRequestsSummary({ direct }) {
   )
 }
 
-const loadPendingCount = () => getHallRequests({ status: 'pending' }).then(list => list.length)
+const loadPendingCount = () => getRequests({ status: 'pending' }).then(list => list.length)
 
 function PendingRequestsSummary() {
   const query = useApi(loadPendingCount, [])
@@ -137,7 +149,7 @@ function PendingRequestsSummary() {
       <QueryView query={query} loadingMessage="Loading requests..." errorTitle="Could not load requests">
         {count => (
           <dl className="rounded-lg bg-slate-50 p-4">
-            <dt className="text-sm text-slate-600">Hall requests</dt>
+            <dt className="text-sm text-slate-600">Pending requests</dt>
             <dd className="mt-1 text-3xl font-bold tabular-nums text-slate-900">{count}</dd>
           </dl>
         )}

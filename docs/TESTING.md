@@ -4,9 +4,9 @@ Four levels, each with one tool, and none of them can touch a real database. The
 
 | Level | Run | Count (23 Dec 2026) |
 |---|---|---|
-| Backend unit + API integration | `cd backend && npm test` | 468 |
-| Frontend unit + component | `cd frontend && npm test` | 121 |
-| End-to-end (browser) | `cd e2e && npm test` | 47 |
+| Backend unit + API integration | `cd backend && npm test` | 488 |
+| Frontend unit + component | `cd frontend && npm test` | 136 |
+| End-to-end (browser) | `cd e2e && npm test` | 51 |
 | Lint | `npm run lint` in `backend/` and `frontend/` | 0 problems |
 | Production build | `cd frontend && npm run build` | – |
 
@@ -30,7 +30,7 @@ Four levels, each with one tool, and none of them can touch a real database. The
   - `timetable.test.js`: who may edit which class, room and faculty clashes, electives, freeing and restoring one date, classes added over bookings.
   - `academic.test.js`: programs, courses, semesters, registering and editing users, facility capacity and renaming.
   - `notifications.test.js`: who is emailed about each event, wording, retries, mail off. The mail server is replaced.
-  - `requests.test.js`: halls: direct faculty bookings, requests, simultaneous approvals and bookings.
+  - `requests.test.js`: events for any facility, who needs a PDF or approval, class requests for halls, pending counts, simultaneous approvals and bookings.
   - `accounts.test.js`: password change and reset, 401 reasons, the token algorithm.
   - `facilityTypes.test.js`: adding, renaming and deleting types, and booking each kind.
   - `facilityDelete.test.js`: a facility still in use (bookings, weekly classes, open requests) can't be deleted (K6).
@@ -54,7 +54,7 @@ npm test
 npm run report                    # HTML report; traces are kept for failed tests
 ```
 
-The journeys cover sign-in and sign-out, expired sessions, each role's menu and blocked pages, booking and freeing on the facility pages, a two-browser race for one slot, building a class timetable and freeing one date, direct hall bookings, the request → approval → history flow with the PDF, user, facility and academic setup, and phone layouts without sideways scrolling.
+The journeys cover sign-in and sign-out, expired sessions, each role's menu and blocked pages, booking and freeing on the booking pages, a two-browser race for one slot, building a class timetable and freeing one date, direct event bookings, extra classes and hall requests by reps, pending counts, the request → approval → history flow with the PDF, user, facility and academic setup, and phone layouts without sideways scrolling.
 
 To run groups of specs side by side, give each its own `E2E_BACKEND_PORT`, `E2E_FRONTEND_PORT`, `E2E_DIST_DIR` and `--output` folder; each run then has its own server, database and build.
 

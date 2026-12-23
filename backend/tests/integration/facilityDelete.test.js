@@ -10,7 +10,7 @@ import {
 
 const Facility = cjsRequire('../../src/models/Facility');
 const Reservation = cjsRequire('../../src/models/Reservation');
-const HallRequest = cjsRequire('../../src/models/HallRequest');
+const FacilityRequest = cjsRequire('../../src/models/FacilityRequest');
 const Semester = cjsRequire('../../src/models/Semester');
 const TimetableEntry = cjsRequire('../../src/models/TimetableEntry');
 
@@ -38,7 +38,7 @@ beforeEach(async () => {
 
 const remove = (facility) => request(app).delete(`/api/facilities/${facility._id}`).set('Authorization', `Bearer ${token}`);
 const reservation = (over) => Reservation.create({ facilityName: 'KP101', type: 'room', date: TODAY, periodNo: 3, bookedBy: 'fac1', ...over });
-const hallRequest = (over) => HallRequest.create({ userId: 'fac1', hallName: 'Seminar Hall A', startTime: '10:00', endTime: '11:00', eventName: 'Talk', date: TODAY, status: 'pending', ...over });
+const hallRequest = (over) => FacilityRequest.create({ purpose: 'event', facilityType: 'hall', userId: 'fac1', facilityName: 'Seminar Hall A', startTime: '10:00', endTime: '11:00', eventName: 'Talk', date: TODAY, status: 'pending', ...over });
 
 describe('deleting a facility that is still in use (K6)', () => {
   it('refuses a room with a booking today or later, and says what blocks it', async () => {
@@ -74,16 +74,16 @@ describe('deleting a facility that is still in use (K6)', () => {
     const res = await remove(hall);
     expect(res.status).toBe(409);
     expect(res.body.details).toEqual({ bookings: 0, classes: 0, requests: 1 });
-    expect(res.body.error).toMatch(/1 pending or accepted request\b/);
+    expect(res.body.error).toMatch(/1 event or pending request\b/);
 
-    await HallRequest.updateMany({ status: 'accepted' }, { status: 'withdrawn' });
+    await FacilityRequest.updateMany({ status: 'accepted' }, { status: 'withdrawn' });
     expect((await remove(hall)).status).toBe(200);
   });
 
   it('allows deleting when only past use exists, and keeps those records', async () => {
     const room = await Facility.create({ name: 'KP101', type: 'room' });
     await reservation({ date: '2026-12-18' });
-    await hallRequest({ hallName: 'KP101', date: '2026-12-18', status: 'accepted' });
+    await hallRequest({ facilityName: 'KP101', date: '2026-12-18', status: 'accepted' });
 
     const res = await remove(room);
     expect(res.status).toBe(200);

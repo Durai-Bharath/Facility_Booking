@@ -1,8 +1,8 @@
 /**
- * Choose one hall from cards with their details. A real radio group, so it
+ * Choose one facility from cards with their details. noteFor(venue) adds a line, e.g. what is booked. A real radio group, so it
  * works with the keyboard and screen readers. venues: [{ name, location?, capacity?, features? }].
  */
-export function VenueRadioGroup({ legend, name, venues, value, onChange, error }) {
+export function VenueRadioGroup({ legend, name, venues, value, onChange, error, noteFor }) {
   return (
     <fieldset>
       <legend className="mb-3 section-title">{legend} <span aria-hidden="true" className="text-red-700">*</span></legend>
@@ -18,6 +18,7 @@ export function VenueRadioGroup({ legend, name, venues, value, onChange, error }
               <span className="block font-semibold text-slate-900">{v.name}</span>
               {v.location && <span className="block text-slate-600">{v.location}</span>}
               {v.capacity && <span className="block text-slate-600">{v.capacity} seats</span>}
+              {noteFor?.(v)}
               {v.features?.length > 0 && <span className="block text-slate-600">{v.features.join(', ')}</span>}
             </span>
           </label>

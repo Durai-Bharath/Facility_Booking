@@ -20,9 +20,6 @@ async function getType(key) {
   return type;
 }
 
-/** The keys of all types of a kind. */
-const keysOfKind = async (kind) => (await listTypes()).filter((t) => t.kind === kind).map((t) => t.key);
-
 const same = (a, b) => a.toLowerCase() === b.toLowerCase();
 
 async function assertNameFree(name, exceptKey = null) {
@@ -68,4 +65,4 @@ async function deleteType(id) {
   await type.deleteOne();
 }
 
-module.exports = { listTypes, getType, keysOfKind, addType, renameType, deleteType };
+module.exports = { listTypes, getType, addType, renameType, deleteType };

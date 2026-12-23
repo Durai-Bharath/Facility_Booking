@@ -11,6 +11,10 @@ describe('canWithdraw', () => {
     expect(canWithdraw({ status: 'accepted', date: '2027-01-05', startTime: '10:30' }, NOW)).toBe(true)
     expect(canWithdraw({ status: 'accepted', date: '2027-01-05', startTime: '10:00' }, NOW)).toBe(false)
   })
+  it('never allows an accepted class request: it is part of the timetable', () => {
+    expect(canWithdraw({ purpose: 'class', status: 'accepted', date: '2027-02-01', startTime: '10:00' }, NOW)).toBe(false)
+    expect(canWithdraw({ purpose: 'class', status: 'pending', weekly: true, day: 1, startTime: '10:00' }, NOW)).toBe(true)
+  })
   it('never allows decided or withdrawn requests', () => {
     expect(canWithdraw({ status: 'rejected', date: '2027-02-01', startTime: '10:00' }, NOW)).toBe(false)
     expect(canWithdraw({ status: 'withdrawn', date: '2027-02-01', startTime: '10:00' }, NOW)).toBe(false)

@@ -5,6 +5,7 @@ const { auth, requirePermission } = require('../middleware/auth');
 const { validate } = require('../middleware/validate');
 const schemas = require('../validators/schemas');
 const timetable = require('../services/timetable');
+const { optionsOn } = require('../services/booking');
 
 const S = schemas.timetable;
 const canEdit = [auth, requirePermission('editTimetable')];
@@ -15,18 +16,25 @@ router.get('/timetable', canEdit, validate(S.get), async (req, res) => {
   res.json(await timetable.getTimetable(req.user, req.query));
 });
 
-// Dropdown choices for one weekly period, marking faculty and rooms another class already uses.
+// Dropdown choices for a period, every week (semesterId and day) or on one date. Marks what is already used, and
+// counts the pending requests for each facility.
 router.get('/timetable/options', canEdit, validate(S.options), async (req, res) => {
-  res.json(await timetable.getOptions(req.query));
+  res.json(req.query.date ? await optionsOn(req.user, req.query) : await timetable.getOptions(req.query));
 });
 
-// `keptBookings` lists existing bookings of the room; the class gives way to them on those dates.
+/** Tells the people whose pending requests the class overrode, and returns the rest for the response. */
+async function tellOverridden(req, { rejected, ...result }) {
+  await req.app.locals.notify.requestsOverridden(rejected);
+  return result;
+}
+
+// `keptBookings` lists existing bookings of its facilities; the class gives way to them on those dates.
 router.post('/timetable/entries', canEdit, validate(S.create), async (req, res) => {
-  res.status(201).json(await timetable.addEntry(req.user, req.body));
+  res.status(201).json(await tellOverridden(req, await timetable.addEntry(req.user, req.body)));
 });
 
 router.put('/timetable/entries/:id', canEdit, validate(S.update), async (req, res) => {
-  res.json(await timetable.updateEntry(req.user, req.params.id, req.body));
+  res.json(await tellOverridden(req, await timetable.updateEntry(req.user, req.params.id, req.body)));
 });
 
 router.delete('/timetable/entries/:id', canEdit, validate(S.byId), async (req, res) => {

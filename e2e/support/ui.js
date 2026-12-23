@@ -30,9 +30,12 @@ async function pickDate(scope, iso) {
   await scope.getByRole('option', { name: dayLabel(iso) }).click()
 }
 
-/** The menu entries, in order. */
+/** The menu entries in order, with the expandable ones; what a collapsed one holds isn't included. */
 async function menuLabels(page) {
-  return page.getByRole('navigation', { name: 'Main menu' }).getByRole('link').allTextContents()
+  const menu = page.getByRole('navigation', { name: 'Main menu' })
+  await expect(menu).toBeVisible()
+  const labels = await menu.locator('a:visible, button:visible').allTextContents()
+  return labels.filter(l => l !== 'Sign out')
 }
 
 /** The page never scrolls sideways (tables scroll inside their own frame). */

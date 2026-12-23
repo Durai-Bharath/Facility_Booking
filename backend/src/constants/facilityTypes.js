@@ -1,8 +1,9 @@
 /**
- * How a facility type is booked. Every type has one of these kinds, fixed when the type is added:
- *   place      a room: booked by period, has seats, can be used in class timetables, one per person and period
- *   equipment  booked by period, no seats, one of each type per person and period
- *   hall       booked for a time range; CSEA and student reps need the admin's approval
+ * What a facility type is. Every type has one of these kinds, fixed when the type is added. All of them can be
+ * booked for classes (by period) and for events (by time range).
+ *   place      a room: has seats, one per person and period
+ *   equipment  no seats; goes with a room, one of each type per person and period
+ *   hall       like a place, but a student rep needs the admin's approval to use it for a class
  */
 const KINDS = Object.freeze({ PLACE: 'place', EQUIPMENT: 'equipment', HALL: 'hall' });
 

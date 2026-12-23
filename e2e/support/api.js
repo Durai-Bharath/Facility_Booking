@@ -49,4 +49,6 @@ function pdfForm(fields) {
   return form
 }
 
-module.exports = { API, ADMIN, PASSWORD, call, must, login, adminToken, tokenOf, day, pdfForm }
+const PDF = { name: 'event.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%EOF\n') }
+
+module.exports = { API, ADMIN, PASSWORD, call, must, login, adminToken, tokenOf, day, pdfForm, PDF }

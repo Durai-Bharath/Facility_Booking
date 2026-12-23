@@ -2,15 +2,22 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderPage } from '../../test/renderPage'
-import { ClassroomsPage, LabsPage } from './FacilityGridPage'
+import { BUILT_IN_TYPES } from '../../app/facilityTypes'
+import * as adminApi from '../admin/api'
+import FacilityGridPage from './FacilityGridPage'
 import * as bookingApi from './api'
 
 vi.mock('./api', () => ({ getAllFacilities: vi.fn(), getBookableDates: vi.fn(), getUsage: vi.fn(), createBooking: vi.fn(), freeBooking: vi.fn(), freeClassOn: vi.fn(), restoreClassOn: vi.fn() }))
 
+vi.mock('../admin/api', () => ({ decideRequest: vi.fn() }))
+
+const page = key => <FacilityGridPage type={BUILT_IN_TYPES.find(t => t.key === key)} />
+
 const used = {
-  R1: { usage: [
-    { kind: 'class', id: 'c1', facilityName: 'R1', periodNo: 3, courseCode: 'CS101', courseName: 'DBMS', classLabel: 'BE CSE · Year 2 · Batch P', bookedByName: 'Dr. John Doe', canFree: false },
-    { kind: 'booking', id: 'b1', facilityName: 'R1', periodNo: 4, bookedByName: 'fac1', classLabel: '', canFree: true },
+  R1: { pending: [{ startTime: '13:00', endTime: '14:30' }, { startTime: '14:00', endTime: '15:00' }], usage: [
+    { kind: 'class', id: 'c1', facilityName: 'R1', periodNo: 3, startTime: '10:30', endTime: '11:20', courseCode: 'CS101', courseName: 'DBMS', classLabel: 'BE CSE · Year 2 · Batch P', bookedByName: 'Dr. John Doe', canFree: false },
+    { kind: 'booking', id: 'b1', facilityName: 'R1', periodNo: 4, startTime: '11:25', endTime: '12:15', bookedByName: 'fac1', classLabel: '', canFree: true },
+    { kind: 'event', id: 'e1', facilityName: 'R1', date: '2026-12-21', startTime: '15:30', endTime: '17:00', eventName: 'Tech Talk', bookedByName: 'csea1', canFree: true },
   ] },
 }
 
@@ -25,7 +32,7 @@ afterEach(() => vi.useRealTimers())
 
 describe('facility grids', () => {
   it('shows one type only, with its capacity', async () => {
-    renderPage(<LabsPage />, { user: { userId: 'fac1', role: 'faculty' }, path: '/labs' })
+    renderPage(page('lab'), { user: { userId: 'fac1', role: 'faculty' }, path: '/labs' })
     expect(await screen.findByRole('row', { name: /^LAB1\s*30 seats/ })).toBeInTheDocument()
     expect(screen.queryByRole('row', { name: /^R1/ })).not.toBeInTheDocument()
   })
@@ -34,22 +41,34 @@ describe('facility grids', () => {
     const ui = userEvent.setup()
     bookingApi.createBooking.mockResolvedValue({})
     bookingApi.freeBooking.mockResolvedValue({ message: 'Booking freed.' })
-    renderPage(<ClassroomsPage />, { user: { userId: 'fac1', role: 'faculty' }, path: '/classrooms' })
+    renderPage(page('room'), { user: { userId: 'fac1', role: 'faculty' }, path: '/classrooms' })
     const row = await screen.findByRole('row', { name: /^R1/ })
     expect(row).toHaveTextContent('BE CSE · Year 2 · Batch P')
     expect(screen.queryByRole('button', { name: 'Free R1 period 3' })).not.toBeInTheDocument()
 
-    await ui.click(screen.getByRole('button', { name: 'Book R1 period 5' }))
-    expect(bookingApi.createBooking).toHaveBeenCalledWith({ date: '2026-12-21', periodNo: 5, facilityName: 'R1', type: 'room' })
+    await ui.click(screen.getByRole('button', { name: 'Book R1 period 5, 1 pending' }))
+    expect(bookingApi.createBooking).toHaveBeenCalledWith({ date: '2026-12-21', periodNo: 5, facilityName: 'R1' })
     await ui.click(await screen.findByRole('button', { name: 'Free R1 period 4' }))
     await ui.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Free' }))
     expect(bookingApi.freeBooking).toHaveBeenCalledWith('b1')
   })
 
   it('lets the admin book as well as free', async () => {
-    renderPage(<ClassroomsPage />, { user: { userId: 'admin1', role: 'admin' }, path: '/classrooms' })
+    renderPage(page('room'), { user: { userId: 'admin1', role: 'admin' }, path: '/classrooms' })
     await screen.findByRole('button', { name: 'Free R1 period 4' })
-    expect(screen.getByRole('button', { name: 'Book R1 period 5' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Book R1 period 5, 1 pending' })).toBeEnabled()
+  })
+
+  it('counts pending requests per period, and shows events in the periods they overlap', async () => {
+    const ui = userEvent.setup()
+    adminApi.decideRequest.mockResolvedValue({ success: true })
+    renderPage(page('room'), { user: { userId: 'admin1', role: 'admin' }, path: '/book/room' })
+    expect(await screen.findByRole('button', { name: 'Book R1 period 6, 2 pending' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Book R1 period 1' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Book R1 period [78]/ })).not.toBeInTheDocument()
+    await ui.click(screen.getByRole('button', { name: 'Cancel Tech Talk in R1' }))
+    await ui.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel event' }))
+    expect(adminApi.decideRequest).toHaveBeenCalledWith('e1', 'withdrawn')
   })
 
   it.each([
@@ -58,7 +77,8 @@ describe('facility grids', () => {
     ['14:56', false],
   ])('at %s today, the 15:00 period can be booked: %s', async (clock, open) => {
     vi.setSystemTime(new Date(`2026-12-21T${clock}:00+05:30`))
-    renderPage(<ClassroomsPage />, { user: { userId: 'fac1', role: 'faculty' }, path: '/classrooms' })
+    bookingApi.getUsage.mockResolvedValue({})
+    renderPage(page('room'), { user: { userId: 'fac1', role: 'faculty' }, path: '/classrooms' })
     await screen.findByRole('row', { name: /^R1/ })
     expect(screen.queryByRole('button', { name: 'Book R1 period 6' })).not.toBeInTheDocument() // 14:05
     expect(Boolean(screen.queryByRole('button', { name: 'Book R1 period 7' }))).toBe(open)

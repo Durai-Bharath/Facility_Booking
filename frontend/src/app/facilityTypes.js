@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react'
 
-/** How facilities of a type are booked (same as backend/src/constants/facilityTypes.js). */
+/** What a facility type is (same as backend/src/constants/facilityTypes.js). */
 export const KINDS = Object.freeze({ PLACE: 'place', EQUIPMENT: 'equipment', HALL: 'hall' })
 
 /** Always there, and shown until the full list has loaded. The admin can add more. */
@@ -22,4 +22,7 @@ export const hasSeats = type => type?.kind !== KINDS.EQUIPMENT
 /** A type's name; its key if the type has been deleted. */
 export const typeName = (types, key) => types.find(t => t.key === key)?.name ?? key
 
-export const hallTypeKeys = types => types.filter(t => t.kind === KINDS.HALL).map(t => t.key)
+const PLURALS = { room: 'Classrooms', lab: 'Labs', projector: 'Projectors', hall: 'Seminar Halls' }
+
+/** A type as the menu and the type lists show it. */
+export const typeLabel = type => PLURALS[type.key] ?? type.name

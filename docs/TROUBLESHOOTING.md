@@ -39,14 +39,16 @@
 | "Bookings can be made at most 60 days ahead" / "Student reps can book only for today and the next 6 days" | The role's booking window. |
 | "… is a holiday" / "… is not a working day" | Weekends, and holidays on the calendar. A special Saturday must be added under Academic Setup. |
 | "KP101 is already booked for this period" | Someone else got it first, or a class holds the room. The page reloads with the current state. |
-| "You already have a room or lab in this period" | One room or lab, plus one of each type of equipment, per period. Admins have no limit. |
+| "You already have a room or class in this period" | One room, lab or hall, plus one of each type of equipment, per period. Admins have no limit. |
 | "You can only free bookings you made yourself" | Ask the person who booked it, or an admin. A timetabled class can be freed by its student reps, its faculty member or an admin. |
-| "Hall already booked for this time slot" | An accepted request overlaps. Pick another time. |
+| "… is already booked for this time" | A class, booking or event overlaps. Pick another time. |
+| "… needs the administrator's approval" | Student reps request halls from Class Timetable: choose the hall and send the request. |
 | "Your account has no class yet" on Class Timetable | The admin sets the rep's program, year and batch under Users → Edit. |
 | "No current semester" on Class Timetable | The admin adds the semester's dates under Academic Setup. |
 | "… is already taken in this period by …" | Another class has that room or faculty member then. Choose another, or ask that class's reps. |
 | A class doesn't appear on a date | Check that the date is inside the semester, isn't a holiday, and that the class wasn't freed (Class Timetable → the class → Free a date). |
 | The server logs "This database still has data from before class timetables" | Run the migration in [MIGRATION.md](MIGRATION.md). |
+| Earlier hall bookings are missing, and the server logs "Earlier hall bookings and requests are not shown yet" | Run `migrate-event-bookings.js` ([MIGRATION.md](MIGRATION.md#event-bookings)). |
 
 ## The server's clock
 

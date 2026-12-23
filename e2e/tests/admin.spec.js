@@ -75,10 +75,10 @@ test.describe('User management', () => {
 
   test('deleting a user releases their future bookings but keeps history', async ({ page }) => {
     const admin = await adminToken()
-    await must(admin, 'POST', '/register', { userId: 'leaver', name: 'L. Eaver', password: PASSWORD, role: 'csea', email: 'leaver@example.test' })
-    await must(await tokenOf('leaver'), 'POST', '/bookings', { date: day(2), periodNo: 6, facilityName: 'P2', type: 'projector' })
+    await must(admin, 'POST', '/register', { userId: 'leaver', name: 'L. Eaver', password: PASSWORD, role: 'faculty', email: 'leaver@example.test' })
+    await must(await tokenOf('leaver'), 'POST', '/bookings', { date: day(2), periodNo: 6, facilityName: 'P2' })
 
-    await signIn(page, 'e2eadmin', '/projectors')
+    await signIn(page, 'e2eadmin', '/book/projector')
     await pickDate(page, day(2))
     await expect(gridCell(page, 'P2', 6)).toContainText('L. Eaver')
 
@@ -90,7 +90,7 @@ test.describe('User management', () => {
     await expect(toast(page, /leaver/)).toBeVisible()
     await expect(userRow(page, 'leaver')).toHaveCount(0)
 
-    await page.goto('/projectors')
+    await page.goto('/book/projector')
     await pickDate(page, day(2))
     await expect(gridCell(page, 'P2', 6)).not.toContainText('Eaver')
     await expect(page.getByRole('button', { name: /Free P2 period 6/ })).toHaveCount(0)
@@ -120,7 +120,7 @@ test.describe('Passwords (Q14)', () => {
     await expect(toast(page, 'New password set for pwuser')).toBeVisible()
 
     // The user's next request ends the old session and says why.
-    await user.getByRole('navigation', { name: 'Main menu' }).getByRole('link', { name: 'My Hall Bookings' }).click()
+    await user.getByRole('navigation', { name: 'Main menu' }).getByRole('link', { name: 'My Event Bookings' }).click()
     await expect(user.getByRole('alert')).toContainText('Your password was changed')
     await user.getByLabel('User ID').fill('pwuser')
     await user.getByLabel('Password').fill('Reset-456')
@@ -164,14 +164,14 @@ test.describe('Facilities', () => {
     }
 
     const fac = await newUserPage(browser)
-    await signIn(fac, 'fac1', '/labs')
+    await signIn(fac, 'fac1', '/book/lab')
     await expect(fac.getByRole('row', { name: /^CS Lab 2\b/ })).toContainText('36 seats')
     await page.getByRole('button', { name: 'Stop bookings for P2' }).click()
     await expect(page.getByRole('button', { name: 'Allow bookings for P2' })).toBeVisible()
-    await fac.goto('/projectors')
+    await fac.goto('/book/projector')
     await expect(fac.getByRole('row', { name: /^P1\b/ })).toBeVisible()
     await expect(fac.getByRole('row', { name: /^P2\b/ })).toHaveCount(0)
-    expect((await call(await tokenOf('fac1'), 'POST', '/bookings', { date: day(1), periodNo: 8, facilityName: 'P2', type: 'projector' })).status).toBe(404)
+    expect((await call(await tokenOf('fac1'), 'POST', '/bookings', { date: day(1), periodNo: 8, facilityName: 'P2' })).status).toBe(404)
     await page.getByRole('button', { name: 'Allow bookings for P2' }).click()
     await fac.context().close()
   })
@@ -203,15 +203,16 @@ test.describe('Facilities', () => {
 })
 
 test.describe('Facility types', () => {
-  test('a type the admin adds gets its own page, where people book it', async ({ page, browser }) => {
+  test('a type the admin adds can be booked at once; the admin menu stays the same', async ({ page, browser }) => {
     await signIn(page, 'e2eadmin', '/facilities')
     await page.getByRole('tab', { name: 'Facility types' }).click()
     const panel = page.getByRole('tabpanel')
     await panel.getByLabel('Name').fill('Smart Board')
-    await panel.getByLabel('How it is booked').selectOption('equipment')
+    await panel.getByLabel('Kind').selectOption('equipment')
     await panel.getByRole('button', { name: 'Add facility type' }).click()
     const menu = p => p.getByRole('navigation', { name: 'Main menu' })
-    await expect(menu(page).getByRole('link', { name: 'Smart Board' })).toBeVisible()
+    await expect(panel.getByRole('button', { name: 'Delete Smart Board' })).toBeVisible()
+    await expect(menu(page).getByRole('link', { name: 'Smart Board' })).toHaveCount(0)
 
     await page.getByRole('tab', { name: 'Facilities', exact: true }).click()
     await panel.getByRole('combobox', { name: 'Type' }).selectOption({ label: 'Smart Board' })
@@ -220,16 +221,17 @@ test.describe('Facility types', () => {
     await panel.getByRole('button', { name: 'Add facility' }).click()
     await expect(page.getByRole('button', { name: 'Edit SB 1' })).toBeVisible()
 
-    const csea = await newUserPage(browser)
-    await signIn(csea, 'csea1')
-    await menu(csea).getByRole('link', { name: 'Smart Board' }).click()
-    await expect(csea.getByRole('heading', { level: 1, name: 'Smart Board' })).toBeVisible()
-    await pickDate(csea, day(2))
-    await csea.getByRole('button', { name: 'Book SB 1 period 4' }).click()
-    await expect(gridCell(csea, 'SB 1', 4)).toContainText('Ravi Menon')
-    await csea.context().close()
+    const fac = await newUserPage(browser)
+    await signIn(fac, 'fac1')
+    await menu(fac).getByRole('button', { name: 'Academic Booking' }).click()
+    await menu(fac).getByRole('link', { name: 'Smart Board' }).click()
+    await expect(fac.getByRole('heading', { level: 1, name: 'Academic Booking · Smart Board' })).toBeVisible()
+    await pickDate(fac, day(2))
+    await fac.getByRole('button', { name: 'Book SB 1 period 4' }).click()
+    await expect(gridCell(fac, 'SB 1', 4)).toContainText('Dr. Meena')
+    await fac.context().close()
 
-    // A type in use stays; once nothing uses it, deleting it takes its page out of the menu.
+    // A type in use stays; once nothing uses it, deleting it takes it off the booking pages.
     const deleteType = async () => {
       await page.getByRole('tab', { name: 'Facility types' }).click()
       await page.getByRole('button', { name: 'Delete Smart Board' }).click()
@@ -237,7 +239,8 @@ test.describe('Facility types', () => {
     }
     await deleteType()
     await expect(toast(page, /Smart Board.*can't be deleted/)).toBeVisible()
-    await menu(page).getByRole('link', { name: 'Smart Board' }).click()
+    await menu(page).getByRole('link', { name: 'Facility Bookings' }).click()
+    await page.getByRole('group', { name: 'Facility type' }).getByRole('button', { name: 'Smart Board' }).click()
     await pickDate(page, day(2))
     await page.getByRole('button', { name: 'Free SB 1 period 4' }).click()
     await confirmDialog(page, 'Free')
@@ -247,7 +250,8 @@ test.describe('Facility types', () => {
     await confirmDialog(page, 'Delete')
     await expect(toast(page, 'SB 1 deleted.')).toBeVisible()
     await deleteType()
-    await expect(menu(page).getByRole('link', { name: 'Smart Board' })).toHaveCount(0)
+    await menu(page).getByRole('link', { name: 'Facility Bookings' }).click()
+    await expect(page.getByRole('group', { name: 'Facility type' }).getByRole('button')).toHaveText(['Classrooms', 'Labs', 'Projectors', 'Seminar Halls'])
   })
 })
 
@@ -296,9 +300,9 @@ test.describe('Academic setup', () => {
     await expect(toast(page, /holiday/i)).toBeVisible()
     await expect(page.getByText('Founders Day').first()).toBeVisible()
 
-    await signIn(page, 'fac1', '/classrooms')
+    await signIn(page, 'fac1', '/book/room')
     await showMonth(page, holiday)
     await expect(page.getByRole('option', { name: dayLabel(holiday, 'Not available') })).toBeVisible()
-    expect((await call(await tokenOf('fac1'), 'POST', '/bookings', { date: holiday, periodNo: 2, facilityName: 'KP103', type: 'room' })).status).toBe(400)
+    expect((await call(await tokenOf('fac1'), 'POST', '/bookings', { date: holiday, periodNo: 2, facilityName: 'KP103' })).status).toBe(400)
   })
 })

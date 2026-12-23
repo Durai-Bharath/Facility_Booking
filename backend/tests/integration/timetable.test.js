@@ -3,7 +3,6 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import request from 'supertest';
 import { startTestDatabase, clearDatabase, buildTestApp, createCampus, cjsRequire, freezeTime, unfreezeTime } from '../helpers/testApp.js';
 
-const ClassCancellation = cjsRequire('../../src/models/ClassCancellation');
 const TimetableEntry = cjsRequire('../../src/models/TimetableEntry');
 
 const WED = '2026-12-23';
@@ -32,7 +31,7 @@ const add = (userId, fields) => call(userId, 'post', '/timetable/entries', {
 });
 const free = (userId, id, date = WED) => call(userId, 'post', `/timetable/entries/${id}/free`, { date });
 const restore = (userId, id, date = WED) => call(userId, 'post', `/timetable/entries/${id}/restore`, { date });
-const book = (userId, fields) => call(userId, 'post', '/bookings', { date: WED, periodNo: 4, facilityName: 'R1', type: 'room', ...fields });
+const book = (userId, fields) => call(userId, 'post', '/bookings', { date: WED, periodNo: 4, facilityName: 'R1', ...fields });
 const added = async (userId, fields) => (await add(userId, fields).expect(201)).body;
 
 describe('building a class timetable', () => {
@@ -83,12 +82,12 @@ describe('building a class timetable', () => {
     const { entry: a } = await added('repP1');
     await added('repP1', { courseCode: 'CS102', facultyId: 'fac2', facilityName: 'R2' });
     await free('repP1', a._id).expect(200);
-    await book('csea1').expect(201);
-    expect((await book('csea1', { facilityName: 'R2' })).status).toBe(409);
+    await book('admin1').expect(201);
+    expect((await book('admin1', { facilityName: 'R2' })).status).toBe(409);
   });
 
   it('accepts only listed courses, registered faculty and bookable rooms or labs, in a semester that has not ended', async () => {
-    for (const bad of [{ courseCode: 'XX999' }, { facultyId: 'csea1' }, { facilityName: 'P1' }, { facilityName: 'H1' }, { day: 6 }, { periodNo: 9 }]) {
+    for (const bad of [{ courseCode: 'XX999' }, { facultyId: 'csea1' }, { facilityName: 'P1' }, { equipment: ['R2'] }, { equipment: ['P1', 'P1'] }, { day: 6 }, { periodNo: 9 }]) {
       expect((await add('repP1', bad)).status).toBe(400);
     }
     const old = await cjsRequire('../../src/models/Semester').create({ name: 'Old', startDate: '2026-07-01', endDate: '2026-11-30' });
@@ -101,9 +100,10 @@ describe('building a class timetable', () => {
     const options = (await call('repQ1', 'get', path).expect(200)).body;
     expect(options.courses.map((c) => c.code)).toEqual(['CS101', 'CS102']);
     expect(options.places).toEqual([
-      { name: 'LAB1', type: 'lab', capacity: 30, usedBy: null },
-      { name: 'R1', type: 'room', capacity: 60, usedBy: 'BE CSE · Year 2 · Batch P' },
-      { name: 'R2', type: 'room', capacity: 40, usedBy: null },
+      { name: 'H1', type: 'hall', typeName: 'Seminar hall', kind: 'hall', capacity: 120, usedBy: null, pending: 0 },
+      { name: 'LAB1', type: 'lab', typeName: 'Laboratory', kind: 'place', capacity: 30, usedBy: null, pending: 0 },
+      { name: 'R1', type: 'room', typeName: 'Classroom', kind: 'place', capacity: 60, usedBy: 'BE CSE · Year 2 · Batch P', pending: 0 },
+      { name: 'R2', type: 'room', typeName: 'Classroom', kind: 'place', capacity: 40, usedBy: null, pending: 0 },
     ]);
     expect(options.faculty).toEqual([
       { userId: 'fac2', name: 'Dr. Jane Roe', usedBy: null },
@@ -124,14 +124,14 @@ describe('freeing one date', () => {
       await restore(userId, entry._id).expect(200);
     }
     await free('fac1', entry._id).expect(200);
-    await book('csea1').expect(201);
-    expect((await book('csea1', { date: NEXT_WED })).status).toBe(409);
+    await book('admin1').expect(201);
+    expect((await book('admin1', { date: NEXT_WED })).status).toBe(409);
   });
 
   it('cannot be restored once someone else booked the room', async () => {
     const { entry } = await added('repP1');
     await free('fac1', entry._id).expect(200);
-    await book('csea1').expect(201);
+    await book('admin1').expect(201);
     expect((await restore('repP1', entry._id)).body.error).toMatch(/booked by someone else/);
   });
 
@@ -157,32 +157,64 @@ describe('freeing one date', () => {
 
 describe('a class added over existing bookings', () => {
   it('gives way on the booked dates, and gets the room back when the booking is freed', async () => {
-    const { id } = (await book('csea1').expect(201)).body;
+    const { id } = (await book('admin1').expect(201)).body;
     const { entry, keptBookings } = await added('repP1');
-    expect(keptBookings).toEqual([{ facilityName: 'R1', date: WED, periodNo: 4, bookedBy: 'csea1' }]);
+    expect(keptBookings).toEqual([{ facilityName: 'R1', date: WED, startTime: '11:25', endTime: '12:15', bookedBy: 'admin1' }]);
     const today = async () => (await call('repP1', 'get', `/my-day?date=${WED}`)).body.items[0].status;
     expect(await today()).toBe('booked');
-    await call('csea1', 'delete', `/bookings/${id}`).expect(200);
+    await call('admin1', 'delete', `/bookings/${id}`).expect(200);
     expect(await today()).toBe('on');
-    expect((await book('csea1')).status).toBe(409);
+    expect((await book('admin1')).status).toBe(409);
     expect(entry.facilityName).toBe('R1');
   });
 
-  it('moving the class to another room clears the dates it gave way on', async () => {
-    await book('csea1').expect(201);
+  it('moving the class to another room gives it back the dates it had given way on', async () => {
+    await book('admin1').expect(201);
     const { entry } = await added('repP1');
-    expect(await ClassCancellation.countDocuments()).toBe(1);
+    const first = async () => (await call('repP1', 'get', `/timetable/entries/${entry._id}/dates`)).body[0];
+    expect(await first()).toEqual({ date: WED, status: 'booked' });
     await call('repP1', 'put', `/timetable/entries/${entry._id}`, { courseCode: 'CS101', facultyId: 'fac1', facilityName: 'R2' }).expect(200);
-    expect(await ClassCancellation.countDocuments()).toBe(0);
+    expect(await first()).toEqual({ date: WED, status: 'on' });
   });
 
   it('extending the semester keeps bookings made on the added dates', async () => {
     const shorter = { name: 'Even 2026-27', startDate: '2026-12-14', endDate: '2026-12-25' };
     await call('admin1', 'put', `/semesters/${campus.semester._id}`, shorter).expect(200);
     await added('repP1');
-    await book('csea1', { date: NEXT_WED }).expect(201);
+    await book('admin1', { date: NEXT_WED }).expect(201);
     await call('admin1', 'put', `/semesters/${campus.semester._id}`, { ...shorter, endDate: '2027-04-30' }).expect(200);
     const { R1 } = (await call('admin1', 'get', `/admin/usage-status?date=${NEXT_WED}`)).body;
     expect(R1.usage.map((u) => u.kind)).toEqual(['booking']);
   });
+});
+
+describe('equipment in a weekly class', () => {
+  it('is reserved with the room, clashes like one, and is released with the class', async () => {
+    const { entry } = await added('repP1', { equipment: ['P1'] });
+    const clash = await add('repQ1', { facultyId: 'fac2', facilityName: 'R2', equipment: ['P1'] }).expect(409);
+    expect(clash.body.error).toBe('P1 is already taken in this period by BE CSE · Year 2 · Batch P (CS101)');
+    expect((await book('fac2', { facilityName: 'P1' })).status).toBe(409);
+    const day = (await call('admin1', 'get', `/admin/usage-status?date=${WED}`)).body;
+    expect([day.R1.usage[0].courseCode, day.P1.usage[0].courseCode]).toEqual(['CS101', 'CS101']);
+    await free('repP1', entry._id).expect(200);
+    await book('fac2', { facilityName: 'P1' }).expect(201);
+  });
+
+  it('two classes without equipment never clash over it, and a booked projector does not cancel the class', async () => {
+    await book('admin1', { facilityName: 'P1' }).expect(201);
+    const { entry } = await added('repP1', { equipment: ['P1'] });
+    await added('repQ1', { facultyId: 'fac2', facilityName: 'R2' });
+    await added('repQ1', { facultyId: 'fac2', facilityName: 'R2', periodNo: 5 });
+    await added('repP1', { facultyId: 'fac1', periodNo: 5 });
+    expect((await call('repP1', 'get', `/timetable/entries/${entry._id}/dates`)).body[0].status).toBe('on');
+  });
+});
+
+it('a rep cannot put a hall in the timetable; the admin can, and the rep keeps it when editing', async () => {
+  expect((await add('repP1', { facilityName: 'H1' })).status).toBe(403);
+  const { entry } = await added('admin1', { classKey: campus.classP, facilityName: 'H1' });
+  const change = (facilityName) => call('repP1', 'put', `/timetable/entries/${entry._id}`, { courseCode: 'CS102', facultyId: 'fac2', facilityName });
+  await change('H1').expect(200);
+  await change('R1').expect(200);
+  expect((await change('H1')).status).toBe(403);
 });

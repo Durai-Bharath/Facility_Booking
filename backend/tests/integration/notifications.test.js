@@ -44,47 +44,64 @@ async function sent() {
   sendMail.mockClear();
   return Object.assign(list.map((m) => `${m.to.split('@')[0]}: ${m.subject.split(':')[0]}`).sort(), { messages: list });
 }
-const hall = (userId, fields = {}) => {
-  const req = request(app).post('/api/hall-request').set(campus.as(userId))
-    .field({ hallName: 'H1', date: WED, startTime: '10:00', endTime: '11:00', eventName: 'Talk', ...fields });
-  return (userId.startsWith('fac') ? req : req.attach('pdf', PDF, { filename: 'a.pdf', contentType: 'application/pdf' })).expect(200);
+const hall = (userId, fields = {}, auth = campus.as(userId)) => {
+  const req = request(app).post('/api/event-bookings').set(auth)
+    .field({ facilityName: 'H1', date: WED, startTime: '10:00', endTime: '11:00', eventName: 'Talk', ...fields });
+  return req.attach('pdf', PDF, { filename: 'a.pdf', contentType: 'application/pdf' }).expect(201);
 };
-const pendingId = async (eventName) => (await call('admin1', 'get', '/hall-requests')).body.find((r) => r.eventName === eventName)._id;
-const decide = async (eventName, status) => call('admin1', 'post', `/hall-requests/${await pendingId(eventName)}/status`, { status }).expect(200);
+const pendingId = async (eventName) => (await call('admin1', 'get', '/requests')).body.find((r) => r.eventName === eventName)._id;
+const decide = async (eventName, status) => call('admin1', 'post', `/requests/${await pendingId(eventName)}/status`, { status }).expect(200);
 const addClass = async () => (await call('repP1', 'post', '/timetable/entries', {
   semesterId: campus.semester._id, day: 3, periodNo: 4, courseCode: 'CS101', facultyId: 'fac1', facilityName: 'R1',
 }).expect(201)).body.entry._id;
 
-describe('halls', () => {
+describe('events', () => {
   it('a request goes to the admins; the decision goes to the requester', async () => {
     await hall('csea1');
     const asked = await sent();
-    expect(asked).toEqual(expect.arrayContaining(['admin1: Hall request waiting']));
+    expect(asked).toEqual(expect.arrayContaining(['admin1: Request waiting']));
     expect(asked).toHaveLength(1);
     expect(asked.messages[0].text).toMatch(/Requested by: csea1/);
     await decide('Talk', 'accepted');
     const accepted = await sent();
-    expect([...accepted]).toEqual(['csea1: Hall booking confirmed']);
+    expect([...accepted]).toEqual(['csea1: Booking confirmed']);
     expect(accepted.messages[0].attachments[0].content.subarray(0, 4).toString()).toBe('%PDF');
 
-    await hall('repP1', { startTime: '12:00', endTime: '13:00', eventName: 'Quiz' });
+    await hall('csea1', { startTime: '12:00', endTime: '13:00', eventName: 'Quiz' });
     await sent();
     await decide('Quiz', 'rejected');
-    expect([...(await sent())]).toEqual(['repP1: Hall request rejected']);
+    expect([...(await sent())]).toEqual(['csea1: Request rejected']);
   });
 
   it('a faculty booking confirms to them and tells everyone it displaced', async () => {
     await hall('csea1');
-    await hall('repP1', { startTime: '10:30', endTime: '11:30', eventName: 'Quiz' });
+    await createUser({ userId: 'csea2', role: 'csea', email: 'csea2@campus.edu' });
+    const { token } = (await request(app).post('/api/login').send({ userId: 'csea2', password: 'Passw0rd!' })).body;
+    await hall('csea2', { startTime: '10:30', endTime: '11:30', eventName: 'Quiz' }, { Authorization: `Bearer ${token}` });
     await sent();
     await hall('fac1', { eventName: 'Lecture' });
     const result = await sent();
-    expect([...result]).toEqual(['csea1: Hall request rejected', 'fac1: Hall booking confirmed', 'repP1: Hall request rejected']);
+    expect([...result]).toEqual(['csea1: Request rejected', 'csea2: Request rejected', 'fac1: Booking confirmed']);
     expect(result.messages.find((m) => m.to.startsWith('csea1')).text).toMatch(/booked by someone else/);
 
-    const { message } = (await call('admin1', 'post', '/admin/free-slot-hall', { hallName: 'H1', date: WED, startTime: '10:00', endTime: '11:00', userId: 'fac1' }).expect(200)).body;
-    expect(message).toMatch(/being emailed/);
-    expect([...(await sent())]).toEqual(['fac1: Hall booking cancelled']);
+    await decide('Lecture', 'withdrawn');
+    expect([...(await sent())]).toEqual(['fac1: Booking cancelled']);
+  });
+});
+
+describe('class requests', () => {
+  it('go to the admins with the class; accepting tells the rep, and a direct booking overrides a pending one', async () => {
+    const ask = (periodNo) => call('repP1', 'post', '/class-requests', { date: WED, periodNo, courseCode: 'CS101', facultyId: 'fac1', facilityName: 'H1' }).expect(201);
+    const { id } = (await ask(1)).body;
+    const asked = await sent();
+    expect([...asked]).toEqual(['admin1: Request waiting']);
+    expect(asked.messages[0].text).toMatch(/Course: CS101 DBMS\nClass: BE CSE · Year 2 · Batch P\nFaculty: Dr. John Doe\nFacility: H1/);
+    await call('admin1', 'post', `/requests/${id}/status`, { status: 'accepted' }).expect(200);
+    expect([...(await sent())]).toEqual(['repP1: Request accepted']);
+    await ask(2);
+    await sent();
+    await call('fac2', 'post', '/bookings', { date: WED, periodNo: 2, facilityName: 'H1' }).expect(201);
+    expect([...(await sent())]).toEqual(['repP1: Request rejected']);
   });
 });
 
@@ -103,21 +120,21 @@ describe('classes and bookings', () => {
   });
 
   it('a booking freed by the admin tells the booker; one freed by the booker tells nobody', async () => {
-    const book = async () => (await call('csea1', 'post', '/bookings', { date: WED, periodNo: 1, facilityName: 'R1', type: 'room' }).expect(201)).body.id;
-    await call('csea1', 'delete', `/bookings/${await book()}`).expect(200);
+    const book = async () => (await call('fac2', 'post', '/bookings', { date: WED, periodNo: 1, facilityName: 'R1' }).expect(201)).body.id;
+    await call('fac2', 'delete', `/bookings/${await book()}`).expect(200);
     expect([...(await sent())]).toEqual([]);
     await call('admin1', 'delete', `/bookings/${await book()}`).expect(200);
-    expect([...(await sent())]).toEqual(['csea1: Booking cancelled']);
+    expect([...(await sent())]).toEqual(['fac2: Booking cancelled']);
   });
 
   it('a holiday tells the people with bookings that day, one message each', async () => {
-    for (const periodNo of [1, 2]) await call('csea1', 'post', '/bookings', { date: WED, periodNo, facilityName: 'R1', type: 'room' }).expect(201);
+    for (const periodNo of [1, 2]) await call('fac2', 'post', '/bookings', { date: WED, periodNo, facilityName: 'R1' }).expect(201);
     await hall('fac1');
     await sent();
     await call('admin1', 'post', '/admin/holidays', { dates: [WED, '2026-12-24'], label: 'Founders Day' }).expect(200);
     const result = await sent();
     expect(result).toHaveLength(2);
-    const csea = result.messages.find((m) => m.to.startsWith('csea1'));
+    const csea = result.messages.find((m) => m.to.startsWith('fac2'));
     expect(csea.subject).toMatch(/^Holiday on Wed, 23 Dec/);
     expect(csea.text).toMatch(/Founders Day[\s\S]*Period 1[\s\S]*Period 2[\s\S]*not been cancelled/);
   });
@@ -250,7 +267,7 @@ describe('sending', () => {
   });
 
   it('escapes what people typed in the HTML body', () => {
-    const { html, text } = render(templates.hallRejected({ eventName: '<img src=x onerror=1>', hallName: 'H1', date: WED, startTime: '10:00', endTime: '11:00' }), 'https://app.example');
+    const { html, text } = render(templates.requestRejected({ purpose: 'event', eventName: '<img src=x onerror=1>', facilityName: 'H1', date: WED, startTime: '10:00', endTime: '11:00' }), 'https://app.example');
     expect(html).not.toContain('<img');
     expect(html).toContain('&lt;img');
     expect(text).toContain('<img src=x onerror=1>');

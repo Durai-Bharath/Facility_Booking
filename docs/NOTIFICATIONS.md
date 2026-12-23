@@ -1,20 +1,20 @@
 # Email notifications
 
-The app emails people when something happens that they need to know about and didn't do themselves. Bookings that people make themselves are confirmed on screen, not by email, except halls, which come with a receipt.
+The app emails people when something happens that they need to know about and didn't do themselves. Bookings that people make themselves are confirmed on screen, not by email, except events, which come with a receipt.
 
 ## Who is told about what
 
 | Event | Who gets an email |
 |---|---|
-| CSEA or a student rep requests a hall | Every admin |
-| The admin accepts a request | The requester, with the PDF receipt |
-| Faculty book a hall directly | The faculty member, with the PDF receipt |
+| CSEA requests a facility for an event, or a student rep requests a hall for a class | Every admin |
+| The admin accepts a request | The requester, with the PDF receipt for an event |
+| Faculty book a facility for an event | The faculty member, with the PDF receipt |
 | The admin rejects a request | The requester |
 | A request is rejected automatically, because its time was booked | The requester |
-| The admin withdraws a hall booking or request | The person who made it |
-| The admin frees a room, lab or projector booking | The person who booked it |
+| The admin cancels an event | The person who made it |
+| Someone else frees a booking: the admin, or the faculty member of a rep's extra class | The person who booked it |
 | A class is freed for one date, or restored | Its faculty member and all reps of the class, except the person who did it |
-| A date is marked as a holiday | Everyone with a booking or open hall request on that date |
+| A date is marked as a holiday | Everyone with a booking, event or open request on that date |
 | Someone chooses **Forgot password?** for an account | The account's owner, with a one-time reset link |
 | An account is created (single or bulk) | The new user, with their user ID |
 | A password is changed by its owner, or reset by the admin | The account's owner |

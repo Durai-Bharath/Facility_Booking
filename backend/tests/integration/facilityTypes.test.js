@@ -71,16 +71,16 @@ describe('booking added types', () => {
   it('a place counts as your one room, and can be used in class timetables', async () => {
     await addType('Tutorial Room', 'place').expect(201);
     await addFacility('T1', 'tutorial-room', 20).expect(201);
-    await book('csea1', 'T1', 'tutorial-room').expect(201);
-    expect((await book('csea1', 'R1', 'room')).status).toBe(409);
+    await book('fac2', 'T1', 'tutorial-room').expect(201);
+    expect((await book('fac2', 'R1', 'room')).status).toBe(409);
 
     const at = `semesterId=${campus.semester._id}&day=3&periodNo=5`;
     const { places } = (await call('admin1', 'get', `/timetable/options?${at}`).expect(200)).body;
-    expect(places.map((p) => p.name)).toEqual(['LAB1', 'R1', 'R2', 'T1']);
+    expect(places.map((p) => p.name)).toEqual(['H1', 'LAB1', 'R1', 'R2', 'T1']);
     await call('admin1', 'post', '/timetable/entries', {
       semesterId: campus.semester._id, classKey: campus.classP, day: 3, periodNo: 5, courseCode: 'CS101', facultyId: 'fac1', facilityName: 'T1',
     }).expect(201);
-    expect((await book('csea1', 'T1', 'tutorial-room', 5)).status).toBe(409);
+    expect((await book('fac2', 'T1', 'tutorial-room', 5)).status).toBe(409);
   });
 
   it('equipment is one of each type per period, next to a room', async () => {
@@ -93,15 +93,16 @@ describe('booking added types', () => {
     expect((await book('fac1', 'SB2', 'smart-board')).body.error).toBe('You already have a smart board in this period');
   });
 
-  it('a hall is booked for a time range: directly by faculty, by request for others', async () => {
-    await addType('Conference Hall', 'hall').expect(201);
-    const hall = (await addFacility('C1', 'conference-hall', 50).expect(201)).body;
-    expect((await book('fac1', 'C1', 'conference-hall')).body.error).toMatch(/time range/);
-    const send = (userId) => request(app).post('/api/hall-request').set(campus.as(userId))
-      .field({ hallName: 'C1', date: WED, startTime: '10:00', endTime: '11:00', eventName: 'Talk' });
-    expect((await send('csea1')).body.error).toMatch(/PDF is required/);
-    expect((await send('fac1').expect(200)).body.status).toBe('accepted');
-    expect((await call('csea1', 'get', `/admin/usage-status?date=${WED}`)).body.C1.type).toBe('conference-hall');
-    expect((await call('admin1', 'delete', `/facilities/${hall._id}`)).body.code).toBe('FACILITY_IN_USE');
+  it('any added type can be booked for an event; CSEA needs approval', async () => {
+    await addType('Smart Board', 'equipment').expect(201);
+    const board = (await addFacility('SB1', 'smart-board').expect(201)).body;
+    const send = (userId, startTime, endTime) => request(app).post('/api/event-bookings').set(campus.as(userId))
+      .field({ facilityName: 'SB1', date: WED, startTime, endTime, eventName: 'Talk' })
+      .attach('pdf', Buffer.from('%PDF-1.4'), { filename: 'a.pdf', contentType: 'application/pdf' }).expect(201);
+    expect((await send('csea1', '12:00', '13:00')).body.status).toBe('pending');
+    expect((await send('fac1', '10:00', '11:00')).body.status).toBe('accepted');
+    const { SB1 } = (await call('csea1', 'get', `/admin/usage-status?date=${WED}`)).body;
+    expect(SB1.usage[0]).toMatchObject({ kind: 'event', type: 'smart-board' });
+    expect((await call('admin1', 'delete', `/facilities/${board._id}`)).body.code).toBe('FACILITY_IN_USE');
   });
 });

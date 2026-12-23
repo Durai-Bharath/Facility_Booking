@@ -6,16 +6,16 @@ import MessagesPage from './MessagesPage'
 import * as requestsApi from './api'
 
 vi.mock('./api', () => ({
-  getMyHallRequests: vi.fn(),
+  getMyRequests: vi.fn(),
   withdrawRequest: vi.fn(),
 }))
 
 const FUTURE = '2999-01-04'
-const hall = { _id: 'h1', hallName: 'Seminar Hall', date: FUTURE, startTime: '10:00', endTime: '11:00', eventName: 'Talk', status: 'pending', bookedAt: '2026-12-01T10:00:00Z' }
-const other = { _id: 'h2', hallName: 'Main Hall', date: FUTURE, startTime: '14:00', endTime: '16:00', eventName: 'Fest', status: 'rejected', bookedAt: '2026-12-02T10:00:00Z' }
+const hall = { _id: 'h1', purpose: 'event', facilityName: 'Seminar Hall', date: FUTURE, startTime: '10:00', endTime: '11:00', eventName: 'Talk', status: 'pending', bookedAt: '2026-12-01T10:00:00Z' }
+const other = { _id: 'h2', purpose: 'event', facilityName: 'Main Hall', date: FUTURE, startTime: '14:00', endTime: '16:00', eventName: 'Fest', status: 'rejected', bookedAt: '2026-12-02T10:00:00Z' }
 
 beforeEach(() => {
-  requestsApi.getMyHallRequests.mockResolvedValue([other, hall])
+  requestsApi.getMyRequests.mockResolvedValue([other, hall])
 })
 
 describe('Messages page', () => {
@@ -25,6 +25,17 @@ describe('Messages page', () => {
     expect(items[0]).toHaveTextContent('Main Hall')
     expect(items[1]).toHaveTextContent('Seminar Hall')
     expect(screen.getByRole('heading', { level: 1, name: 'My Requests' })).toBeInTheDocument()
+  })
+
+  it('shows class requests with their period; an accepted one is managed in the timetable', async () => {
+    const cls = { purpose: 'class', facilityName: 'Main Hall', weekly: true, day: 1, periodNo: 1, startTime: '08:30', endTime: '09:20', courseCode: 'CS101', courseName: 'DBMS', classLabel: 'BE CSE · Year 2 · Batch P', bookedAt: '2026-12-02T10:00:00Z' }
+    requestsApi.getMyRequests.mockResolvedValue([{ ...cls, _id: 'c1', status: 'pending' }, { ...cls, _id: 'c2', status: 'accepted' }])
+    renderPage(<MessagesPage />, { user: { userId: 'rep1', role: 'student_rep' } })
+    const [waiting, accepted] = await screen.findAllByRole('listitem')
+    expect(waiting).toHaveTextContent('CS101 DBMS (BE CSE · Year 2 · Batch P)Main Hall · Every Monday, P1, 08:30–09:20')
+    expect(within(waiting).getByRole('button', { name: 'Withdraw' })).toBeInTheDocument()
+    expect(within(accepted).queryByRole('button')).not.toBeInTheDocument()
+    expect(within(accepted).getByRole('link', { name: 'class timetable' })).toHaveAttribute('href', '/timetable')
   })
 
   it('filters by status', async () => {
@@ -46,7 +57,7 @@ describe('Messages page', () => {
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(requestsApi.withdrawRequest).not.toHaveBeenCalled()
 
-    requestsApi.getMyHallRequests.mockResolvedValue([{ ...hall, status: 'withdrawn' }])
+    requestsApi.getMyRequests.mockResolvedValue([{ ...hall, status: 'withdrawn' }])
     await user.click(within(card).getByRole('button', { name: 'Withdraw' }))
     await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Withdraw' }))
     expect(requestsApi.withdrawRequest).toHaveBeenCalledWith('h1')
@@ -56,7 +67,7 @@ describe('Messages page', () => {
 
   it('shows an error with a retry when loading fails', async () => {
     const user = userEvent.setup()
-    requestsApi.getMyHallRequests.mockRejectedValueOnce({ request: {} })
+    requestsApi.getMyRequests.mockRejectedValueOnce({ request: {} })
     renderPage(<MessagesPage />, { user: { userId: 'fac1', role: 'faculty' } })
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not reach the server')
     await user.click(screen.getByRole('button', { name: 'Try again' }))

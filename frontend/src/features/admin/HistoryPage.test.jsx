@@ -6,7 +6,7 @@ import HistoryPage from './HistoryPage'
 import * as adminApi from './api'
 import * as download from '../../lib/download'
 
-vi.mock('./api', () => ({ getBookingHistory: vi.fn(), filterHallRequests: vi.fn() }))
+vi.mock('./api', () => ({ getBookingHistory: vi.fn(), filterRequests: vi.fn() }))
 vi.mock('../booking/api', () => ({ getAllFacilities: vi.fn().mockResolvedValue([{ name: 'KP101', type: 'room' }]) }))
 vi.mock('../../lib/download', () => ({ downloadCSV: vi.fn() }))
 

@@ -17,6 +17,9 @@ async function warnIfNotMigrated() {
   if (oldUsers || (await legacyCollections(db)).length) {
     logger.warn('This database still has data from before class timetables. Run "node scripts/migrate-class-timetables.js" (docs/MIGRATION.md).');
   }
+  if ((await db.listCollections({ name: 'hallrequests' }, { nameOnly: true }).toArray()).length) {
+    logger.warn('Earlier hall bookings and requests are not shown yet. Run "node scripts/migrate-event-bookings.js" (docs/MIGRATION.md).');
+  }
 }
 
 module.exports = { LEGACY_COLLECTIONS, LEGACY_ROLES, legacyCollections, warnIfNotMigrated };

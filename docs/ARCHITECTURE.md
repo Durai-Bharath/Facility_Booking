@@ -29,10 +29,11 @@ app.js            helmet → CORS allow-list → JSON (1 MB) → /health → /ap
 
 | Service | Responsibility |
 |---|---|
-| `services/schedule.js` | What happens on a date: the calendar (holidays, special Saturdays), the semester, and which timetabled classes take place. Worked out on demand; nothing is generated. Also lets existing bookings win over classes added later. |
+| `services/schedule.js` | What happens on a date: the calendar (holidays, special Saturdays), the semester, and which timetabled classes take place. Worked out on demand; nothing is generated. Also the one check whether a facility is taken (`isTaken`), and lets bookings and events win over classes. |
 | `services/timetable.js` | Class timetables: who may edit which class, dropdown choices, clash checks, freeing and restoring one date. |
-| `services/booking.js` | Booking and freeing rooms, labs and projectors: working day, booking closes 5 minutes before the start, the role's window, one place plus one of each type of equipment per period (not for admins). Also the "who uses what" view and My Day. |
-| `services/requests.js` | Halls: direct booking by faculty, requests by CSEA and student reps, and the admin's decision, all under a lock (accepting rejects overlapping pending requests). |
+| `services/booking.js` | Academic bookings, by period, of any facility: working day, booking closes 5 minutes before the start, the role's window, one place plus one of each type of equipment per period (not for admins). Also the "who uses what" view and My Day. |
+| `services/requests.js` | Event bookings (direct, or CSEA's requests), student reps' requests for a hall for a class, and the admin's decision, all under the facility's lock. |
+| `services/pending.js` | Pending requests: counting them for the booking pages, and rejecting those that something else made impossible. |
 | `services/classes.js` | Programs, and classes as program + year + batch. |
 | `services/facilities.js`, `services/accounts.js` | Creating, editing (including renaming everywhere) and guarded deleting of facilities and users. |
 
@@ -40,13 +41,13 @@ app.js            helmet → CORS allow-list → JSON (1 MB) → /health → /ap
 
 **Errors.** Services throw `AppError(status, message)`, and Express 5 passes thrown and rejected errors to `errorHandler`. The handler turns known library errors (validation, duplicate key, upload size, bad JSON) into `4xx` responses, logs anything else, and answers `500 INTERNAL_ERROR`. The client always gets `{ error, code }`.
 
-**Consistency without transactions.** Unique indexes make the database reject a second booking of a slot, and a room or faculty member used by two classes, even when two requests arrive at the same moment. Booking a room and adding a class to it take the same named lock (a `locks` document with a TTL), and so does accepting hall bookings. See [KNOWN_ISSUES.md](KNOWN_ISSUES.md) K7 for what this doesn't cover.
+**Consistency without transactions.** Unique indexes make the database reject a second booking of a slot, and a room or faculty member used by two classes, even when two requests arrive at the same moment. Everything that takes a facility (booking a period, adding a class, booking or accepting an event) holds the same named lock per facility (a `locks` document with a TTL). See [KNOWN_ISSUES.md](KNOWN_ISSUES.md) K7 for what this doesn't cover.
 
 ## Frontend (`frontend/src`)
 
 ```
 main.jsx → App.jsx         BrowserRouter, AuthProvider, FeedbackProvider, ErrorBoundary
-  app/routes.js            every page in one list: path, title, allowed roles, menu entry, home-page summary,
+  app/routes.js            every page in one list: path, title, allowed roles, menu entry or group, home-page summary,
                            lazily loaded component. Menus, guards and the home shortcuts all read it.
   app/AuthProvider.jsx     the signed-in user; sign in and out; reacts to 401s (expired, password changed, removed)
   components/layout/       AppLayout (header, menu drawer on small screens, skip link) and PageHeader
@@ -60,6 +61,7 @@ main.jsx → App.jsx         BrowserRouter, AuthProvider, FeedbackProvider, Erro
 ```
 
 - **Pages load on demand.** Each route's component is a `lazy()` import, so signing in loads about 313 kB of JavaScript. The PDF library loads only when a receipt is downloaded.
+- **The menu doesn't grow with facility types.** `/book/:typeKey` and `/events/:typeKey` serve every type. Faculty get the types as expandable menu groups; admin and CSEA choose the type on the page.
 - **Role checks in the UI follow the server.** `routes.js` lists the roles allowed on each page, and the menu shows only those. The server enforces the same rules ([AUTH.md](AUTH.md)), and the E2E suite checks that each role's menu matches [DECISIONS.md](DECISIONS.md).
 - **Every page goes through the same states.** Data loads through `useApi` → `QueryView`, which shows a spinner, then an error with *Try again*, an empty message, or the content. Actions show a toast; destructive ones ask first in a confirm dialog. Error messages come from the server's `error` text (`lib/errors.js`), never raw technical errors.
 - **Design system:** Tailwind with a small set of tokens and components ([DESIGN_SYSTEM.md](DESIGN_SYSTEM.md)).
@@ -67,15 +69,15 @@ main.jsx → App.jsx         BrowserRouter, AuthProvider, FeedbackProvider, Erro
 ## Data flow for a booking
 
 ```
-Classrooms page ──POST /api/bookings {date, periodNo, facilityName, type}──▶ routes/bookRoutes.js
+Academic Booking ──POST /api/bookings {date, periodNo, facilityName}──▶ routes/bookRoutes.js
    auth → requirePermission('book') → validate(schemas.booking.create)
    └─▶ services/booking.book(user, …)
          working day? at least 5 minutes to the start? within the role's window? facility bookable?
-         user (or their class) already has a room/lab, or a projector, then?
+         user (or their class) already has a room or hall, or equipment of this type, then?
          under the facility's lock:
-           does a timetabled class use it on that date?
+           does a timetabled class or an event use it on that date?
            Reservation.create(...)  ← unique index: a second booking of the slot gets 409
-         write history
+         write history, reject the pending requests this overlaps
 ◀── 201 { message, id } → toast, grid reloads       or   409 { error: "KP101 is already booked for this period" } → toast
 ```
 

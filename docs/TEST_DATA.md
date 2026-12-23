@@ -60,35 +60,41 @@ Every seeded user's password is **`Test@123`**. Emails are `<userId>@example.com
 
 `rep2` freed Batch P's first class on Fri 25 Dec (P1 CS101 in KP101).
 
-## Bookings (8)
+## Academic bookings (8)
 
 | Date | Period | Facility | Booked by |
 |---|---|---|---|
 | Thu 24 Dec | P7 | KP105 and projector P1 | fac1 |
-| Thu 24 Dec | P8 | IT Lab | rep1 (rep2 sees it too) |
+| Thu 24 Dec | P8 | IT Lab | rep1, extra class CS103L with fac1 |
 | Fri 25 Dec | P7 | IT Lab | fac3 |
-| Fri 25 Dec | P8 | KP106 | csea1 |
-| Mon 28 Dec | P6 | KP103 | rep4 (rep5 sees it too) |
-| Tue 29 Dec | P7 | KP105 | csea2 |
+| Fri 25 Dec | P8 | KP106 | fac2 |
+| Mon 28 Dec | P6 | KP103 | rep4, extra class CP502 with fac3 |
+| Tue 29 Dec | P7 | Seminar Hall B | fac4 |
 | Wed 30 Dec | P5 | projector P2 | fac4 |
 
-## Halls (8)
+## Events (8)
 
-| Status | Hall | Date | Time | Event | By |
+| Status | Facility | Date | Time | Event | By |
 |---|---|---|---|---|---|
 | Accepted (booked directly) | Seminar Hall A | Fri 25 Dec | 10:00–12:00 | Guest Lecture on AI | fac1 |
-| Rejected (overlapped fac1's booking) | Seminar Hall A | Fri 25 Dec | 11:00–12:30 | Coding Club Meetup | rep1 |
-| Rejected by the admin | Seminar Hall A | Mon 28 Dec | 15:00–16:30 | Inter-class Quiz | rep3 |
-| Pending | Seminar Hall B | Mon 28 Dec | 14:00–15:00 | CSEA General Meeting | csea1 |
-| Pending | Seminar Hall B | Tue 29 Dec | 09:00–11:00 | ME Orientation | rep4 |
+| Rejected (overlapped fac1's booking) | Seminar Hall A | Fri 25 Dec | 11:00–12:30 | Coding Club Meetup | csea2 |
+| Rejected by the admin | Seminar Hall A | Mon 28 Dec | 15:00–16:30 | Inter-class Quiz | csea1 |
+| Pending | KP106 | Mon 28 Dec | 14:00–15:00 | CSEA General Meeting | csea1 |
+| Pending (competes with the one above) | KP106 | Mon 28 Dec | 14:30–16:00 | Volunteer Briefing | csea2 |
 | Accepted by the admin | Seminar Hall B | Wed 30 Dec | 10:00–12:00 | CSEA Tech Talk | csea1 |
-| Withdrawn | Seminar Hall A | Wed 30 Dec | 10:00–11:00 | Poster Session | csea2 |
-| Accepted (booked directly) | Seminar Hall A | Thu 31 Dec | 13:30–15:30 | Project Review | fac3 |
+| Withdrawn | CS Lab 2 | Wed 30 Dec | 10:00–11:00 | Poster Session | csea2 |
+| Accepted (booked directly) | KP106 | Thu 31 Dec | 13:30–15:30 | Project Review | fac3 |
+
+## Hall requests for classes (2)
+
+- **Accepted:** rep3, every Tuesday P6, CS101 with fac1 in Seminar Hall A. It is in Batch Q's timetable.
+- **Pending:** rep4, Tue 29 Dec P8, CP501 with fac3 in Seminar Hall B.
 
 ## Things to try
 
-- **rep1 → Class Timetable:** choose **+ Add** on Monday P1: KP102 and Dr. Meena Rao are greyed out, because Batch Q has them then. Free one date of a class, then look at Classrooms on that date.
+- **rep1 → Class Timetable:** choose **+ Add** on Monday P1: KP102 and Dr. Meena Rao are greyed out, because Batch Q has them then. Switch to **One date only** for an extra class. Pick a seminar hall and see the button become **Send request**.
 - **rep2:** sees and edits the same timetable as rep1.
-- **fac1 → Daily Timetable or Classrooms:** free a class; its other weeks stay reserved.
-- **fac3 → Halls:** book a hall over csea1's pending request on 28 Dec, and see it rejected.
-- **Admin → Classrooms:** Free appears on every period. **Admin → Manage Facilities:** rename KP101 and see it change in the timetables; deleting it is refused. Under **Facility types**, add one and see its page appear in the menu.
+- **fac1 → Academic Booking → Classrooms**, Mon 28 Dec: KP106 shows "2 pending" in P6. Book it, then sign in as csea1 and csea2: both requests are rejected.
+- **fac3 → Event Booking → Classrooms:** book a room for a time range with a PDF.
+- **csea1 → Request a Facility:** request a lab for an event.
+- **Admin → Requests:** accept rep4's class request, then see it in rep4's Daily Timetable on 29 Dec. **Admin → Facility Bookings:** switch types at the top; Free appears on every period.

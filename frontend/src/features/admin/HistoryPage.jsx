@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
-import { KINDS, typeName, useFacilityTypes } from '../../app/facilityTypes'
+import { typeName, useFacilityTypes } from '../../app/facilityTypes'
 import { formatDate } from '../../lib/campusTime'
+import { requestDate, requestTime, requestTitle } from '../../lib/requests'
 import { WEEKDAY_NAMES, parsePeriodId } from '../../constants/periods'
 import { downloadCSV } from '../../lib/download'
 import { useApi } from '../../hooks/useApi'
@@ -16,7 +17,7 @@ import Tabs from '../../components/ui/Tabs'
 import { SelectField, TextField } from '../../components/ui/Field'
 import { EmptyState, QueryView } from '../../components/ui/States'
 import { getAllFacilities } from '../booking/api'
-import { filterHallRequests, getBookingHistory } from './api'
+import { filterRequests, getBookingHistory } from './api'
 
 const userOf = r => r.userId?.userId || r.userId || ''
 /** "Dr. John Doe (fac1)", or just the user ID when there is no name. */
@@ -28,16 +29,16 @@ function periodInfo(periodId) {
   return parsed ? { periodNo: parsed.periodNo, day: WEEKDAY_NAMES[parsed.day] } : { periodNo: '', day: '' }
 }
 
-/** Booking history and hall-request history, with filters and CSV export. */
-const TABS = [{ key: 'bookings', label: 'Bookings' }, { key: 'halls', label: 'Hall requests' }]
+/** Booking history and request history, with filters and CSV export. */
+const TABS = [{ key: 'bookings', label: 'Bookings by period' }, { key: 'requests', label: 'Events and requests' }]
 
 export default function HistoryPage() {
   const [tab, setTab] = useState('bookings')
   return (
     <div className="mx-auto max-w-6xl">
-      <PageHeader description="Every booking made or freed, and every hall request. Filter, then download as CSV." />
+      <PageHeader description="Every booking made or freed, and every event booking and request. Filter, then download as CSV." />
       <Tabs label="History" tabs={TABS} value={tab} onChange={setTab}>
-        {tab === 'bookings' ? <BookingHistory /> : <HallRequestHistory />}
+        {tab === 'bookings' ? <BookingHistory /> : <RequestHistory />}
       </Tabs>
     </div>
   )
@@ -86,11 +87,10 @@ function BookingHistory() {
   const [name, setName] = useState('')
   const [date, setDate] = useState('')
   const { types } = useFacilityTypes()
-  const byPeriod = types.filter(t => t.kind !== KINDS.HALL)
   const facilities = useApi(getAllFacilities, [])
   const filters = useMemo(() => ({ facilityType: type || undefined, facilityName: name || undefined, date: date || undefined }), [type, name, date])
   const history = usePagedApi(page => getBookingHistory({ ...filters, ...page }), [filters])
-  const names = (facilities.data || []).filter(f => (type ? f.type === type : byPeriod.some(t => t.key === f.type)))
+  const names = (facilities.data || []).filter(f => !type || f.type === type)
 
   const csv = useCsvExport(getBookingHistory, filters, list => downloadCSV(
     ['User', 'Name', 'Period ID', 'Day', 'Period', 'Facility', 'Type', 'Usage Date', 'Status', 'Logged At'],
@@ -123,7 +123,7 @@ function BookingHistory() {
           </>
         )}
       >
-        <SelectField label="Facility type" value={type} onChange={e => { setType(e.target.value); setName('') }} placeholder="All types" options={byPeriod.map(t => ({ value: t.key, label: t.name }))} className="w-40" />
+        <SelectField label="Facility type" value={type} onChange={e => { setType(e.target.value); setName('') }} placeholder="All types" options={types.map(t => ({ value: t.key, label: t.name }))} className="w-40" />
         <SelectField label="Facility" value={name} onChange={e => setName(e.target.value)} placeholder="All facilities" options={names.map(f => ({ value: f.name, label: f.name }))} className="w-44" />
         <TextField label="Usage date" type="date" value={date} onChange={e => setDate(e.target.value)} className="w-44" />
       </Filters>
@@ -145,50 +145,50 @@ function BookingHistory() {
   )
 }
 
-function HallRequestHistory() {
-  const [hallName, setHallName] = useState('')
+function RequestHistory() {
+  const [name, setName] = useState('')
   const [date, setDate] = useState('')
-  const filters = useMemo(() => ({ hallName: hallName.trim() || undefined, date: date || undefined }), [hallName, date])
-  const requests = usePagedApi(page => filterHallRequests({ ...filters, ...page }), [filters])
+  const filters = useMemo(() => ({ facilityName: name.trim() || undefined, date: date || undefined }), [name, date])
+  const requests = usePagedApi(page => filterRequests({ ...filters, ...page }), [filters])
 
-  const csv = useCsvExport(filterHallRequests, filters, list => downloadCSV(
-    ['User', 'Name', 'Hall Name', 'Date', 'Start Time', 'End Time', 'Event', 'Status', 'Requested At'],
-    list.map(r => [r.userId, r.userName, r.hallName, r.date, r.startTime, r.endTime, r.eventName, r.status, formatStamp(r.bookedAt)]),
-    'hall_requests.csv',
+  const csv = useCsvExport(filterRequests, filters, list => downloadCSV(
+    ['User', 'Name', 'Facility', 'Date', 'Start Time', 'End Time', 'For', 'Status', 'Requested At'],
+    list.map(r => [r.userId, r.userName, r.facilityName, r.date || requestDate(r), r.startTime, r.endTime, requestTitle(r), r.status, formatStamp(r.bookedAt)]),
+    'events_and_requests.csv',
   ))
   const columns = [
     { key: 'userId', label: 'User', render: r => withId(r.userName, r.userId) },
-    { key: 'hallName', label: 'Hall' },
-    { key: 'date', label: 'Date', className: 'whitespace-nowrap', render: r => formatDate(r.date) },
-    { key: 'time', label: 'Time', className: 'whitespace-nowrap tabular-nums', render: r => `${r.startTime}–${r.endTime}` },
-    { key: 'eventName', label: 'Event' },
+    { key: 'facilityName', label: 'Facility' },
+    { key: 'date', label: 'Date', className: 'whitespace-nowrap', render: requestDate },
+    { key: 'time', label: 'Time', className: 'whitespace-nowrap tabular-nums', render: requestTime },
+    { key: 'eventName', label: 'For', render: requestTitle },
     { key: 'status', label: 'Status', render: r => <StatusBadge status={r.status} /> },
     { key: 'bookedAt', label: 'Requested at', className: 'text-xs text-slate-600', render: r => formatStamp(r.bookedAt) },
   ]
 
   return (
-    <section aria-label="Hall request history">
+    <section aria-label="Event and request history">
       <Filters
         actions={(
           <>
-            <Button variant="secondary" onClick={() => { setHallName(''); setDate('') }}>Clear filters</Button>
+            <Button variant="secondary" onClick={() => { setName(''); setDate('') }}>Clear filters</Button>
             {requests.data?.total > 0 && <Button loading={csv.exporting} onClick={csv.run}>Download CSV</Button>}
           </>
         )}
       >
-        <TextField label="Hall name contains" type="search" value={hallName} onChange={e => setHallName(e.target.value)} className="w-52" />
+        <TextField label="Facility name contains" type="search" value={name} onChange={e => setName(e.target.value)} className="w-52" />
         <TextField label="Date" type="date" value={date} onChange={e => setDate(e.target.value)} className="w-44" />
       </Filters>
       <QueryView
         query={requests}
-        loadingMessage="Loading hall requests..."
-        errorTitle="Could not load hall requests"
+        loadingMessage="Loading events and requests..."
+        errorTitle="Could not load events and requests"
         isEmpty={page => page.items.length === 0}
-        empty={<EmptyState title="No hall requests match these filters" />}
+        empty={<EmptyState title="No events or requests match these filters" />}
       >
         {page => (
           <>
-            <DataTable columns={columns} rows={page.items} rowKey={r => r._id} caption="Hall requests" />
+            <DataTable columns={columns} rows={page.items} rowKey={r => r._id} caption="Events and requests" />
             <MoreRows query={requests} noun="requests" />
           </>
         )}

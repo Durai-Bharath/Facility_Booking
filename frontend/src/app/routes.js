@@ -1,13 +1,10 @@
 import { lazy } from 'react'
 import { ALL_ROLES, ROLES } from '../constants/roles'
-import { KINDS } from './facilityTypes'
+import { typeLabel } from './facilityTypes'
 
 const { ADMIN, CSEA, FACULTY, STUDENT_REP } = ROLES
 
-/** Classrooms, labs and projectors are three pages from one module. */
-const gridPage = name => lazy(() => import('../features/booking/FacilityGridPage').then(m => ({ default: m[name] })))
-const gridSummary = noun => role => `Book a ${noun} for a date and period${role === ADMIN ? ', or free any booking' : ''}.`
-const hallSummary = noun => role => `${[ADMIN, FACULTY].includes(role) ? 'Book' : 'Request'} a ${noun} for an event.`
+const bookingPage = name => lazy(() => import('../features/booking/BookingPages').then(m => ({ default: m[name] })))
 
 /**
  * Every signed-in page in one place: its path, who may open it (docs/DECISIONS.md) and its menu
@@ -16,11 +13,20 @@ const hallSummary = noun => role => `${[ADMIN, FACULTY].includes(role) ? 'Book' 
  *
  * title and summary may be functions of the role. The title is used for the menu entry, the page
  * heading and the browser tab, so they always match. Pages without `nav` are reached from other pages.
+ *
+ * The menu stays short however many facility types there are: the booking pages have a list of types on the
+ * page. Only roles in `perType` get an expandable menu entry with one link per type. Pages with the same
+ * `group` share one expandable entry.
  */
 export const ROUTES = [
   {
     path: '/home', title: 'Home', roles: ALL_ROLES, nav: true,
     Component: lazy(() => import('../features/home/HomePage')),
+  },
+  {
+    path: '/requests', title: 'Requests', roles: [ADMIN], nav: true,
+    summary: 'Accept or reject the requests of CSEA and student reps.',
+    Component: lazy(() => import('../features/admin/RequestsPage')),
   },
   {
     path: '/booking', title: 'Daily Timetable', roles: [FACULTY, STUDENT_REP], nav: true,
@@ -33,40 +39,22 @@ export const ROUTES = [
     Component: lazy(() => import('../features/timetable/TimetablePage')),
   },
   {
-    path: '/classrooms', title: 'Classrooms', roles: ALL_ROLES, nav: true, summary: gridSummary('classroom'),
-    Component: gridPage('ClassroomsPage'),
+    // One page for all facility types: the last part of the path chooses which. Without it: classrooms.
+    path: '/book/:typeKey?', title: role => (role === ADMIN ? 'Facility Bookings' : 'Academic Booking'), roles: [ADMIN, FACULTY], nav: true,
+    summary: role => (role === ADMIN ? 'Who uses which facility on a date; book for a class or free anything.' : 'Book any facility for a class, by period.'),
+    perType: [FACULTY],
+    Component: bookingPage('AcademicBookingPage'),
   },
   {
-    path: '/labs', title: 'Labs', roles: ALL_ROLES, nav: true, summary: gridSummary('lab'),
-    Component: gridPage('LabsPage'),
+    path: '/events/:typeKey?', title: role => (role === CSEA ? 'Request a Facility' : 'Event Booking'), roles: [ADMIN, CSEA, FACULTY], nav: true,
+    summary: role => (role === CSEA ? 'Request any facility for an event, with a supporting PDF.' : 'Book any facility for an event, for a time range.'),
+    perType: [FACULTY],
+    Component: bookingPage('EventPage'),
   },
   {
-    path: '/projectors', title: 'Projectors', roles: ALL_ROLES, nav: true, summary: gridSummary('projector'),
-    Component: gridPage('ProjectorsPage'),
-  },
-  {
-    path: '/halls', title: 'Halls', roles: ALL_ROLES, nav: true, summary: hallSummary('seminar hall'),
-    Component: lazy(() => import('../features/requests/HallRequestPage')),
-  },
-  {
-    // One page per facility type the admin added. Its menu entries come from the list of types: see navItemsFor.
-    path: '/facility/:typeKey', title: '', roles: ALL_ROLES,
-    Component: lazy(() => import('../features/booking/FacilityTypePage')),
-  },
-  {
-    path: '/hall-usage', title: 'Hall Bookings', roles: [ADMIN], nav: true,
-    summary: 'Hall bookings on a date; withdraw one.',
-    Component: lazy(() => import('../features/admin/HallUsagePage')),
-  },
-  {
-    path: '/messages', title: role => (role === FACULTY ? 'My Hall Bookings' : 'My Requests'), roles: [FACULTY, CSEA, STUDENT_REP], nav: true,
-    summary: role => (role === FACULTY ? 'Your hall bookings; withdraw or download receipts.' : 'Status of your hall requests; withdraw or download receipts.'),
+    path: '/messages', title: role => (role === FACULTY ? 'My Event Bookings' : 'My Requests'), roles: [FACULTY, CSEA, STUDENT_REP], nav: true,
+    summary: role => (role === FACULTY ? 'Your event bookings; withdraw or download receipts.' : 'What the administrator decided; withdraw a request.'),
     Component: lazy(() => import('../features/requests/MessagesPage')),
-  },
-  {
-    path: '/requests', title: 'Requests', roles: [ADMIN], nav: true,
-    summary: 'Accept or reject hall requests.',
-    Component: lazy(() => import('../features/admin/RequestsPage')),
   },
   {
     path: '/history', title: 'History & Reports', roles: [ADMIN], nav: true,
@@ -74,17 +62,17 @@ export const ROUTES = [
     Component: lazy(() => import('../features/admin/HistoryPage')),
   },
   {
-    path: '/facilities', title: 'Manage Facilities', roles: [ADMIN], nav: true,
+    path: '/facilities', title: 'Manage Facilities', roles: [ADMIN], nav: true, group: 'Setup',
     summary: 'Add, edit and delete facilities, and add facility types.',
     Component: lazy(() => import('../features/admin/facilities/FacilitiesPage')),
   },
   {
-    path: '/academic', title: 'Academic Setup', roles: [ADMIN], nav: true,
+    path: '/academic', title: 'Academic Setup', roles: [ADMIN], nav: true, group: 'Setup',
     summary: 'Semesters, programs, courses, holidays and working Saturdays.',
     Component: lazy(() => import('../features/admin/academic/AcademicSetupPage')),
   },
   {
-    path: '/register', title: 'Users', roles: [ADMIN], nav: true,
+    path: '/register', title: 'Users', roles: [ADMIN], nav: true, group: 'Setup',
     summary: 'Register users one by one or from CSV; edit or delete them; reset passwords.',
     Component: lazy(() => import('../features/admin/users/UsersPage')),
   },
@@ -112,24 +100,34 @@ export function titleFor(route, role) {
   return forRole(route.title, role)
 }
 
-const typePath = key => `/facility/${key}`
+const basePath = route => route.path.replace('/:typeKey?', '')
 
-/** Menu entries for a role, in menu order: { path, label, summary }. Added facility types follow Halls. */
+/**
+ * The menu of a role, in order. An entry is a link { path, label, summary }, or an expandable group
+ * { label, items: [link] }. The group of a booking page also has the page's own path and summary.
+ */
 export function navItemsFor(role, types = []) {
-  const items = ROUTES
-    .filter(r => r.nav && canOpen(r, role))
-    .map(r => ({ path: r.path, label: titleFor(r, role), summary: forRole(r.summary, role) }))
-  const added = types.filter(t => !t.builtIn).map(t => ({
-    path: typePath(t.key), label: t.name, summary: (t.kind === KINDS.HALL ? hallSummary : gridSummary)(t.name.toLowerCase())(role),
-  }))
-  items.splice(items.findIndex(i => i.path === '/halls') + 1, 0, ...added)
-  return items
+  const menu = []
+  for (const route of ROUTES.filter(r => r.nav && canOpen(r, role))) {
+    const link = { path: basePath(route), label: titleFor(route, role), summary: forRole(route.summary, role) }
+    if (route.group) {
+      const group = menu.find(entry => entry.label === route.group)
+      if (group) group.items.push(link)
+      else menu.push({ label: route.group, items: [link] })
+    } else if (route.perType?.includes(role)) {
+      menu.push({ ...link, items: types.map(t => ({ path: `${link.path}/${t.key}`, label: typeLabel(t) })) })
+    } else {
+      menu.push(link)
+    }
+  }
+  return menu
 }
 
-/** The title of the page at a path, or '' for an unknown one. */
+/** The title of the page at a path, or '' for an unknown one. Booking pages add the facility type. */
 export function titleAt(pathname, role, types = []) {
   const path = String(pathname).toLowerCase()
-  const route = ROUTES.find(r => r.path.toLowerCase() === path)
-  if (route) return titleFor(route, role)
-  return types.find(t => !t.builtIn && typePath(t.key) === path)?.name ?? ''
+  const route = ROUTES.find(r => path === basePath(r) || (r.path !== basePath(r) && path.startsWith(`${basePath(r)}/`)))
+  if (!route) return ''
+  const type = types.find(t => `${basePath(route)}/${t.key}` === path)
+  return [titleFor(route, role), type && typeLabel(type)].filter(Boolean).join(' · ')
 }

@@ -8,11 +8,13 @@ const dateFormatter = new Intl.DateTimeFormat('en-IN', { timeZone: 'UTC', weekda
 const formatDate = (date) => dateFormatter.format(new Date(`${date}T00:00:00Z`));
 const formatPeriod = (periodNo) => `${periodNo} (${PERIOD_TIMES[periodNo - 1].startTime}–${PERIOD_TIMES[periodNo - 1].endTime})`;
 
-const hallDetails = (r) => [
-  ['Event', r.eventName],
-  ['Hall', r.hallName],
-  ['Date', formatDate(r.date)],
-  ['Time', `${r.startTime}–${r.endTime}`],
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const whenOf = (r) => (r.weekly ? `every ${WEEKDAYS[r.day]}` : formatDate(r.date));
+const requestDetails = (r) => [
+  ...(r.purpose === 'class' ? [['Course', [r.courseCode, r.courseName].filter(Boolean).join(' ')], ['Class', r.classLabel], ['Faculty', r.facultyName]] : [['Event', r.eventName]]),
+  ['Facility', r.facilityName],
+  ['Date', whenOf(r)],
+  ...(r.purpose === 'class' ? [['Period', formatPeriod(r.periodNo)]] : [['Time', `${r.startTime}–${r.endTime}`]]),
 ];
 const slotDetails = ({ facilityName, date, periodNo }) => [
   ['Facility', facilityName],
@@ -20,40 +22,46 @@ const slotDetails = ({ facilityName, date, periodNo }) => [
   ['Period', formatPeriod(periodNo)],
 ];
 const classDetails = (cls) => [['Course', [cls.courseCode, cls.courseName].filter(Boolean).join(' ')], ['Class', cls.classLabel], ...slotDetails(cls)];
-const onDate = (r) => `${r.hallName}, ${formatDate(r.date)}`;
+const onDate = (r) => `${r.facilityName}, ${whenOf(r)}`;
 
 const templates = {
-  hallRequested: (request, requester) => ({
-    subject: `Hall request waiting: ${onDate(request)}`,
-    intro: 'A new hall request is waiting for your decision.',
-    details: [['Requested by', requester], ...hallDetails(request)],
-    outro: 'Open Requests to view the supporting PDF and accept or reject it.',
+  requestSent: (request, requester) => ({
+    subject: `Request waiting: ${onDate(request)}`,
+    intro: 'A new facility request is waiting for your decision.',
+    details: [['Requested by', requester], ...requestDetails(request)],
+    outro: request.purpose === 'event' ? 'Open Requests to view the supporting PDF and accept or reject it.' : 'Open Requests to accept or reject it.',
   }),
-  hallConfirmed: (request) => ({
-    subject: `Hall booking confirmed: ${onDate(request)}`,
-    intro: 'Your hall booking is confirmed. The receipt is attached.',
-    details: hallDetails(request),
+  eventConfirmed: (request) => ({
+    subject: `Booking confirmed: ${onDate(request)}`,
+    intro: 'Your event booking is confirmed. The receipt is attached.',
+    details: requestDetails(request),
   }),
-  hallRejected: (request) => ({
-    subject: `Hall request rejected: ${onDate(request)}`,
-    intro: 'The administrator rejected your hall request.',
-    details: hallDetails(request),
-    outro: 'You can send a request for another time or hall.',
+  classRequestAccepted: (request) => ({
+    subject: `Request accepted: ${onDate(request)}`,
+    intro: `The administrator accepted your request. ${request.facilityName} is reserved for your class.`,
+    details: requestDetails(request),
+    outro: 'You see it in your class timetable, where you can also free it.',
   }),
-  hallOverlapped: (request) => ({
-    subject: `Hall request rejected: ${onDate(request)}`,
-    intro: 'Your hall request was rejected automatically, because the hall has been booked by someone else for an overlapping time.',
-    details: hallDetails(request),
-    outro: 'You can send a request for another time or hall.',
+  requestRejected: (request) => ({
+    subject: `Request rejected: ${onDate(request)}`,
+    intro: 'The administrator rejected your request.',
+    details: requestDetails(request),
+    outro: 'You can send a request for another time or facility.',
   }),
-  hallWithdrawn: (request) => ({
-    subject: `Hall booking cancelled: ${onDate(request)}`,
-    intro: 'The administrator withdrew your hall booking or request.',
-    details: hallDetails(request),
+  requestOverridden: (request) => ({
+    subject: `Request rejected: ${onDate(request)}`,
+    intro: 'Your request was rejected automatically, because the facility has been booked by someone else for an overlapping time.',
+    details: requestDetails(request),
+    outro: 'You can send a request for another time or facility.',
   }),
-  bookingFreed: (booking) => ({
+  requestWithdrawn: (request) => ({
+    subject: `Booking cancelled: ${onDate(request)}`,
+    intro: 'The administrator withdrew your booking or request.',
+    details: requestDetails(request),
+  }),
+  bookingFreed: (booking, by) => ({
     subject: `Booking cancelled: ${booking.facilityName}, ${formatDate(booking.date)}`,
-    intro: 'The administrator cancelled your booking.',
+    intro: `${by} cancelled your booking.`,
     details: slotDetails(booking),
   }),
   classFreed: (cls, by) => ({

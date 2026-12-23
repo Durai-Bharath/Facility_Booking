@@ -13,7 +13,7 @@ If the details are wrong you see "Invalid userId or password". After 10 wrong at
 
 ## Finding your way around
 
-The menu on the left lists only the pages you can use. The page you are on is highlighted, and the Home page shows a summary and a shortcut to each page. Your name, user ID and role are at the top right.
+The menu on the left lists only the pages you can use. An entry with an arrow opens to show more. The page you are on is highlighted, and the Home page shows a summary and a shortcut to each page. Your name, user ID and role are at the top right.
 
 On a phone, open the menu with the **☰** button at the top left.
 

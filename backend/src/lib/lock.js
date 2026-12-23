@@ -28,4 +28,7 @@ async function withLock(key, fn, { ttlMs = 30000, attempts = 40, waitMs = 50 } =
   }
 }
 
-module.exports = { withLock };
+/** Everything that books or timetables a facility takes turns, so nothing can slip past another's check. */
+const facilityLock = (name, fn) => withLock(`facility:${name}`, fn);
+
+module.exports = { withLock, facilityLock };

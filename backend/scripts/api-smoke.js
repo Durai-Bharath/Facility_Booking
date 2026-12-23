@@ -110,18 +110,22 @@ async function workflows() {
   const mine = await expect(200, 'the other rep sees it', 'rep2', 'GET', `/timetable?semesterId=${semester._id}`);
   check('shared timetable', mine?.entries.length === 1);
   await expect(200, 'timetable options', 'student_rep', 'GET', `/timetable/options?semesterId=${semester._id}&day=1&periodNo=1`);
-  await expect(200, 'rep edits the class', 'rep2', 'PUT', `/timetable/entries/${entry._id}`, { courseCode: 'ZT 101', facultyId: 'zt_fac', facilityName: 'ZT Lab 1' });
+  await expect(200, 'rep edits the class', 'rep2', 'PUT', `/timetable/entries/${entry._id}`, { courseCode: 'ZT 101', facultyId: 'zt_fac', facilityName: 'ZT Lab 1', equipment: ['ZT Projector'] });
   await expect(200, 'dates of the class', 'student_rep', 'GET', `/timetable/entries/${entry._id}/dates`);
-  const labBooking = { date, periodNo: 8, facilityName: 'ZT Lab 1', type: 'lab' };
-  await expect(409, 'a class holds its lab', 'csea', 'POST', '/bookings', labBooking);
+  const labBooking = { date, periodNo: 8, facilityName: 'ZT Lab 1' };
+  await expect(409, 'a class holds its lab', 'admin', 'POST', '/bookings', labBooking);
   await expect(200, 'faculty frees the class', 'faculty', 'POST', `/timetable/entries/${entry._id}/free`, { date });
-  const booked = await expect(201, 'the freed lab can be booked', 'csea', 'POST', '/bookings', labBooking);
+  const booked = await expect(201, 'a rep books the freed lab for an extra class', 'student_rep', 'POST', '/bookings', { ...labBooking, courseCode: 'ZT 101', facultyId: 'zt_fac' });
+  await expect(403, 'CSEA cannot book by period', 'csea', 'POST', '/bookings', labBooking);
+  const upcoming = await expect(200, 'upcoming bookings', 'rep2', 'GET', '/my-bookings');
+  check('the class shares the booking', upcoming?.length === 1 && upcoming[0].courseCode === 'ZT 101');
+  await expect(200, 'options on a date', 'student_rep', 'GET', `/timetable/options?date=${date}&periodNo=8`);
   await expect(409, 'a booked class cannot be restored', 'student_rep', 'POST', `/timetable/entries/${entry._id}/restore`, { date });
-  await expect(403, "someone else's booking cannot be freed", 'faculty', 'DELETE', `/bookings/${booked?.id}`);
+  await expect(403, "someone else's booking cannot be freed", 'rep2', 'DELETE', `/bookings/${booked?.id}`);
   await expect(200, 'the admin frees a booking', 'admin', 'DELETE', `/bookings/${booked?.id}`);
   await expect(200, 'rep restores the class', 'student_rep', 'POST', `/timetable/entries/${entry._id}/restore`, { date });
   for (const name of ['ZT Room 1', 'ZT Board 1']) {
-    const own = await expect(201, `the admin books ${name}`, 'admin', 'POST', '/bookings', { date, periodNo: 8, facilityName: name, type: places[name].type });
+    const own = await expect(201, `the admin books ${name}`, 'admin', 'POST', '/bookings', { date, periodNo: 8, facilityName: name });
     await expect(200, `the admin frees ${name}`, 'admin', 'DELETE', `/bookings/${own?.id}`);
   }
   const day = await expect(200, 'my day', 'faculty', 'GET', `/my-day?date=${date}`);
@@ -131,21 +135,32 @@ async function workflows() {
   await expect(409, 'faculty in a timetable cannot be deleted', 'admin', 'DELETE', '/users/zt_fac');
   await expect(409, 'a facility in use cannot be deleted', 'admin', 'DELETE', `/facilities/${places['ZT Lab 1']._id}`);
 
-  // Halls
-  const hall = (eventName, startTime, endTime) => ({ hallName: 'ZT Hall', date, startTime, endTime, eventName });
-  const asked = await expect(200, 'CSEA requests a hall', 'csea', 'POST', '/hall-request', hall('ZT A', '10:00', '11:00'), { form: true });
+  // Events: any facility, for a time range
+  const event = (eventName, startTime, endTime, facilityName = 'ZT Hall') => ({ facilityName, date, startTime, endTime, eventName });
+  const asked = await expect(201, 'CSEA requests a hall', 'csea', 'POST', '/event-bookings', event('ZT A', '10:00', '11:00'), { form: true });
   check('CSEA request is pending', asked?.status === 'pending');
-  await expect(200, 'rep requests a hall', 'student_rep', 'POST', '/hall-request', hall('ZT B', '12:00', '13:00'), { form: true });
-  const direct = await expect(200, 'faculty books a hall', 'faculty', 'POST', '/hall-request', hall('ZT C', '10:30', '11:30'), { form: true });
+  await expect(201, 'CSEA requests a room', 'csea', 'POST', '/event-bookings', event('ZT B', '12:00', '13:00', 'ZT Room 1'), { form: true });
+  await expect(403, 'a rep cannot book events', 'student_rep', 'POST', '/event-bookings', event('ZT X', '12:00', '13:00'), { form: true });
+  const waiting = await expect(200, 'usage with pending requests', 'faculty', 'GET', `/admin/usage-status?date=${date}`);
+  check('pending requests are counted', waiting?.['ZT Hall']?.pending.length === 1 && waiting['ZT Room 1']?.pending.length === 1);
+  const direct = await expect(201, 'faculty books a hall', 'faculty', 'POST', '/event-bookings', event('ZT C', '10:30', '11:30'), { form: true });
   check('faculty booking is accepted', direct?.status === 'accepted');
-  const requests = (await call('admin', 'GET', '/hall-requests')).data.filter((r) => r.hallName === 'ZT Hall');
-  const byName = Object.fromEntries(requests.map((r) => [r.eventName, r]));
+  const byName = Object.fromEntries((await call('admin', 'GET', '/requests')).data.filter((r) => TAGGED.test(r.facilityName)).map((r) => [r.eventName, r]));
   check('the overlapping request was rejected', byName['ZT A']?.status === 'rejected');
-  await expect(200, 'admin accepts', 'admin', 'POST', `/hall-requests/${byName['ZT B']?._id}/status`, { status: 'accepted' });
-  await expect(200, 'hall PDF', 'student_rep', 'GET', `/hall-requests/${byName['ZT B']?._id}/pdf`);
-  await expect(404, "someone else's PDF", 'csea', 'GET', `/hall-requests/${byName['ZT B']?._id}/pdf`);
-  await expect(200, 'rep withdraws', 'student_rep', 'POST', `/hall-requests/${byName['ZT B']?._id}/withdraw`);
-  await expect(200, 'admin withdraws a hall booking', 'admin', 'POST', '/admin/free-slot-hall', { hallName: 'ZT Hall', date, startTime: '10:30', endTime: '11:30', userId: 'zt_fac' });
+  await expect(200, 'admin accepts', 'admin', 'POST', `/requests/${byName['ZT B']?._id}/status`, { status: 'accepted' });
+  await expect(200, 'request PDF', 'csea', 'GET', `/requests/${byName['ZT B']?._id}/pdf`);
+  await expect(404, "someone else's PDF", 'faculty', 'GET', `/requests/${byName['ZT B']?._id}/pdf`);
+  await expect(200, 'CSEA withdraws', 'csea', 'POST', `/requests/${byName['ZT B']?._id}/withdraw`);
+  await expect(200, 'admin cancels an event', 'admin', 'POST', `/requests/${direct?.id}/status`, { status: 'withdrawn' });
+
+  // A hall for a class: requested by the rep, in the timetable once accepted
+  const hallSlot = { semesterId: semester._id, day: slot.day, periodNo: 7, courseCode: 'ZT 101', facultyId: 'zt_fac', facilityName: 'ZT Hall' };
+  await expect(403, 'a rep cannot take a hall directly', 'student_rep', 'POST', '/timetable/entries', hallSlot);
+  const wanted = await expect(201, 'rep requests a hall for a class', 'student_rep', 'POST', '/class-requests', hallSlot);
+  await expect(200, 'admin accepts the class request', 'admin', 'POST', `/requests/${wanted?.id}/status`, { status: 'accepted' });
+  const inHall = (await call('student_rep', 'GET', `/timetable?semesterId=${semester._id}`)).data.entries.find((e) => e.facilityName === 'ZT Hall');
+  check('the class is in the hall', Boolean(inHall));
+  await expect(200, 'rep removes the class in the hall', 'student_rep', 'DELETE', `/timetable/entries/${inHall?._id}`);
 
   // Passwords and clean-up through the API
   const { status: asked2 } = await call(null, 'POST', '/password-reset', { userId: 'zt_nobody' });
@@ -196,8 +211,8 @@ async function purge(config) {
     ['reservations', { bookedBy: users }], ['users', { userId: users }], ['facilities', { name: TAGGED }],
     ['courses', { code: TAGGED }], ['facilitytypes', { name: TAGGED }], ['programs', { name: TAGGED }], ['semesters', { name: 'ZT Semester' }],
   ]) left += (await col(name).deleteMany(filter)).deletedCount;
-  // Hall requests and history outlive their users by design; the test's own are removed.
-  await col('hallrequests').deleteMany({ userId: users });
+  // Requests and history outlive their users by design; the test's own are removed.
+  await col('facilityrequests').deleteMany({ userId: users });
   await col('bookinghistories').deleteMany({ userIdText: users });
   await col('bookinghistories').deleteMany({ 'facility.name': TAGGED });
   await mongoose.disconnect();

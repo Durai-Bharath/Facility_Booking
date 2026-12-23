@@ -1,7 +1,7 @@
 /** Creating, editing and deleting user accounts. */
 const User = require('../models/User');
 const Reservation = require('../models/Reservation');
-const HallRequest = require('../models/HallRequest');
+const FacilityRequest = require('../models/FacilityRequest');
 const Semester = require('../models/Semester');
 const TimetableEntry = require('../models/TimetableEntry');
 const AppError = require('../lib/AppError');
@@ -10,7 +10,6 @@ const { hashPassword } = require('../lib/passwords');
 const { ROLES } = require('../constants/roles');
 const { resolveClass } = require('./classes');
 const { cancelReset } = require('./passwordReset');
-const schedule = require('./schedule');
 
 const NO_CLASS = { programId: null, year: null, batch: '', classKey: '' };
 
@@ -50,7 +49,7 @@ async function updateUser(userId, { name, email, program, year, batch }) {
 
 /**
  * Deletes a user (Q10): booking history is kept for auditing, future bookings are released and future
- * hall requests withdrawn. A faculty member who still teaches in a current or coming semester can't be
+ * events and requests withdrawn. A faculty member who still teaches in a current or coming semester can't be
  * deleted: their classes belong to the class timetables and must be given to someone else first.
  */
 async function deleteUser(userId) {
@@ -66,11 +65,10 @@ async function deleteUser(userId) {
       { code: 'FACULTY_IN_TIMETABLE' });
   }
 
-  const bookings = await Reservation.find({ bookedBy: userId, date: { $gte: today } }).lean();
-  await Reservation.deleteMany({ _id: { $in: bookings.map((b) => b._id) } });
-  for (const booking of bookings) await schedule.returnRoomToClass(booking);
-  await HallRequest.updateMany(
-    { userId, date: { $gte: today }, status: { $in: ['pending', 'accepted'] } },
+  await Reservation.deleteMany({ bookedBy: userId, date: { $gte: today } });
+  // An accepted class request is part of the class timetable, which belongs to the class.
+  await FacilityRequest.updateMany(
+    { userId, $or: [{ status: 'pending', weekly: true }, { status: 'pending', date: { $gte: today } }, { status: 'accepted', purpose: 'event', date: { $gte: today } }] },
     { status: 'withdrawn' },
   );
   await User.deleteOne({ userId });

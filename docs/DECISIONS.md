@@ -161,6 +161,45 @@ Requested changes, and the answers to the questions they raised:
 - **Accounts from before names were required** keep working and are shown by user ID until the admin adds a name.
 - A person can hold one place plus one of **each type** of equipment per period.
 
+## Academic and event bookings (2026-12-23)
+
+| Topic | Decision |
+|---|---|
+| Two purposes | Every facility can be booked for a **class** (by period) or an **event** (start and end time). An event blocks every period it overlaps and can't be put over a class. |
+| Faculty | Book both directly. An event **needs a supporting PDF**. The menu has two expandable entries, **Academic Booking** and **Event Booking**, each listing every facility type. |
+| Student reps | **Classes only**, all from **Class Timetable**: choose a period, then "Every week" or "One date only" (today and the next 6 days). Any facility, and a projector can be added. No separate facility pages. |
+| Halls for a class | A student rep **sends a request with the class details, without a PDF**; the hall is reserved once the admin accepts. Faculty reserve a hall for a class directly. |
+| CSEA | **Events only.** Every booking, of any facility, is a request to the admin **with a PDF**. |
+| Direct booking against a pending request | **The direct booking wins**, whoever makes it. The overlapping requests are rejected and their senders emailed. |
+| Pending counts | Shown for every facility wherever something can be booked. |
+| Admin menu | Doesn't grow with facility types: one **Facility Bookings** page and one **Event Booking** page with the types at the top, and Manage Facilities, Academic Setup and Users under **Setup**. |
+
+These replace the hall rules above, "Booking pages" (one page per type) and "each type gets its own menu page".
+
+### Permission matrix (current)
+
+| | Admin | CSEA | Faculty | Student Rep |
+|---|---|---|---|---|
+| Book a period for a class | any facility, no limits | – | any facility, 60 days | any except halls, 6 days, with course and faculty member |
+| Weekly class timetable | every class | – | – | own class |
+| Hall for a class | directly | – | directly | request |
+| Event | directly, PDF optional | request with PDF, 60 days | directly with PDF, 60 days | – |
+| Decide requests | ✔ | – | – | – |
+| Free a booking | any | – | own; extra classes naming them | own |
+| Free one date of a class | any | – | classes they teach | own class |
+| Withdraw a request or event | any | own | own | own |
+
+### Details I chose (say if you want them changed)
+
+- **The admin's PDF for an event is optional.**
+- **No limit on events per person** at the same time, since they aren't tied to the person's own timetable.
+- **The faculty member of a rep's extra class** must be free in that period, sees it in their Daily Timetable and can free it.
+- **An accepted class request** is part of the timetable: it is freed or removed there, not withdrawn.
+- **Pending counts don't say who asked.**
+- **One facility per event booking.** A hall and a projector are two bookings.
+- **A request for a hall can't include a projector.** Add it to the class after the hall is accepted.
+- **Period bookings CSEA made earlier** stay; only the admin can free them.
+
 ## Still open
 
 Nothing.

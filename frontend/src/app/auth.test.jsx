@@ -34,7 +34,7 @@ describe('signing in', () => {
   it('stores the session and returns to the page that asked for sign-in', async () => {
     const user = userEvent.setup()
     api.post.mockResolvedValueOnce({ data: { token: 'new-token', userId: 'fac1', role: 'faculty', name: 'Dr. John Doe' } })
-    open('/halls')
+    open('/events/hall')
     expect(window.location.pathname).toBe('/')
 
     await user.type(screen.getByLabelText('User ID'), ' fac1 ')
@@ -42,8 +42,8 @@ describe('signing in', () => {
     await user.click(screen.getByRole('button', { name: 'Sign in' }))
 
     // The page is lazy-loaded (with the calendar), so allow for the first import.
-    expect(await screen.findByRole('heading', { level: 1, name: 'Halls' }, { timeout: 5000 })).toBeInTheDocument()
-    expect(window.location.pathname).toBe('/halls')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Event Booking · Seminar Halls' }, { timeout: 5000 })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/events/hall')
     expect(api.post).toHaveBeenCalledWith('/login', { userId: 'fac1', password: 'secret' }, { skipAuthRedirect: true })
     expect(localStorage.getItem('token')).toBe('new-token')
     expect(JSON.parse(localStorage.getItem('user'))).toEqual({ userId: 'fac1', role: 'faculty', name: 'Dr. John Doe' })
@@ -114,24 +114,30 @@ describe('signed-in session', () => {
     open('/home')
     const menu = await screen.findByRole('navigation', { name: 'Main menu' })
     const labels = [...menu.querySelectorAll('a')].map(a => a.textContent)
-    expect(labels).toEqual(['Home', 'Daily Timetable', 'Class Timetable', 'Classrooms', 'Labs', 'Projectors', 'Halls', 'My Requests', 'Account'])
+    expect(labels).toEqual(['Home', 'Daily Timetable', 'Class Timetable', 'My Requests', 'Account'])
     expect(within(menu).getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page')
   })
 
-  it('lists the facility types the admin added after Halls, each with its own page', async () => {
+  it('gives faculty expandable booking menus with every facility type, including added ones', async () => {
+    const user = userEvent.setup()
     const types = [...BUILT_IN_TYPES, { _id: '1', key: 'smart-board', name: 'Smart Board', kind: 'equipment', builtIn: false }]
     api.get.mockImplementation(url => (url === '/facility-types' ? Promise.resolve({ data: types }) : pending()))
-    signInAs({ userId: 'csea1', role: 'csea' })
-    open('/facility/smart-board')
-    expect(await screen.findByRole('heading', { level: 1, name: 'Smart Board' }, { timeout: 5000 })).toBeInTheDocument()
-    const links = within(screen.getByRole('navigation', { name: 'Main menu' })).getAllByRole('link').map(a => a.textContent)
-    expect(links).toEqual(['Home', 'Classrooms', 'Labs', 'Projectors', 'Halls', 'Smart Board', 'My Requests', 'Account'])
+    signInAs({ userId: 'fac1', role: 'faculty' })
+    open('/events/smart-board')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Event Booking · Smart Board' }, { timeout: 5000 })).toBeInTheDocument()
+    const menu = within(screen.getByRole('navigation', { name: 'Main menu' }))
+    // The group of the current page is open, the other one opens on a click.
+    expect(menu.getByRole('button', { name: 'Event Booking' })).toHaveAttribute('aria-expanded', 'true')
+    expect(menu.getByRole('link', { name: 'Smart Board' })).toHaveAttribute('aria-current', 'page')
+    expect(menu.getByRole('button', { name: 'Academic Booking' })).toHaveAttribute('aria-expanded', 'false')
+    await user.click(menu.getByRole('button', { name: 'Academic Booking' }))
+    expect(menu.getAllByRole('link', { name: 'Labs' }).map(a => a.getAttribute('href'))).toEqual(['/book/lab', '/events/lab'])
   })
 
   it('says so when a facility type does not exist', async () => {
     api.get.mockImplementation(url => (url === '/facility-types' ? Promise.resolve({ data: BUILT_IN_TYPES }) : pending()))
     signInAs({ userId: 'csea1', role: 'csea' })
-    open('/facility/gone')
+    open('/events/gone')
     expect(await screen.findByText("This facility type doesn't exist", {}, { timeout: 5000 })).toBeInTheDocument()
   })
 
@@ -148,7 +154,7 @@ describe('signed-in session', () => {
   it('returns to the login page with a notice when the session expires', async () => {
     signInAs({ userId: 'fac1', role: 'faculty' })
     open('/messages')
-    await screen.findByRole('heading', { level: 1, name: 'My Hall Bookings' }, { timeout: 5000 })
+    await screen.findByRole('heading', { level: 1, name: 'My Event Bookings' }, { timeout: 5000 })
     localStorage.clear() // what the API client does on a 401
     act(() => hooks.unauthorized())
     expect(await screen.findByRole('alert')).toHaveTextContent(SESSION_EXPIRED_NOTICE)

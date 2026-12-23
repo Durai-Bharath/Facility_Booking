@@ -15,7 +15,7 @@ import {
 } from '../helpers/testApp.js';
 
 const Facility = cjsRequire('../../src/models/Facility');
-const HallRequest = cjsRequire('../../src/models/HallRequest');
+const FacilityRequest = cjsRequire('../../src/models/FacilityRequest');
 const User = cjsRequire('../../src/models/User');
 
 const PDF = Buffer.from('%PDF-1.4\n%EOF\n');
@@ -56,29 +56,28 @@ const book = (role, fields) => request(app).post('/api/bookings').set(as(role)).
 describe('non-admins only see their own data (Q5)', () => {
   beforeEach(async () => {
     await createUser({ userId: 'faculty2', role: 'faculty' });
-    await HallRequest.create([
-      { userId: 'faculty1', hallName: 'H1', date: '2027-01-05', startTime: '09:00', endTime: '10:00', eventName: 'Mine', status: 'accepted', pdf: { data: PDF, contentType: 'application/pdf' } },
-      { userId: 'faculty2', hallName: 'H1', date: '2027-01-05', startTime: '11:00', endTime: '12:00', eventName: 'Theirs', status: 'accepted', pdf: { data: PDF, contentType: 'application/pdf' } },
+    await FacilityRequest.create([
+      { purpose: 'event', facilityType: 'hall', userId: 'faculty1', facilityName: 'H1', date: '2027-01-05', startTime: '09:00', endTime: '10:00', eventName: 'Mine', status: 'accepted', pdf: { data: PDF, contentType: 'application/pdf' } },
+      { purpose: 'event', facilityType: 'hall', userId: 'faculty2', facilityName: 'H1', date: '2027-01-05', startTime: '11:00', endTime: '12:00', eventName: 'Theirs', status: 'accepted', pdf: { data: PDF, contentType: 'application/pdf' } },
     ]);
   });
 
   it('hall request lists are limited to the caller, whatever userId is asked for', async () => {
-    const res = await request(app).get('/api/hall-requests?userId=faculty2').set(as('faculty'));
+    const res = await request(app).get('/api/requests?userId=faculty2').set(as('faculty'));
     expect(res.body.map((r) => r.eventName)).toEqual(['Mine']);
-    const admin = await request(app).get('/api/hall-requests').set(as('admin'));
+    const admin = await request(app).get('/api/requests').set(as('admin'));
     expect(admin.body).toHaveLength(2);
   });
 
   it('hall request search is limited to the caller for non-admins', async () => {
-    const res = await request(app).get('/api/hall-requests/filter?hallName=H1').set(as('faculty'));
+    const res = await request(app).get('/api/requests/filter?facilityName=H1').set(as('faculty'));
     expect(res.body.map((r) => r.userId)).toEqual(['faculty1']);
   });
 
-  it('hall availability shows who booked but never the supporting documents', async () => {
-    const res = await request(app).get('/api/hall-requests/slots?hallName=H1&date=2027-01-05').set(as('student_rep'));
-    expect(res.body).toHaveLength(2);
-    expect(res.body.every((r) => r.pdf === undefined)).toBe(true);
-    expect(res.body.map((r) => r.userId).sort()).toEqual(['faculty1', 'faculty2']);
+  it('availability shows who booked but never the supporting documents', async () => {
+    const { usage } = (await request(app).get('/api/admin/usage-status?date=2027-01-05').set(as('csea'))).body.H1;
+    expect(usage.every((r) => r.pdf === undefined)).toBe(true);
+    expect(usage.map((r) => r.bookedBy).sort()).toEqual(['faculty1', 'faculty2']);
   });
 
   it('user profiles (with email) are visible only to the user and admins', async () => {
@@ -91,7 +90,7 @@ describe('non-admins only see their own data (Q5)', () => {
 
   it('booking history is limited to the caller for non-admins', async () => {
     await book('faculty').expect(201);
-    await book('student_rep', { facilityName: 'R102' }).expect(201);
+    await book('admin', { facilityName: 'R102' }).expect(201);
     const mine = await request(app).get('/api/booking-history').set(as('faculty'));
     expect(mine.body.map((h) => h.facility.name)).toEqual(['R101']);
     expect((await request(app).get('/api/booking-history').set(as('admin'))).body).toHaveLength(2);
@@ -128,7 +127,6 @@ describe('input validation', () => {
   it.each([
     ['date', { date: '2026-02-30' }, /not a valid calendar date/],
     ['periodNo', { periodNo: 9 }, /periodNo must be at most 8/],
-    ['type', { type: 'spaceship' }, /no facility type "spaceship"/],
     ['facilityName', { facilityName: '   ' }, /facilityName is required/],
   ])('validates %s on a booking', async (_field, fields, message) => {
     const res = await book('faculty', fields);
@@ -139,14 +137,14 @@ describe('input validation', () => {
   it('rejects a hall request whose end is not after its start, and unknown halls', async () => {
     const send = (fields) =>
       request(app)
-        .post('/api/hall-request')
+        .post('/api/event-bookings')
         .set(as('faculty'))
-        .field({ hallName: 'H1', date: '2027-01-05', startTime: '15:00', endTime: '09:00', eventName: 'X', ...fields })
+        .field({ facilityName: 'H1', date: '2027-01-05', startTime: '15:00', endTime: '09:00', eventName: 'X', ...fields })
         .attach('pdf', PDF, { filename: 'a.pdf', contentType: 'application/pdf' });
     const backwards = await send({});
     expect(backwards.status).toBe(400);
     expect(backwards.body.error).toBe('endTime must be after the start time');
-    expect((await send({ hallName: 'Nowhere', startTime: '09:00', endTime: '10:00' })).status).toBe(404);
+    expect((await send({ facilityName: 'Nowhere', startTime: '09:00', endTime: '10:00' })).status).toBe(404);
   });
 
   it('treats regex characters in searches literally', async () => {
@@ -191,8 +189,8 @@ describe('query operators never reach the database (audit H4)', () => {
 
   it('operators in query strings and other bodies are refused too', async () => {
     // Express 5 parses query strings flat: "status[$ne]" is just an unknown key, which validation drops.
-    const flat = await request(app).get('/api/hall-requests?status[$ne]=x').set(as('admin')).expect(200);
-    const unfiltered = await request(app).get('/api/hall-requests').set(as('admin')).expect(200);
+    const flat = await request(app).get('/api/requests?status[$ne]=x').set(as('admin')).expect(200);
+    const unfiltered = await request(app).get('/api/requests').set(as('admin')).expect(200);
     expect(flat.body).toEqual(unfiltered.body);
     await book('faculty', { facilityName: { $gt: '' } }).expect(400);
     await request(app).post('/api/users/bulk-delete').set(as('admin')).send({ userIds: [{ $ne: 'admin' }] }).expect(400);

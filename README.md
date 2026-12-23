@@ -19,13 +19,14 @@ A full-stack web application for booking and managing university facilities: cla
 
 ## Features
 
-- **Booking:** separate pages for classrooms, labs, projectors, halls and any facility type the admin adds. A slot can be used only once (enforced by the database), until 5 minutes before the period starts, and within 60 days (today plus the next 6 days for student reps; no limit for admins). All dates use India time (IST).
-- **Class timetables:** the student reps of a class, or the admin, fill in its weekly classes from dropdowns. Each class reserves its room every week of the semester. Reps, the faculty member or the admin can free a single date.
-- **Halls:** admins and faculty book directly; CSEA and student reps send a request with a PDF, which the admin accepts or rejects. Accepted bookings get a PDF receipt.
+- **Academic booking:** any facility, by class period: classrooms, labs, projectors, halls and the types the admin adds. A slot can be used only once, until 5 minutes before the period starts, and within 60 days (today plus the next 6 days for student reps; no limit for admins). All dates use India time (IST).
+- **Class timetables:** the student reps of a class, or the admin, fill in its weekly classes from dropdowns. Each class reserves its room, and a projector if needed, every week of the semester. Reps also reserve extra classes on one date here; a hall needs the admin's approval. Reps, the faculty member or the admin can free a single date.
+- **Event booking:** any facility for a time range, with a supporting PDF. Admins and faculty book directly; CSEA sends a request, which the admin accepts or rejects. Accepted bookings get a PDF receipt.
+- **Pending counts:** every booking page shows how many requests wait for a slot.
 - **Academic setup:** semesters, programs with years and batches, courses, holidays and special working Saturdays
 - **Users:** JWT login, registration one by one or from CSV, several student reps per class, password change, reset by an emailed link, and admin reset
-- **Email notifications:** hall requests and decisions, freed classes and bookings, holidays on booked dates, account and password changes ([who gets what](docs/NOTIFICATIONS.md))
-- **Home page:** a summary per role with shortcuts · **History:** every booking and hall request, with CSV export
+- **Email notifications:** requests and decisions, freed classes and bookings, holidays on booked dates, account and password changes ([who gets what](docs/NOTIFICATIONS.md))
+- **Home page:** a summary per role with shortcuts · **History:** every booking, event and request, with CSV export
 
 ## Tech stack
 
@@ -174,16 +175,16 @@ Render (backend), Vercel (frontend) and MongoDB Atlas, step by step, including t
 
 | Role | Intended use |
 |---|---|
-| Admin | Users, facilities, academic setup and every class timetable; decides hall requests; frees any slot. Does not book. |
-| CSEA | Books classrooms, labs and projectors; requests halls |
-| Faculty | Books classrooms, labs, projectors **and halls** directly; frees the classes they teach |
-| Student Representative | Keeps their class's timetable; books for today and the next 6 days; requests halls |
+| Admin | Users, facilities, academic setup and every class timetable; decides requests; books anything directly; frees any slot. |
+| CSEA | Requests any facility for events, with a PDF |
+| Faculty | Books any facility directly, for classes (by period) and for events (with a PDF); frees the classes they teach |
+| Student Representative | Keeps their class's timetable, which reserves its facilities; extra classes for today and the next 6 days; requests halls for classes |
 
 The server enforces these permissions (and the UI follows them). The full role-by-role matrix is in [docs/DECISIONS.md](docs/DECISIONS.md). Requests always act as the signed-in user, and non-admins only see their own requests, history and profile.
 
 ## Maintenance scripts
 
-`backend/scripts/migrate-class-timetables.js` moves a database of an earlier version to class timetables (see [docs/MIGRATION.md](docs/MIGRATION.md)). It is a dry run by default.
+`backend/scripts/migrate-class-timetables.js` moves a database of an earlier version to class timetables, and `migrate-event-bookings.js` then turns its hall requests into event bookings (see [docs/MIGRATION.md](docs/MIGRATION.md)). Both are a dry run by default.
 
 `backend/scripts/api-smoke.js` checks every endpoint against a **running** backend and its real database. It signs in as the `ADMIN_*` account, creates its own records (`zt_*` users, everything else `ZT …`), runs every role's workflows plus every role against every endpoint, then deletes what it created and confirms nothing tagged is left. Start the server with mail off, then run the script:
 
@@ -197,7 +198,7 @@ cd backend && node scripts/api-smoke.js http://localhost:8080
 
 It refuses a production configuration unless `--allow-production` is passed.
 
-`backend/scripts/seed-dev.js` clears the **development** database (keeping the admin account) and loads test data through the API: programs, courses, a semester, users for every role, facilities, class timetables, bookings and hall requests. What it loads, and the sign-ins, are in [docs/TEST_DATA.md](docs/TEST_DATA.md). It is a dry run unless `--confirm` is passed, and refuses production.
+`backend/scripts/seed-dev.js` clears the **development** database (keeping the admin account) and loads test data through the API: programs, courses, a semester, users for every role, facilities, class timetables, bookings, events and requests. What it loads, and the sign-ins, are in [docs/TEST_DATA.md](docs/TEST_DATA.md). It is a dry run unless `--confirm` is passed, and refuses production.
 
 ## Troubleshooting
 

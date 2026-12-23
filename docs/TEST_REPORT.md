@@ -388,3 +388,14 @@ Reported: other users' bookings visible, "Missing fields" when booking, errors l
 - End-to-end: **56 tests, all passed**, in six isolated groups. Manuals rebuilt: 10 passed. The new screens were looked at in the screenshots; the list of affected classes was then made clearer (it now names the weekday), and the frontend suite, the admin group and the manuals were run again.
 - Live check on a throwaway local database: **402/402 checks, 64/64 endpoints.**
 - Emails were checked with a stand-in mail server, not a real mailbox.
+
+## Run 22: final test before launch (2026-12-23)
+
+Commit `193bdd5`; no code changed.
+
+- Backend **512 passed**, frontend **152 passed**, end-to-end **56 passed** (desktop and phone size). Lint clean; `npm audit` finds 0 vulnerabilities in the deployed packages.
+- A fresh clone installs with `npm ci`; its backend loads and its frontend builds.
+- **Production mode** on a throwaway database: 402/402 checks, 64/64 endpoints. Also checked: CORS allows only the configured site, security headers, the 11th wrong password is blocked, no stack traces or secrets in replies and logs, clean shutdown, and no start without `CORS_ORIGINS`.
+- **Both migrations** on throwaway copies of two dev backups, one from before the class timetables: applied, a second run of the event migration changed nothing, and every role could sign in and read its data afterwards. Not run on production.
+- Gmail accepted the sign-in; no email was sent.
+- Not covered: the real hosting, Firefox and Safari, a screen reader, and load from many users at once.

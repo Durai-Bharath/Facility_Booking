@@ -4,6 +4,7 @@ import { navItemsFor } from '../../app/routes'
 import { ROLES, roleLabel } from '../../constants/roles'
 import { formatDate, hasStarted, todayStr } from '../../lib/campusTime'
 import { requestDate, requestTime, requestTitle } from '../../lib/requests'
+import { holidayName } from '../../lib/holidays'
 import { useApi } from '../../hooks/useApi'
 import Card from '../../components/ui/Card'
 import StatusBadge from '../../components/ui/StatusBadge'
@@ -60,13 +61,13 @@ function TodaySummary() {
     <Card title="Your periods today" actions={<Link to="/booking" className="text-sm font-semibold" aria-label="Open My Schedule">Open</Link>}>
       <QueryView query={query} loadingMessage="Loading today..." errorTitle="Could not load today">
         {({ holiday, workingDay, items }) => {
-          if (holiday) return <Plain>Holiday{holiday.label ? `: ${holiday.label}` : ''}. No classes today.</Plain>
-          if (!workingDay) return <Plain>No classes today. It&apos;s the weekend.</Plain>
+          const dayOff = (holiday && `${holidayName(holiday)}. No classes today.`) || (!workingDay && "No classes today. It's the weekend.")
           const today = items.filter(takesPlace).sort((a, b) => a.startTime.localeCompare(b.startTime))
-          if (today.length === 0) return <Plain>Nothing booked or scheduled for you today.</Plain>
+          if (today.length === 0) return <Plain>{dayOff || 'Nothing booked or scheduled for you today.'}</Plain>
           const upcoming = today.filter(i => !hasStarted(date, i.startTime))
           return (
             <>
+              {dayOff && <Plain>{dayOff}</Plain>}
               <p className="mb-3 text-sm text-slate-600">{today.length} today · {upcoming.length} still to come</p>
               <ul className="divide-y divide-slate-100 text-sm">
                 {today.map(i => (

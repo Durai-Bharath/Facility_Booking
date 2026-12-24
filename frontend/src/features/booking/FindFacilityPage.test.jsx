@@ -7,7 +7,7 @@ import * as timetableApi from '../timetable/api'
 import FindFacilityPage from './FindFacilityPage'
 import * as bookingApi from './api'
 
-vi.mock('./api', () => ({ getAllFacilities: vi.fn(), getBookableDates: vi.fn(), getHolidays: vi.fn(), getSpecialDays: vi.fn(), getUsage: vi.fn(), createBooking: vi.fn() }))
+vi.mock('./api', () => ({ getAllFacilities: vi.fn(), getBookableDates: vi.fn(), getHolidays: vi.fn(), getUsage: vi.fn(), createBooking: vi.fn() }))
 vi.mock('../timetable/api', () => ({ getCourses: vi.fn(), getPrograms: vi.fn() }))
 vi.mock('../requests/api', () => ({ submitEvent: vi.fn() }))
 
@@ -17,7 +17,6 @@ beforeEach(() => {
   bookingApi.getAllFacilities.mockResolvedValue([{ name: 'R1', type: 'room', capacity: 60 }, { name: 'R2', type: 'room', capacity: 40 }, { name: 'H1', type: 'hall', capacity: 120 }, { name: 'P1', type: 'projector' }])
   bookingApi.getBookableDates.mockResolvedValue(['2026-12-21', '2026-12-22'])
   bookingApi.getHolidays.mockResolvedValue([{ date: '2026-12-23', label: 'Founders Day' }])
-  bookingApi.getSpecialDays.mockResolvedValue([])
   bookingApi.getUsage.mockResolvedValue({ R1: { usage: [{ startTime: '09:25', endTime: '10:15' }], pending: [] }, H1: { usage: [], pending: [{ startTime: '09:00', endTime: '10:00' }] } })
   bookingApi.createBooking.mockResolvedValue({})
   timetableApi.getCourses.mockResolvedValue([])
@@ -48,9 +47,11 @@ describe('Find a Free Facility', () => {
     renderPage(<FindFacilityPage />, { user: { userId: 'fac1', role: 'faculty' } })
     await ui.selectOptions(await screen.findByLabelText('Period'), '1')
     expect(screen.getByText('It is too late to book this time')).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2027-03-01' } })
+    expect(screen.getByText(/Nothing can be booked on .*01 Mar/)).toBeInTheDocument()
+    // A weekend or holiday: nothing for a class, but events.
     fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-12-26' } })
-    expect(screen.getByText(/Nothing can be booked on .*26 Dec/)).toBeInTheDocument()
-    // A holiday: nothing for a class, but events.
+    expect(screen.getByText(/26 Dec.* is not a working day: only events can be booked/)).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-12-23' } })
     expect(screen.getByText(/23 Dec.* is a holiday \(Founders Day\): only events can be booked/)).toBeInTheDocument()
     await ui.click(screen.getByRole('button', { name: 'For an event' }))

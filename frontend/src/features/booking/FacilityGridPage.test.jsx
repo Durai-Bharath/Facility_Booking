@@ -116,15 +116,17 @@ describe('facility grids', () => {
     expect(Boolean(screen.queryByRole('button', { name: 'Book R1 period 7' }))).toBe(open)
   })
 
-  it('shows a holiday to the admin only, with its events but nothing to book', async () => {
+  it.each([
+    ['holiday', /Wednesday, December 23rd, 2026/, 'Holiday: Founders Day'],
+    ['weekend', /Saturday, December 26th, 2026/, 'Weekend'],
+  ])('shows a %s to the admin only, with its events but nothing to book', async (_, day, name) => {
     const ui = userEvent.setup()
-    const day = /Wednesday, December 23rd, 2026/
     const { unmount } = renderPage(page('room'), { user: { userId: 'fac1', role: 'faculty' }, path: '/book/room' })
     expect(await screen.findByRole('option', { name: day })).toHaveAttribute('aria-disabled', 'true')
     unmount()
     renderPage(page('room'), { user: { userId: 'admin1', role: 'admin' }, path: '/book/room' })
     await ui.click(await screen.findByRole('option', { name: day }))
-    expect(await screen.findByText('Holiday: Founders Day. Only events can be booked.')).toBeInTheDocument()
+    expect(await screen.findByText(`${name}. Only events can be booked.`)).toBeInTheDocument()
     expect(await screen.findByRole('button', { name: 'Cancel Tech Talk in R1' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^Book R1/ })).not.toBeInTheDocument()
   })

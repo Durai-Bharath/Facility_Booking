@@ -18,7 +18,7 @@ import { requestableDates } from '../requests/eventSlots'
 import { FacilityCards } from '../requests/components'
 import { getCourses, getPrograms } from '../timetable/api'
 import BookPeriodDialog from './BookPeriodDialog'
-import { getAllFacilities, getBookableDates, getHolidays, getSpecialDays, getUsage } from './api'
+import { getAllFacilities, getBookableDates, getHolidays, getUsage } from './api'
 import { findFree } from './freeFacilities'
 import { defaultBookingDate } from './today'
 
@@ -34,10 +34,10 @@ export default function FindFacilityPage() {
   const { role } = user
   const forClasses = role !== ROLES.CSEA
   const setup = useApi(async () => {
-    const [dates, holidays, specialDays, facilities, courses, programs] = await Promise.all([
-      getBookableDates(), getHolidays(), getSpecialDays(), getAllFacilities(), forClasses ? getCourses() : [], forClasses ? getPrograms() : [],
+    const [dates, holidays, facilities, courses, programs] = await Promise.all([
+      getBookableDates(), getHolidays(), getAllFacilities(), forClasses ? getCourses() : [], forClasses ? getPrograms() : [],
     ])
-    return { classDates: dates.filter(d => inBookingWindow(role, d)), eventDates: requestableDates(role, specialDays), holidays, facilities, courses, programs }
+    return { classDates: dates.filter(d => inBookingWindow(role, d)), eventDates: requestableDates(role), holidays, facilities, courses, programs }
   }, [role, forClasses])
 
   return (
@@ -71,7 +71,7 @@ function Finder({ classDates, eventDates, holidays, facilities, courses, program
   const holiday = holidayOn(holidays, date)
   const period = PERIOD_TIMES[periodNo - 1]
   const range = isClass ? { startTime: period.start, endTime: period.end } : times
-  const problem = whatIsMissing({ date, dates, holiday, range })
+  const problem = whatIsMissing({ date, dates, eventDates, holiday, range })
 
   const chooseStart = startTime => setTimes(t => ({ startTime, endTime: t.endTime > startTime ? t.endTime : '' }))
 
@@ -109,10 +109,13 @@ function Finder({ classDates, eventDates, holidays, facilities, courses, program
   )
 }
 
-function whatIsMissing({ date, dates, holiday, range: { startTime, endTime } }) {
+function whatIsMissing({ date, dates, eventDates, holiday, range: { startTime, endTime } }) {
   if (!date) return 'Choose a date'
-  if (!dates.includes(date) && holiday) return `${formatDate(date)} is a holiday${holiday.label ? ` (${holiday.label})` : ''}: only events can be booked`
-  if (!dates.includes(date)) return `Nothing can be booked on ${formatDate(date)}`
+  if (!eventDates.includes(date)) return `Nothing can be booked on ${formatDate(date)}`
+  if (!dates.includes(date)) {
+    const reason = holiday ? `a holiday${holiday.label ? ` (${holiday.label})` : ''}` : 'not a working day'
+    return `${formatDate(date)} is ${reason}: only events can be booked`
+  }
   if (!startTime || !endTime) return 'Choose a start and end time'
   if (bookingClosed(date, startTime)) return 'It is too late to book this time'
   return ''

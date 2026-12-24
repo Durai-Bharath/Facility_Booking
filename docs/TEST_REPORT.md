@@ -405,3 +405,10 @@ Commit `193bdd5`; no code changed.
 - Backend **516 passed**, frontend **154 passed**, lint clean in both.
 - End-to-end: **57 tests, all passed**, in six isolated groups. New: an event on a holiday, booked by faculty and seen by the admin; a student rep moving a class to a hall by request.
 - Manuals rebuilt: 10 passed. The new label was looked at in the Academic Booking screenshot.
+
+## Run 24: events on weekends (2026-12-25)
+
+- Backend **518 passed**, frontend **159 passed**, lint clean in both; the frontend builds.
+- End-to-end: **57 of 58 passed**, in six isolated groups. New: an event on a Saturday, booked by faculty and seen by the admin.
+- The one failure is "CSEA requests a classroom with a PDF": the PDF's new tab stays at `about:blank` in Playwright's headless Chromium 161. The code from before this change fails at the same step, in the same browser. The steps after it (accepting, history) were therefore not run in the browser.
+- Manuals rebuilt: 10 passed.

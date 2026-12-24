@@ -29,7 +29,7 @@ Use this when you know the time and the size, but not which room. Enter the **Da
 
 Open **Event Booking** in the menu and choose the kind of facility at the top of the page. You book directly, without waiting for the administrator.
 
-1. **Pick a date** up to 60 days ahead. Holidays can be chosen too.
+1. **Pick a date** up to 60 days ahead. Weekends and holidays can be chosen too.
 2. **Choose a facility.** Its card shows the seats, how much of the day is booked, and how many student requests (from CSEA and student reps) are waiting. Search by name when the list is long. Choosing one opens a window for the details.
 3. In the window, choose a **Start time** and an **End time** (15-minute steps between 08:00 and 17:00; only free times are offered). The bar shows booked times in grey and student requests in yellow, and you are told how many of them overlap your time.
 4. Enter the **Event name** and attach the **Supporting PDF** (PDF only, up to 2 MB). It is required.

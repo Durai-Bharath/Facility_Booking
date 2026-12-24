@@ -33,11 +33,13 @@ describe('hall slots', () => {
     expect(barSegment('08:15', '08:45', SLOTS)).toEqual({ left: 20, width: 40 })
   })
 
-  it('lists weekdays in the window plus special Saturdays', () => {
-    const dates = requestableDates('student_rep', [{ date: '2026-12-26' }, { date: '2027-03-06' }])
+  it('lists every day of the window, weekends included', () => {
+    const dates = requestableDates('faculty')
     expect(dates[0]).toBe('2026-12-21')
-    expect(dates).toContain('2026-12-26') // special Saturday within 7 days
-    expect(dates).not.toContain('2026-12-27') // Sunday
-    expect(dates).not.toContain('2027-03-06') // outside a rep's window
+    expect(dates).toContain('2026-12-26') // Saturday
+    expect(dates).toContain('2026-12-27') // Sunday
+    expect(dates.at(-1)).toBe('2027-02-19') // 60 days ahead
+    expect(dates).toHaveLength(61)
+    expect(requestableDates('admin').at(-1)).toBe('2027-12-21')
   })
 })

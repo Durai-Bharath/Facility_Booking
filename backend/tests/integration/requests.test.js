@@ -84,6 +84,17 @@ describe('booking any facility for an event', () => {
   });
 });
 
+describe('events on weekends', () => {
+  it.each([['Saturday', '2026-12-26'], ['Sunday', '2026-12-27']])('are possible on a %s, when bookings for classes are not', async (_, date) => {
+    expect((await event('fac1', { date }).expect(201)).body.status).toBe('accepted');
+    const { id } = (await event('csea1', { date, startTime: '12:00', endTime: '13:00' }).expect(201)).body;
+    await setStatus(id, 'accepted').expect(200);
+    expect((await event('csea1', { date, startTime: '10:30', endTime: '11:30' })).status).toBe(409);
+    expect((await book('fac1', { date })).body.error).toMatch(/not a working day/);
+    expect((await call('fac1', 'get', `/my-day?date=${date}`)).body).toMatchObject({ workingDay: false, items: [{ kind: 'event' }] });
+  });
+});
+
 describe('events, classes and period bookings share the facilities', () => {
   it('an event cannot overlap a class or a booking, even by a minute, but may touch it', async () => {
     await addClass().expect(201); // P4, 11:25–12:15

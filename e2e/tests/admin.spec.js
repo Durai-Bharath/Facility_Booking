@@ -323,6 +323,26 @@ test.describe('Academic setup', () => {
   })
 })
 
+test('events can be booked on a weekend, and the admin sees them', async ({ page }) => {
+  const saturday = day(12)
+  await signIn(page, 'fac1', '/events/room')
+  await pickDate(page, saturday)
+  await page.getByRole('button', { name: 'Book KP103' }).click()
+  await page.getByLabel('Start time').selectOption('10:00')
+  await page.getByLabel('End time').selectOption('12:00')
+  await page.getByLabel('Event name').fill('Alumni meet')
+  await page.getByLabel('Supporting PDF').setInputFiles(PDF)
+  await page.getByRole('button', { name: 'Book for event' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Booked: KP103' })).toBeVisible()
+  await page.goto(`/booking?date=${saturday}`)
+  await expect(page.getByRole('button', { name: 'Cancel Alumni meet' })).toBeVisible()
+
+  await signIn(page, 'e2eadmin', `/book/room?date=${saturday}`)
+  await expect(page.getByText('Weekend. Only events can be booked.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Cancel Alumni meet in KP103' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Book KP103/ })).toHaveCount(0)
+})
+
 test('maintenance closes a facility on its dates for everyone, until it is removed', async ({ page, browser }) => {
   const name = 'Repair Room'
   await must(await adminToken(), 'POST', '/facilities', { name, type: 'room', capacity: 200 })

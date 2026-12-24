@@ -4,7 +4,6 @@ import api from '../../lib/apiClient'
 // from the login token, so no userId is sent.
 const body = res => res.data
 
-export const getSpecialDays = () => api.get('/admin/special-days').then(body)
 /** [{ date, label }]: no classes and no bookings for classes, but events are possible. */
 export const getHolidays = () => api.get('/admin/holidays').then(body)
 export const getBookableDates = () => api.get('/admin/available-week-dates').then(body)

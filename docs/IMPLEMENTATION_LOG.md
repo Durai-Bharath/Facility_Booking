@@ -606,3 +606,13 @@ Three requested changes; decisions in [DECISIONS.md](DECISIONS.md#holidays-reque
 - **Moving a class to a hall:** `POST /class-requests` accepts an `entryId`; accepting calls `timetable.moveEntry`. New optional fields `entryId` and `movesFrom`; existing data needs no migration.
 
 Verified by `requests.test.js`, `FacilityGridPage.test.jsx`, `FindFacilityPage.test.jsx`, `EventBookingPage.test.jsx`, `TimetablePage.test.jsx` and the E2E suite.
+
+### Events on weekends (2026-12-25)
+
+Decision in [DECISIONS.md](DECISIONS.md#events-on-weekends-2026-12-25). The server already accepted events on any date; only the pages left weekends out.
+
+- **Event Booking and Find a Free Facility** offer every day of the role's window (`requestableDates`).
+- **Academic Booking** lets the admin open weekends, as holidays, to see and cancel events. Nothing can be booked for a class there.
+- **My Schedule and Home** list the user's events on weekends and holidays; before, the "no classes" message hid them.
+
+Existing data needs no migration. Verified by `requests.test.js`, `eventSlots.test.js`, `EventBookingPage.test.jsx`, `FindFacilityPage.test.jsx`, `FacilityGridPage.test.jsx`, `MySchedulePage.test.jsx`, `HomePage.test.jsx` and the E2E suite.

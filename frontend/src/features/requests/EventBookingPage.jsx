@@ -14,7 +14,7 @@ import PendingBadge from '../../components/ui/PendingBadge'
 import PageHeader from '../../components/layout/PageHeader'
 import { TextField } from '../../components/ui/Field'
 import { EmptyState, QueryView } from '../../components/ui/States'
-import { getAllFacilities, getHolidays, getSpecialDays, getUsage } from '../booking/api'
+import { getAllFacilities, getHolidays, getUsage } from '../booking/api'
 import { closedNote } from '../booking/facilityFilters'
 import { FacilityCards } from './components'
 import EventDialog from './EventDialog'
@@ -29,11 +29,11 @@ const NOTHING = { usage: [], pending: [] }
 export default function EventBookingPage({ type, picker }) {
   const { user } = useAuth()
   const setup = useApi(async () => {
-    const [facilities, specialDays, holidays] = await Promise.all([getAllFacilities(), getSpecialDays(), getHolidays()])
+    const [facilities, holidays] = await Promise.all([getAllFacilities(), getHolidays()])
     return {
       holidays,
       facilities: facilities.filter(f => f.type === type.key).sort((a, b) => a.name.localeCompare(b.name)),
-      dates: requestableDates(user.role, specialDays),
+      dates: requestableDates(user.role),
     }
   }, [user.role, type.key])
   const [sent, setSent] = useState(null)

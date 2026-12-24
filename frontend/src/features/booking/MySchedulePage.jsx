@@ -4,6 +4,7 @@ import { useAuth } from '../../app/auth'
 import { KINDS, useFacilityTypes } from '../../app/facilityTypes'
 import { ROLES } from '../../constants/roles'
 import { addDays, bookingClosed, formatDate, hasStarted, inBookingWindow, todayStr } from '../../lib/campusTime'
+import { holidayName } from '../../lib/holidays'
 import { useApi } from '../../hooks/useApi'
 import Button from '../../components/ui/Button'
 import Card from '../../components/ui/Card'
@@ -77,11 +78,20 @@ function Day({ date }) {
   return (
     <QueryView query={query} loadingMessage="Loading the periods..." errorTitle="Could not load the periods">
       {({ holiday, workingDay, items }) => {
-        if (holiday) return <EmptyState title={`Holiday${holiday.label ? `: ${holiday.label}` : ''}`}>No classes on this date.</EmptyState>
-        if (!workingDay) return <EmptyState title="No classes on this date">It&apos;s a weekend.</EmptyState>
+        const events = <MyEvents items={items.filter(i => i.kind === 'event')} release={release} />
+        if (holiday || !workingDay) {
+          return (
+            <div className="space-y-6">
+              {events}
+              {holiday
+                ? <EmptyState title={holidayName(holiday)}>No classes on this date.</EmptyState>
+                : <EmptyState title="No classes on this date">It&apos;s a weekend.</EmptyState>}
+            </div>
+          )
+        }
         return (
           <div className="space-y-6">
-            <MyEvents items={items.filter(i => i.kind === 'event')} release={release} />
+            {events}
             <ol className="card divide-y divide-slate-100" aria-label={`Periods on ${formatDate(date)}`}>
               {periodsWith(items).map(period => (
                 <PeriodRow key={period.periodNo} period={period} date={date} started={hasStarted(date, period.start)} addLabel={canAdd && !bookingClosed(date, period.start) ? addLabel : ''} onAdd={setAddingTo} release={release} />

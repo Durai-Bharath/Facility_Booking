@@ -318,7 +318,7 @@ Workflow (`backend/src/services/requests.js`): `pending → accepted | rejected`
 
 ### `POST /api/event-bookings`
 
-A C F. `multipart/form-data` with fields `facilityName`, `date`, `startTime`, `endTime`, `eventName` (up to 200 characters), and `pdf` (one PDF of at most 2 MB; required for CSEA and faculty, optional for admins). The facility must exist and be open for booking. The date may be a holiday. The start must be at least 5 minutes away and within the role's window. The time can't overlap a class, booking or accepted event (`409`). Returns `201 { id, status }`: `accepted` for admins and faculty, who are also emailed the receipt, and `pending` for CSEA.
+A C F. `multipart/form-data` with fields `facilityName`, `date`, `startTime`, `endTime`, `eventName` (up to 200 characters), and `pdf` (one PDF of at most 2 MB; required for CSEA and faculty, optional for admins). The facility must exist and be open for booking. The date may be a weekend or a holiday. The start must be at least 5 minutes away and within the role's window. The time can't overlap a class, booking or accepted event (`409`). Returns `201 { id, status }`: `accepted` for admins and faculty, who are also emailed the receipt, and `pending` for CSEA.
 
 ### `POST /api/class-requests`
 

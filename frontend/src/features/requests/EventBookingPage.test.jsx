@@ -6,7 +6,7 @@ import EventBookingPage from './EventBookingPage'
 import * as bookingApi from '../booking/api'
 import * as api from './api'
 
-vi.mock('../booking/api', () => ({ getAllFacilities: vi.fn(), getSpecialDays: vi.fn(), getHolidays: vi.fn(), getUsage: vi.fn() }))
+vi.mock('../booking/api', () => ({ getAllFacilities: vi.fn(), getHolidays: vi.fn(), getUsage: vi.fn() }))
 vi.mock('./api', () => ({ submitEvent: vi.fn() }))
 
 const type = { key: 'lab', name: 'Laboratory', kind: 'place' }
@@ -16,7 +16,6 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date('2026-12-21T07:00:00+05:30'))
   bookingApi.getAllFacilities.mockResolvedValue([{ name: 'LAB1', type: 'lab', capacity: 30 }, { name: 'R1', type: 'room', capacity: 60 }])
-  bookingApi.getSpecialDays.mockResolvedValue([])
   bookingApi.getHolidays.mockResolvedValue([{ date: '2026-12-22', label: 'Founders Day' }])
   bookingApi.getUsage.mockResolvedValue({ LAB1: { usage: [{ kind: 'class', startTime: '10:30', endTime: '11:20' }], pending: [{ startTime: '09:00', endTime: '10:00' }] } })
 })
@@ -69,6 +68,16 @@ describe('booking a facility for an event', () => {
     await ui.click(await screen.findByRole('option', { name: /Tuesday, December 22nd, 2026/ }))
     expect(screen.getByText('Holiday: Founders Day. Events can still be booked.')).toBeInTheDocument()
     expect(await screen.findByRole('button', { name: 'Book LAB1' })).toBeEnabled()
+  })
+
+  it('books on a weekend', async () => {
+    const ui = userEvent.setup()
+    api.submitEvent.mockResolvedValue({ status: 'accepted' })
+    renderPage(<EventBookingPage type={type} />, { user: { userId: 'admin1', role: 'admin' } })
+    await ui.click(await screen.findByRole('option', { name: /Sunday, December 27th, 2026/ }))
+    await fill(ui)
+    await ui.click(screen.getByRole('button', { name: 'Book for event' }))
+    expect(await screen.findByText(/^Booked: LAB1 on Sun, 27 Dec/)).toBeInTheDocument()
   })
 
   it('the admin needs no PDF', async () => {

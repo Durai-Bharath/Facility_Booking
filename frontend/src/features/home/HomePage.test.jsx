@@ -42,6 +42,14 @@ describe('Home (Q11)', () => {
     expect(adminApi.getRequests).not.toHaveBeenCalled()
   })
 
+  it('shows events on a weekend', async () => {
+    const event = { kind: 'event', status: 'on', id: 'e', eventName: 'Tech Talk', facilityName: 'H1', startTime: '10:00', endTime: '12:00' }
+    bookingApi.getMyDay.mockResolvedValue({ holiday: null, workingDay: false, items: [event] })
+    renderPage(<HomePage />, { user: { userId: 'fac1', role: 'faculty' } })
+    expect(await screen.findByText("No classes today. It's the weekend.")).toBeInTheDocument()
+    expect(screen.getByText('Tech Talk')).toBeInTheDocument()
+  })
+
   it('shows CSEA their requests but no periods', async () => {
     renderPage(<HomePage />, { user: { userId: 'csea1', role: 'csea' } })
     expect(await screen.findByText(/1 waiting for a decision/)).toBeInTheDocument()

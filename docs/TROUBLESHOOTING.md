@@ -37,7 +37,7 @@
 |---|---|
 | "Bookings close 5 minutes before the start …" / "The … slot has already started" / "This date is in the past" | A period can be booked until 5 minutes before it starts, and freed until it starts, in India time (IST). The message gives the server's time: if that is wrong, see [The server's clock](#the-servers-clock). |
 | "Bookings can be made at most 60 days ahead" / "Student reps can book only for today and the next 6 days" | The role's booking window. |
-| "… is a holiday" / "… is not a working day" | Bookings for classes are refused on weekends and on holidays; events are possible on holidays. A special Saturday must be added under Academic Setup. |
+| "… is a holiday" / "… is not a working day" | Bookings for classes are refused on weekends and on holidays; events are possible on both. A special Saturday must be added under Academic Setup. |
 | "KP101 is already booked for this period" | Someone else got it first, or a class holds the room. The page reloads with the current state. |
 | "You already have a room or class in this period" | One room, lab or hall, plus one of each type of equipment, per period. Admins have no limit. |
 | "You can only free bookings you made yourself" | Ask the person who booked it, or an admin. A timetabled class can be freed by its student reps, its faculty member or an admin. |

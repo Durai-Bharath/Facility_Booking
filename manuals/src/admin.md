@@ -65,7 +65,7 @@ Use this when you know the time and the size, but not which room. Enter the **Da
 
 ## Academic Booking
 
-Choose the facility type at the top, then pick a date to see who uses each facility in each period: the course, class and faculty member, who booked it, or the event. "1 student request" under a free period counts the requests of CSEA and student reps for it. Holidays can be chosen as well, to see or cancel their events. **Events on this date**, below the table, lists events with their exact times.
+Choose the facility type at the top, then pick a date to see who uses each facility in each period: the course, class and faculty member, who booked it, or the event. "1 student request" under a free period counts the requests of CSEA and student reps for it. Weekends and holidays can be chosen as well, to see or cancel their events. **Events on this date**, below the table, lists events with their exact times.
 
 ![Academic Booking](images/admin-bookings.jpg)
 
@@ -75,7 +75,7 @@ Choose the facility type at the top, then pick a date to see who uses each facil
 
 ## Event Booking
 
-Books any facility for a time range at once, without a request. Pick the date (holidays too), the facility, the times and the event name. The PDF is optional for you. Pending requests for an overlapping time are rejected.
+Books any facility for a time range at once, without a request. Pick the date (weekends and holidays too), the facility, the times and the event name. The PDF is optional for you. Pending requests for an overlapping time are rejected.
 
 ## Requests
 

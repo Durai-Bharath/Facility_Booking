@@ -2,7 +2,7 @@
 
 Open **Academic Booking** in the menu and choose the kind of facility at the top of the page: classrooms, labs, projectors, seminar halls or a type your administrator added. They all work the same way.
 
-1. Pick a date in the calendar. Only dates you can book are selectable. Holidays and weekends are greyed out, except special working Saturdays. For an event on a holiday, use Event Booking.
+1. Pick a date in the calendar. Only dates you can book are selectable. Holidays and weekends are greyed out, except special working Saturdays. For an event on a weekend or holiday, use Event Booking.
 2. Each row is a facility with its number of seats, and each column a period (P1–P8). A used period shows the course, class and faculty member, who booked it, or the event.
 3. Choose **Book** in a free period. In the window that opens you can choose the **course** and the **class** (program, year and batch) it is for. Both are optional; if you choose a class, its student reps see the booking in My Schedule. Choose **Book** to confirm.
 4. **Free** appears on the periods you may release. After you confirm, others can book them.

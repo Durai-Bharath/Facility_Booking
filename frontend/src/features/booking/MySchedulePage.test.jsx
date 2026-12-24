@@ -111,4 +111,14 @@ describe('My Schedule', () => {
     renderPage(<MySchedulePage />, { user })
     expect(await screen.findByText('No classes on this date')).toBeInTheDocument()
   })
+
+  it.each([
+    ['holiday', { holiday: { label: 'Founders Day' }, workingDay: true }],
+    ['weekend', { holiday: null, workingDay: false }],
+  ])('lists events on a %s', async (_, day) => {
+    bookingApi.getMyDay.mockResolvedValue({ ...day, items: [{ kind: 'event', id: 'e1', facilityName: 'H1', eventName: 'Tech Talk', startTime: '10:00', endTime: '12:30', canFree: true }] })
+    renderPage(<MySchedulePage />, { user: { userId: 'fac1', role: 'faculty' } })
+    expect(await screen.findByRole('button', { name: 'Cancel Tech Talk' })).toBeInTheDocument()
+    expect(screen.getByText(/No classes on this date/)).toBeInTheDocument()
+  })
 })

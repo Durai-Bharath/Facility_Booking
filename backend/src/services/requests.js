@@ -1,7 +1,7 @@
 /**
  * Event bookings, and requests the admin decides (docs/DECISIONS.md).
  *
- * Any facility can be booked for an event, for a time range, on holidays too. Admins and faculty book directly: accepted at once.
+ * Any facility can be booked for an event, for a time range, on weekends and holidays too. Admins and faculty book directly: accepted at once.
  * CSEA sends a request. Student reps send a request when their class needs a hall. A request goes:
  *   pending ──accept──▶ accepted ──withdraw──▶ withdrawn
  *      │  └──reject──▶ rejected

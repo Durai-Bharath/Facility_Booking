@@ -1,17 +1,10 @@
 import { EVENT_SLOTS } from '../../constants/periods'
-import { addDays, bookingClosed, dayOfWeek, inBookingWindow, timesOverlap, todayStr, windowDays } from '../../lib/campusTime'
+import { addDays, bookingClosed, timesOverlap, todayStr, windowDays } from '../../lib/campusTime'
 
-/** The dates for events. Weekdays, holidays included, from today through the role's window (Q4; a year for admins, who have none), plus special working Saturdays in it. */
-export function requestableDates(role, specialDays) {
+/** The dates for events: every day, weekends and holidays included, from today through the role's window (Q4; a year for admins, who have none). */
+export function requestableDates(role) {
   const today = todayStr()
-  const dates = []
-  for (let i = 0; i <= Math.min(windowDays(role), 365); i += 1) {
-    const d = addDays(today, i)
-    const day = dayOfWeek(d)
-    if (day !== 0 && day !== 6) dates.push(d)
-  }
-  const saturdays = specialDays.map(s => s.date).filter(d => d >= today && inBookingWindow(role, d))
-  return [...new Set([...dates, ...saturdays])].sort()
+  return Array.from({ length: Math.min(windowDays(role), 365) + 1 }, (_, i) => addDays(today, i))
 }
 
 const isFree = (slot, bookings) => !bookings.some(b => timesOverlap(b.startTime, b.endTime, slot.start, slot.end))

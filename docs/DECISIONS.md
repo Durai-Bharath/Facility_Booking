@@ -240,6 +240,12 @@ Three features chosen from a list of suggestions. Details I chose:
 | Name of the pending indicator | **"2 student requests"** instead of "2 pending", because only CSEA and student reps send requests. The status of a request is still called Pending. |
 | Student rep moves a class to a hall | Possible in **Edit**, as a request. The class keeps its room until the admin accepts; then it moves with its equipment and the room is released. Removing the class withdraws the request. |
 
+## Events on weekends (2026-12-25)
+
+| Topic | Decision |
+|---|---|
+| Events on weekends | **Allowed for every facility** on Saturdays and Sundays, as on holidays, for faculty, CSEA and the admin. Classes and bookings for classes still need a working day. |
+
 ## Still open
 
 Nothing.

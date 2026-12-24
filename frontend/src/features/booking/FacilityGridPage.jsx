@@ -5,7 +5,7 @@ import { typeLabel } from '../../app/facilityTypes'
 import { ROLES } from '../../constants/roles'
 import { BOOKING_CUTOFF_MINUTES, bookingClosed, formatDate, hasStarted, inBookingWindow, timesOverlap } from '../../lib/campusTime'
 import { studentRequests } from '../../lib/requests'
-import { holidayName, holidayOn, upcomingHolidays } from '../../lib/holidays'
+import { holidayName, holidayOn } from '../../lib/holidays'
 import { maintenanceOn } from '../../lib/maintenance'
 import { useApi } from '../../hooks/useApi'
 import Button from '../../components/ui/Button'
@@ -18,6 +18,7 @@ import PageHeader from '../../components/layout/PageHeader'
 import { TextField } from '../../components/ui/Field'
 import { EmptyState, QueryView } from '../../components/ui/States'
 import { getCourses, getPrograms } from '../timetable/api'
+import { requestableDates } from '../requests/eventSlots'
 import BookPeriodDialog from './BookPeriodDialog'
 import { getAllFacilities, getBookableDates, getHolidays, getUsage } from './api'
 import { closedNote, facilitySummary, matchesFilter, roomFilterChips } from './facilityFilters'
@@ -35,12 +36,13 @@ export default function FacilityGridPage({ type, picker }) {
   const noun = typeLabel(type).toLowerCase()
   const setup = useApi(async () => {
     const [working, holidays, facilities, courses, programs] = await Promise.all([getBookableDates(), getHolidays(), getAllFacilities(), getCourses(), getPrograms()])
-    // Events can take place on holidays, and this is where the admin sees and cancels them.
-    const dates = role === ROLES.ADMIN ? [...working, ...upcomingHolidays(holidays)].sort() : working
+    // Events can take place on weekends and holidays, and this is where the admin sees and cancels them.
+    const dates = role === ROLES.ADMIN ? [...new Set([...working, ...requestableDates(role)])].sort() : working
     return {
       courses,
       programs,
       holidays,
+      working,
       dates: dates.filter(d => inBookingWindow(role, d)),
       facilities: facilities.filter(f => f.type === type.key).sort((a, b) => a.name.localeCompare(b.name)),
     }
@@ -67,11 +69,12 @@ export default function FacilityGridPage({ type, picker }) {
   )
 }
 
-function Grid({ type, dates, holidays, facilities, courses, programs }) {
+function Grid({ type, dates, working, holidays, facilities, courses, programs }) {
   // Kept in the address, so a link can open a date and it stays when the facility type changes.
   const [params, setParams] = useSearchParams()
-  const date = dates.includes(params.get('date')) ? params.get('date') : defaultBookingDate(dates.filter(d => !holidayOn(holidays, d)))
+  const date = dates.includes(params.get('date')) ? params.get('date') : defaultBookingDate(dates.filter(d => working.includes(d)))
   const holiday = holidayOn(holidays, date)
+  const dayOff = !working.includes(date) && (holiday ? 'Holiday' : 'Weekend')
   const setDate = value => setParams({ date: value }, { replace: true })
   const [filter, setFilter] = useState('')
   const [search, setSearch] = useState('')
@@ -90,7 +93,7 @@ function Grid({ type, dates, holidays, facilities, courses, programs }) {
     if (items.length > 0) {
       return <div className="space-y-2">{items.map(item => <UsedCell key={item.id} item={item} name={f.name} busy={busy} loading={release.busyId === item.id} onFree={() => release.free(item)} />)}</div>
     }
-    if (holiday) return <EmptyCell label="Holiday" />
+    if (dayOff) return <EmptyCell label={dayOff} />
     if (bookingClosed(date, p.start)) return <EmptyCell label={hasStarted(date, p.start) ? 'Past' : 'Closed'} />
     if (maintenanceOn(f, date)) return <span className="text-xs font-medium text-amber-800">Closed</span>
     const pending = (byName[f.name]?.pending || []).filter(during).length
@@ -114,7 +117,7 @@ function Grid({ type, dates, holidays, facilities, courses, programs }) {
         <Card title="Date" className="shrink-0 self-start" bodyClassName="p-4">
           <CampusDatePicker value={date} dates={dates} onChange={setDate} />
           <p className="mt-3 text-sm font-medium text-slate-900" aria-live="polite">{formatDate(date)}</p>
-          {holiday && <p className="mt-1 max-w-60 text-sm text-amber-800">{holidayName(holiday)}. Only events can be booked.</p>}
+          {dayOff && <p className="mt-1 max-w-60 text-sm text-amber-800">{holiday ? holidayName(holiday) : dayOff}. Only events can be booked.</p>}
         </Card>
         <div className="min-w-0 flex-1 space-y-4">
           {chips.length > 0 && <FilterChips label="Kind of room" options={chips} value={filter} onChange={setFilter} />}

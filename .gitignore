@@ -15,3 +15,5 @@ users.txt
 .vscode/
 .idea/
 *.log
+# Copies of .env, e.g. .env_1
+.env_*

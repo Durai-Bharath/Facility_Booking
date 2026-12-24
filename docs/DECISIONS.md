@@ -232,6 +232,14 @@ Three features chosen from a list of suggestions. Details I chose:
 | What is already planned during maintenance | **Kept, not cancelled**, as with holidays. The admin sees the list and the people are emailed. Pending requests can't be accepted for those dates. |
 | Weekly classes during maintenance | They go without the room on those dates, and the class can book another one. |
 
+## Holidays, request label and moving to a hall (2026-12-24)
+
+| Topic | Decision |
+|---|---|
+| Events on holidays | **Allowed for every facility**, for faculty, CSEA and the admin. This replaces the earlier rule that refused them. Classes and bookings for classes stay impossible on holidays. |
+| Name of the pending indicator | **"2 student requests"** instead of "2 pending", because only CSEA and student reps send requests. The status of a request is still called Pending. |
+| Student rep moves a class to a hall | Possible in **Edit**, as a request. The class keeps its room until the admin accepts; then it moves with its equipment and the room is released. Removing the class withdraws the request. |
+
 ## Still open
 
 Nothing.

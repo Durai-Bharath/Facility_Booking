@@ -8,7 +8,7 @@ import * as timetableApi from '../timetable/api'
 import FacilityGridPage from './FacilityGridPage'
 import * as bookingApi from './api'
 
-vi.mock('./api', () => ({ getAllFacilities: vi.fn(), getBookableDates: vi.fn(), getUsage: vi.fn(), createBooking: vi.fn(), freeBooking: vi.fn(), freeClassOn: vi.fn(), restoreClassOn: vi.fn() }))
+vi.mock('./api', () => ({ getAllFacilities: vi.fn(), getBookableDates: vi.fn(), getHolidays: vi.fn(), getUsage: vi.fn(), createBooking: vi.fn(), freeBooking: vi.fn(), freeClassOn: vi.fn(), restoreClassOn: vi.fn() }))
 
 vi.mock('../timetable/api', () => ({ getCourses: vi.fn(), getPrograms: vi.fn() }))
 vi.mock('../admin/api', () => ({ decideRequest: vi.fn() }))
@@ -28,6 +28,7 @@ beforeEach(() => {
   vi.setSystemTime(new Date('2026-12-21T08:00:00+05:30'))
   bookingApi.getAllFacilities.mockResolvedValue([{ name: 'R1', type: 'room', capacity: 60 }, { name: 'LAB1', type: 'lab', capacity: 30 }, { name: 'P1', type: 'projector' }])
   bookingApi.getBookableDates.mockResolvedValue(['2026-12-21', '2026-12-22'])
+  bookingApi.getHolidays.mockResolvedValue([{ date: '2026-12-23', label: 'Founders Day' }])
   bookingApi.getUsage.mockResolvedValue(used)
   timetableApi.getCourses.mockResolvedValue([{ code: 'CS101', name: 'DBMS' }])
   timetableApi.getPrograms.mockResolvedValue([{ _id: 'be', name: 'BE CSE', years: 4, batches: ['P', 'Q'] }])
@@ -50,9 +51,9 @@ describe('facility grids', () => {
     expect(row).toHaveTextContent('BE CSE · Year 2 · Batch P')
     expect(screen.queryByRole('button', { name: 'Free R1 period 3' })).not.toBeInTheDocument()
 
-    await ui.click(screen.getByRole('button', { name: 'Book R1 period 5, 1 pending' }))
+    await ui.click(screen.getByRole('button', { name: 'Book R1 period 5, 1 student request' }))
     const dialog = within(screen.getByRole('dialog', { name: 'Book R1' }))
-    expect(dialog.getByText(/1 pending request for this time/)).toBeInTheDocument()
+    expect(dialog.getByText(/1 student request for this time is waiting for the administrator/)).toBeInTheDocument()
     await ui.click(dialog.getByRole('button', { name: 'Book' })) // course and class left out
     expect(bookingApi.createBooking).toHaveBeenCalledWith({ date: '2026-12-21', periodNo: 5, facilityName: 'R1' })
     await ui.click(await screen.findByRole('button', { name: 'Free R1 period 4' }))
@@ -86,14 +87,14 @@ describe('facility grids', () => {
   it('lets the admin book as well as free', async () => {
     renderPage(page('room'), { user: { userId: 'admin1', role: 'admin' }, path: '/classrooms' })
     await screen.findByRole('button', { name: 'Free R1 period 4' })
-    expect(screen.getByRole('button', { name: 'Book R1 period 5, 1 pending' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Book R1 period 5, 1 student request' })).toBeEnabled()
   })
 
   it('counts pending requests per period, and shows events in the periods they overlap', async () => {
     const ui = userEvent.setup()
     adminApi.decideRequest.mockResolvedValue({ success: true })
     renderPage(page('room'), { user: { userId: 'admin1', role: 'admin' }, path: '/book/room' })
-    expect(await screen.findByRole('button', { name: 'Book R1 period 6, 2 pending' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Book R1 period 6, 2 student requests' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Book R1 period 1' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Book R1 period [78]/ })).not.toBeInTheDocument()
     await ui.click(screen.getByRole('button', { name: 'Cancel Tech Talk in R1' }))
@@ -113,6 +114,19 @@ describe('facility grids', () => {
     await screen.findByRole('row', { name: /^R1/ })
     expect(screen.queryByRole('button', { name: 'Book R1 period 6' })).not.toBeInTheDocument() // 14:05
     expect(Boolean(screen.queryByRole('button', { name: 'Book R1 period 7' }))).toBe(open)
+  })
+
+  it('shows a holiday to the admin only, with its events but nothing to book', async () => {
+    const ui = userEvent.setup()
+    const day = /Wednesday, December 23rd, 2026/
+    const { unmount } = renderPage(page('room'), { user: { userId: 'fac1', role: 'faculty' }, path: '/book/room' })
+    expect(await screen.findByRole('option', { name: day })).toHaveAttribute('aria-disabled', 'true')
+    unmount()
+    renderPage(page('room'), { user: { userId: 'admin1', role: 'admin' }, path: '/book/room' })
+    await ui.click(await screen.findByRole('option', { name: day }))
+    expect(await screen.findByText('Holiday: Founders Day. Only events can be booked.')).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Cancel Tech Talk in R1' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Book R1/ })).not.toBeInTheDocument()
   })
 
   it('closes a facility under maintenance on its dates only, with the reason', async () => {

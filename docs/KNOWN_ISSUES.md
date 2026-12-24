@@ -29,7 +29,7 @@ These follow decisions in [DECISIONS.md](DECISIONS.md) and are working as intend
 - A direct booking or class rejects pending requests for the same time, however long they have waited. The booking pages show the count first.
 - CSEA no longer book by period. Period bookings they made earlier stay; the admin can free them.
 - Admins, CSEA and faculty see who holds a taken slot (name or user id, never the email).
-- All bookings and requests are refused on holidays.
+- On holidays, facilities can be booked or requested only for events. The admin sees and cancels those in Academic Booking, where holidays can be chosen.
 - A facility, program, course, semester or faculty member that is still in use can't be deleted. The message says what uses it.
 
 ## Technical limitations

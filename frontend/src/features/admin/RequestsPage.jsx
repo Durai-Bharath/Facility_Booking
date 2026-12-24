@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ROLE_LABELS, ROLES, roleLabel } from '../../constants/roles'
 import { getErrorMessage } from '../../lib/errors'
-import { requestDate, requestTime, requestTitle } from '../../lib/requests'
+import { requestDate, requestFacility, requestTime, requestTitle } from '../../lib/requests'
 import { openPdf } from '../../lib/download'
 import { useApi } from '../../hooks/useApi'
 import { useConfirm, useToast } from '../../components/ui/feedback'
@@ -54,7 +54,7 @@ function RequestTable({ requests, users, onChanged }) {
   const decide = async (req, status) => {
     const answer = await confirm({
       title: `${status === 'accepted' ? 'Accept' : 'Reject'} this request?`,
-      message: `${req.userName || req.userId}: ${req.facilityName}, ${requestDate(req)}, ${requestTime(req)}: ${requestTitle(req)}.${req.weekly && status === 'accepted' ? ' It is reserved every week of the semester.' : ''}`,
+      message: `${req.userName || req.userId}: ${requestFacility(req)}, ${requestDate(req)}, ${requestTime(req)}: ${requestTitle(req)}.${req.weekly && status === 'accepted' ? ` It is reserved every week of the semester${req.movesFrom ? `, and ${req.movesFrom} is released` : ''}.` : ''}`,
       confirmLabel: status === 'accepted' ? 'Accept' : 'Reject',
       danger: status === 'rejected',
       reasonFor: status === 'rejected' ? 'The requester' : undefined,
@@ -81,7 +81,7 @@ function RequestTable({ requests, users, onChanged }) {
   }
 
   const columns = [
-    { key: 'facilityName', label: 'Facility' },
+    { key: 'facilityName', label: 'Facility', render: r => <>{r.facilityName}{r.movesFrom && <span className="block text-xs text-slate-500">instead of {r.movesFrom}</span>}</> },
     { key: 'userId', label: 'User', render: r => <>{r.userName || r.userId}{r.userName && r.userName !== r.userId && <span className="block text-xs text-slate-500">{r.userId}</span>}</> },
     { key: 'role', label: 'Role', render: r => [roleLabel(users[r.userId]?.role), users[r.userId]?.classLabel].filter(Boolean).join(', ') },
     { key: 'date', label: 'Date', className: 'whitespace-nowrap', render: requestDate },

@@ -1,5 +1,5 @@
 const { test, expect, signIn, newUserPage, confirmDialog, toast, gridCell, bookPeriod } = require('../support/fixtures')
-const { day, tokenOf, adminToken, call, must, PASSWORD } = require('../support/api')
+const { day, tokenOf, adminToken, call, must, PASSWORD, PDF } = require('../support/api')
 const { pickDate, showMonth, dayLabel } = require('../support/ui')
 
 const userRow = (page, userId) => page.getByRole('row').filter({ has: page.getByRole('cell', { name: userId, exact: true }) })
@@ -290,7 +290,7 @@ test.describe('Academic setup', () => {
     await expect(panel.getByRole('alert')).toContainText('overlap E2E Semester')
   })
 
-  test('a holiday is closed for booking', async ({ page }) => {
+  test('a holiday is closed for classes but open for events', async ({ page }) => {
     const holiday = day(11) // Friday next week
     await signIn(page, 'e2eadmin', '/academic')
     await page.getByRole('tab', { name: 'Holidays' }).click()
@@ -304,6 +304,22 @@ test.describe('Academic setup', () => {
     await showMonth(page, holiday)
     await expect(page.getByRole('option', { name: dayLabel(holiday, 'Not available') })).toBeVisible()
     expect((await call(await tokenOf('fac1'), 'POST', '/bookings', { date: holiday, periodNo: 2, facilityName: 'KP103' })).status).toBe(400)
+
+    await page.goto('/events/room')
+    await pickDate(page, holiday)
+    await expect(page.getByText('Holiday: Founders Day. Events can still be booked.')).toBeVisible()
+    await page.getByRole('button', { name: 'Book KP103' }).click()
+    await page.getByLabel('Start time').selectOption('10:00')
+    await page.getByLabel('End time').selectOption('12:00')
+    await page.getByLabel('Event name').fill('Annual day')
+    await page.getByLabel('Supporting PDF').setInputFiles(PDF)
+    await page.getByRole('button', { name: 'Book for event' }).click()
+    await expect(page.getByRole('status').filter({ hasText: 'Booked: KP103' })).toBeVisible()
+
+    await signIn(page, 'e2eadmin', `/book/room?date=${holiday}`)
+    await expect(page.getByText('Only events can be booked.')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Cancel Annual day in KP103' })).toBeVisible()
+    await expect(page.getByRole('button', { name: /^Book KP103/ })).toHaveCount(0)
   })
 })
 

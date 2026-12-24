@@ -17,7 +17,7 @@ function datesBetween(from, to) {
   return dates
 }
 
-/** Holidays and off days: no classes or bookings on these dates. */
+/** Holidays and off days: no classes and no bookings for classes on these dates. Events are possible. */
 export default function Holidays() {
   const toast = useToast()
   const confirm = useConfirm()
@@ -98,7 +98,7 @@ export default function Holidays() {
           <label htmlFor="hol-label" className="text-sm font-medium text-slate-800">Label (optional)</label>
           <input id="hol-label" maxLength={200} value={form.label} onChange={e => setForm(f => ({ ...f, label: e.target.value }))} placeholder="e.g. Diwali, Summer vacation" className="control" />
         </div>
-        <p className="text-xs text-slate-600">Bookings already made for these dates are not cancelled.</p>
+        <p className="text-xs text-slate-600">No classes take place, and facilities can be booked only for events. Bookings already made for these dates are not cancelled.</p>
         <Button type="submit" className="w-fit" loading={saving}>Mark as holiday</Button>
       </form>
 

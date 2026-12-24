@@ -596,3 +596,13 @@ Decisions in [DECISIONS.md](DECISIONS.md#free-search-reasons-and-maintenance-202
 - **Maintenance:** `Facility.maintenance`, two endpoints, `MaintenanceDialog.jsx`. `schedule.assertOpen` is the one check, called under the facility's lock wherever something is booked for a date. A class whose room is closed has the new status `closed`.
 
 Existing data needs no migration. Verified by `maintenance.test.js`, `notifications.test.js`, `FindFacilityPage.test.jsx`, `freeFacilities.test.js`, `FacilitiesPage.test.jsx`, `RequestsPage.test.jsx`, `MessagesPage.test.jsx` and the E2E suite.
+
+### Holidays, request label and moving to a hall (2026-12-24)
+
+Three requested changes; decisions in [DECISIONS.md](DECISIONS.md#holidays-request-label-and-moving-to-a-hall-2026-12-24).
+
+- **Events on holidays:** `submitEvent` no longer checks the calendar. Event Booking and Find a Free Facility say when a date is a holiday, and the admin can open holidays in Academic Booking to see and cancel events.
+- **Label:** `studentRequests()` in `lib/requests.js` words the count everywhere.
+- **Moving a class to a hall:** `POST /class-requests` accepts an `entryId`; accepting calls `timetable.moveEntry`. New optional fields `entryId` and `movesFrom`; existing data needs no migration.
+
+Verified by `requests.test.js`, `FacilityGridPage.test.jsx`, `FindFacilityPage.test.jsx`, `EventBookingPage.test.jsx`, `TimetablePage.test.jsx` and the E2E suite.

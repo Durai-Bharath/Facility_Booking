@@ -15,6 +15,7 @@ import { EmptyState, QueryView } from '../../components/ui/States'
 import { freeClassOn, restoreClassOn } from '../booking/api'
 import EntryForm from './EntryForm'
 import { getEntryDates, removeEntry, updateEntry } from './api'
+import { sendHallRequest } from './hallRequest'
 
 const TABS = [{ key: 'free', label: 'Free a date' }, { key: 'edit', label: 'Edit' }, { key: 'remove', label: 'Remove' }]
 
@@ -24,10 +25,15 @@ export default function EditEntryDialog({ entry, onClose, onSaved }) {
   const toast = useToast()
   const [tab, setTab] = useState('free')
 
-  const save = async choices => {
+  const save = async (choices, { byRequest }) => {
+    if (byRequest) {
+      const { semesterId, day, periodNo, _id: entryId } = entry
+      await sendHallRequest(toast, { semesterId, day, periodNo, entryId }, choices)
+      return onSaved()
+    }
     const result = await updateEntry(entry._id, choices)
     toast.success(`${choices.courseCode} saved.`)
-    onSaved(result)
+    return onSaved(result)
   }
 
   return (
@@ -42,7 +48,7 @@ export default function EditEntryDialog({ entry, onClose, onSaved }) {
           <EntryForm
             slot={{ semesterId: entry.semesterId, day: entry.day, periodNo: entry.periodNo, excludeId: entry._id }}
             initial={{ courseCode: entry.courseCode, facultyId: entry.facultyId, facilityName: entry.facilityName, equipment: entry.equipment || [] }}
-            hallNote={user.role === ROLES.STUDENT_REP ? 'needs approval, request it with + Add' : undefined}
+            hallByRequest={user.role === ROLES.STUDENT_REP}
             submitLabel="Save changes" onSubmit={save} onCancel={onClose}
           />
         )}

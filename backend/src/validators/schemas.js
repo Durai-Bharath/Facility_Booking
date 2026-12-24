@@ -193,7 +193,8 @@ const requests = {
       .object({ facilityName: text(), date, startTime: time, endTime: time, eventName: text(200) })
       .refine(endAfterStart, endAfterStartIssue),
   },
-  createClass: { body: z.object({ ...onceOrWeekly, periodNo, ...classChoices }).refine(isOnceOrWeekly, onceOrWeeklyIssue) },
+  createClass: { body: z.object({ ...onceOrWeekly, periodNo, ...classChoices, entryId: objectId.optional() }).refine(isOnceOrWeekly, onceOrWeeklyIssue)
+    .refine((v) => !(v.date && v.entryId), { message: 'only goes with a weekly request', path: ['entryId'] }) },
   list: { query: z.object({ status: z.enum(requestStatuses).optional(), userId: userId.optional() }) },
   filter: { query: z.object({ facilityName: optionalText(), date: date.optional(), ...paging }) },
   setStatus: {

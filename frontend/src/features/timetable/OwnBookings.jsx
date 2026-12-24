@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { formatDate } from '../../lib/campusTime'
-import { requestDate, requestTime, requestTitle } from '../../lib/requests'
+import { requestDate, requestFacility, requestTime, requestTitle } from '../../lib/requests'
 import { useApi } from '../../hooks/useApi'
 import Button from '../../components/ui/Button'
 import Card from '../../components/ui/Card'
@@ -42,7 +42,7 @@ export default function OwnBookings() {
             <ul className="divide-y divide-slate-100 text-sm">
               {pending.map(r => (
                 <li key={r._id} className="py-2">
-                  <p className="font-medium text-slate-900">{r.facilityName} · {requestDate(r)}, {requestTime(r)}</p>
+                  <p className="font-medium text-slate-900">{requestFacility(r)} · {requestDate(r)}, {requestTime(r)}</p>
                   <p className="text-slate-600">{requestTitle(r)}</p>
                 </li>
               ))}

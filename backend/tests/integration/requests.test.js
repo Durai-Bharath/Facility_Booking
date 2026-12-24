@@ -66,12 +66,21 @@ describe('booking any facility for an event', () => {
     expect((await event('fac1', { facilityName: 'NOPE' })).status).toBe(404);
   });
 
-  it('60 days ahead at most, never in the past or on a holiday', async () => {
+  it('60 days ahead at most, and never in the past', async () => {
     expect((await event('fac1', { date: '2027-02-19' })).status).toBe(201);
     expect((await event('fac1', { date: '2027-02-22' })).status).toBe(400);
     expect((await event('fac1', { date: '2026-12-21', startTime: '07:00', endTime: '08:30' })).body.error).toMatch(/already started/);
-    await call('admin1', 'post', '/admin/holidays', { dates: ['2026-12-25'], label: 'Christmas' }).expect(200);
-    expect((await event('fac1', { date: '2026-12-25' })).body.error).toMatch(/holiday: Christmas/);
+  });
+
+  it('is possible on a holiday, when only classes and bookings for classes are not', async () => {
+    const date = '2026-12-25';
+    await call('admin1', 'post', '/admin/holidays', { dates: [date], label: 'Christmas' }).expect(200);
+    expect((await event('fac1', { date }).expect(201)).body.status).toBe('accepted');
+    const { id } = (await event('csea1', { date, startTime: '12:00', endTime: '13:00' }).expect(201)).body;
+    await setStatus(id, 'accepted').expect(200);
+    expect((await event('csea1', { date, startTime: '10:30', endTime: '11:30' })).status).toBe(409);
+    expect((await book('fac1', { date })).body.error).toMatch(/holiday: Christmas/);
+    expect((await call('admin1', 'get', `/admin/usage-status?date=${date}`)).body.H1.usage).toHaveLength(2);
   });
 });
 
@@ -199,6 +208,40 @@ describe('student reps request a hall for their class', () => {
     const { id: other } = (await ask('repQ1', { date: undefined, semesterId: String(campus.semester._id), day: 3, facultyId: 'fac2' }).expect(201)).body;
     await setStatus(id, 'accepted').expect(200);
     expect((await FacilityRequest.findById(other)).status).toBe('rejected');
+  });
+
+  describe('for a class that is already in the timetable', () => {
+    let entry;
+    beforeEach(async () => { ({ entry } = (await addClass({ equipment: ['P1'] }).expect(201)).body); });
+    const move = (fields) => weekly({ entryId: entry._id, ...fields });
+
+    it('the class keeps its room until the admin accepts, then moves to the hall with its equipment', async () => {
+      const { id } = (await move().expect(201)).body;
+      expect(await TimetableEntry.findOne().lean()).toMatchObject({ facilityName: 'R1' });
+      const [listed] = (await call('admin1', 'get', '/requests?status=pending')).body;
+      expect(listed).toMatchObject({ facilityName: 'H1', movesFrom: 'R1', weekly: true });
+      await setStatus(id, 'accepted').expect(200);
+      const entries = await TimetableEntry.find().lean();
+      expect(entries).toHaveLength(1);
+      expect(entries[0]).toMatchObject({ facilityName: 'H1', facilityType: 'hall', equipment: ['P1'], courseCode: 'CS101' });
+      await book('fac2', { facilityName: 'R1' }).expect(201); // the room is free again
+    });
+
+    it('only for a class of their own, in that period, that is not there yet', async () => {
+      expect((await ask('repQ1', { date: undefined, semesterId: String(campus.semester._id), day: 3, entryId: entry._id })).status).toBe(404);
+      expect((await move({ periodNo: 5 })).status).toBe(404);
+      expect((await ask('repP1', { entryId: entry._id })).status).toBe(400); // one date
+      expect((await call('repP1', 'put', `/timetable/entries/${entry._id}`, { courseCode: 'CS101', facultyId: 'fac1', facilityName: 'H1' })).status).toBe(403);
+      await call('admin1', 'put', `/timetable/entries/${entry._id}`, { courseCode: 'CS101', facultyId: 'fac1', facilityName: 'H1' }).expect(200);
+      expect((await move()).body.error).toMatch(/already has H1/);
+    });
+
+    it('is withdrawn when the class is removed', async () => {
+      const { id } = (await move().expect(201)).body;
+      await call('repP1', 'delete', `/timetable/entries/${entry._id}`).expect(200);
+      expect(await FacilityRequest.findById(id).lean()).toMatchObject({ status: 'withdrawn', decisionReason: 'The class was removed from the timetable.' });
+      expect((await setStatus(id, 'accepted')).status).toBe(409);
+    });
   });
 
   it('checks the hall, the class details, the window, and refuses the same request twice', async () => {

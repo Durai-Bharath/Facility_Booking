@@ -127,6 +127,7 @@ Event bookings, and requests the admin decides. A booking by an admin or faculty
 | `eventName` | string | Events only |
 | `pdf` | `{ data: Buffer, contentType }` | Events only: the supporting document, at most 2 MB; admins may leave it out. Sent only by `/requests/:id/pdf`. |
 | `classKey`, `courseCode`, `facultyId`, `periodNo` | | Class requests only |
+| `entryId`, `movesFrom` | ObjectId, string | Weekly class requests: the `timetableentries` row to move to the hall, and the facility it had |
 | `weekly`, `semesterId`, `day` | | `weekly` requests cover every week of the semester |
 | `bookedAt` | date | When it was submitted |
 | `decisionReason` | string | Optional: why it was rejected, or cancelled by the admin |
@@ -144,7 +145,7 @@ An accepted event occupies its facility. An accepted class request doesn't: acce
 
 ### `holidaydays` and `specialworkingdays`
 
-`holidaydays`: `{ date (unique), label }`. Nothing can be booked or requested on these days.
+`holidaydays`: `{ date (unique), label }`. No classes take place, and facilities can be booked or requested only for events.
 
 `specialworkingdays`: `{ date (unique, a Saturday), followsDay 1–5 or null, label }`. A Saturday that follows a weekday runs that weekday's class timetables (Q8).
 

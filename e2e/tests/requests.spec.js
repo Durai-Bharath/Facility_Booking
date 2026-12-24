@@ -21,9 +21,9 @@ test.describe('Events', () => {
 
     await signIn(page, 'fac1', '/events/hall')
     await pickDate(page, date)
-    await expect(facilityCard(page, 'Seminar Hall A')).toContainText('1 pending')
+    await expect(facilityCard(page, 'Seminar Hall A')).toContainText('1 student request')
     await chooseTime(page, 'Seminar Hall A', date, '10:00', '11:00')
-    await expect(page.getByText('1 pending request overlaps this time.')).toBeVisible()
+    await expect(page.getByText('1 student request overlaps this time.')).toBeVisible()
     await page.getByLabel('Event name').fill('Guest lecture')
     await page.getByRole('button', { name: 'Book for event' }).click()
     await expect(page.getByText('Please attach a supporting PDF.')).toBeVisible()
@@ -103,7 +103,7 @@ test.describe('Events', () => {
 
     const admin = await newUserPage(browser)
     await signIn(admin, 'fac2', `/book/room?date=${date}`)
-    await expect(admin.getByRole('button', { name: 'Book KP102 period 6, 1 pending' })).toBeVisible()
+    await expect(admin.getByRole('button', { name: 'Book KP102 period 6, 1 student request' })).toBeVisible()
     await expect(admin.getByRole('button', { name: 'Book KP102 period 7', exact: true })).toBeVisible()
 
     await signIn(admin, 'e2eadmin', '/requests')

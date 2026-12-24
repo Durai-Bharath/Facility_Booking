@@ -3,6 +3,7 @@ import { useAuth } from '../../app/auth'
 import { ROLES } from '../../constants/roles'
 import { formatDate } from '../../lib/campusTime'
 import { getErrorMessage } from '../../lib/errors'
+import { studentRequests } from '../../lib/requests'
 import { pdfFileError } from '../../lib/pdfFile'
 import Button from '../../components/ui/Button'
 import Dialog from '../../components/ui/Dialog'
@@ -96,7 +97,7 @@ function EventDetails({ name, date, times, usage, pending, direct, pdfRequired, 
         )}
       {overlapping > 0 && (
         <Notice kind="warning" role="status">
-          {overlapping} pending {overlapping === 1 ? 'request overlaps' : 'requests overlap'} this time.{' '}
+          {studentRequests(overlapping)} {overlapping === 1 ? 'overlaps' : 'overlap'} this time.{' '}
           {direct ? 'Your booking goes first and rejects them.' : 'The administrator can accept only one of them.'}
         </Notice>
       )}
@@ -131,7 +132,7 @@ function DayBar({ bookings, pending }) {
       </div>
       <div className="mt-1 flex justify-between text-xs text-slate-500" aria-hidden="true"><span>08:00</span><span>12:30</span><span>17:00</span></div>
       <p className="mt-2 text-sm text-slate-700">{bookings.length === 0 ? 'No bookings yet on this date.' : `Already booked: ${ranges(bookings)}`}</p>
-      {pending.length > 0 && <p className="text-sm text-amber-900">Pending requests: {ranges(pending)}</p>}
+      {pending.length > 0 && <p className="text-sm text-amber-900">Student requests waiting: {ranges(pending)}</p>}
     </div>
   )
 }

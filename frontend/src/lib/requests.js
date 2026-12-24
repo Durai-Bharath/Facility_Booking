@@ -12,6 +12,12 @@ export function canWithdraw(request, now = new Date()) {
   return request.status === 'accepted' && !isClass(request) && !hasStarted(request.date, request.startTime, now)
 }
 
+/** "2 student requests": how many requests for a slot wait for the admin. Only CSEA and student reps send them. */
+export const studentRequests = count => `${count} student ${count === 1 ? 'request' : 'requests'}`
+
+/** "Hall A", or "Hall A instead of R1" when a class that is in the timetable would move there. */
+export const requestFacility = request => `${request.facilityName}${request.movesFrom ? ` instead of ${request.movesFrom}` : ''}`
+
 /** What a request is for: the event's name, or the course and class. */
 export function requestTitle(request) {
   if (!isClass(request)) return request.eventName || 'Event'

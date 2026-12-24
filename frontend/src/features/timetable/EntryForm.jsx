@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { KINDS } from '../../app/facilityTypes'
 import { getErrorMessage } from '../../lib/errors'
+import { studentRequests } from '../../lib/requests'
 import { useApi } from '../../hooks/useApi'
 import Button from '../../components/ui/Button'
 import Notice from '../../components/ui/Notice'
@@ -19,9 +20,9 @@ function byType(facilities) {
   return [...groups]
 }
 
-/** "R1 (60 seats) — used by ME CSE · Year 1", "R2 — closed: AC repair", "Hall A — needs approval, 2 pending" */
+/** "R1 (60 seats) — used by ME CSE · Year 1", "R2 — closed: AC repair", "Hall A — needs approval, 2 student requests" */
 function facilityLabel(f, note) {
-  const notes = [(f.closed && `closed: ${f.closed}`) || (f.usedBy ? `used by ${f.usedBy}` : note), f.pending > 0 && `${f.pending} pending`].filter(Boolean).join(', ')
+  const notes = [(f.closed && `closed: ${f.closed}`) || (f.usedBy ? `used by ${f.usedBy}` : note), f.pending > 0 && studentRequests(f.pending)].filter(Boolean).join(', ')
   return `${f.name}${f.capacity ? ` (${f.capacity} seats)` : ''}${notes && ` — ${notes}`}`
 }
 
@@ -38,12 +39,12 @@ function problemsWith(values, { places, faculty }, placeOptional) {
 /**
  * Course, faculty, facility and equipment dropdowns for one period. slot is what getOptions() takes: a weekly
  * period, or one on a date. Choices in use are disabled and say by whom.
- *   hallNote       set for student reps: shown next to halls, which need the admin's approval
- *   hallByRequest  whether a hall can be chosen anyway, which sends a request
+ *   initial        the class being changed, if any
+ *   hallByRequest  set for student reps: choosing a hall sends the admin a request instead of reserving it
  *   placeOptional  equipment alone is enough (an extra projector for a class that is already there)
  * onSubmit receives the values and { byRequest }.
  */
-export default function EntryForm({ slot, initial, hallNote, hallByRequest = false, placeOptional = false, submitLabel, onSubmit, onCancel }) {
+export default function EntryForm({ slot, initial, hallByRequest = false, placeOptional = false, submitLabel, onSubmit, onCancel }) {
   const { semesterId, day, date, periodNo, excludeId } = slot
   const options = useApi(() => getOptions({ semesterId, day, date, periodNo, excludeId }), [semesterId, day, date, periodNo, excludeId])
   const [values, setValues] = useState(initial || EMPTY)
@@ -53,13 +54,14 @@ export default function EntryForm({ slot, initial, hallNote, hallByRequest = fal
     value: values[name], error: errors[name],
     onChange: e => setValues(v => ({ ...v, [name]: e.target.value })),
   })
-  const mayPick = p => !p.usedBy && !p.closed && (!isHall(p) || !hallNote || hallByRequest || p.name === initial?.facilityName)
+  const mayPick = p => !p.usedBy && !p.closed
+  const needsApproval = p => hallByRequest && isHall(p) && p.name !== initial?.facilityName
 
   return (
     <QueryView query={options} loadingMessage="Loading choices..." errorTitle="Could not load the choices">
       {lists => {
         const { courses, faculty, places, equipment } = lists
-        const byRequest = Boolean(hallNote && hallByRequest) && isHall(places.find(p => p.name === values.facilityName))
+        const byRequest = needsApproval(places.find(p => p.name === values.facilityName))
         const handleSubmit = async e => {
           e.preventDefault()
           const problems = problemsWith(values, lists, placeOptional)
@@ -86,12 +88,19 @@ export default function EntryForm({ slot, initial, hallNote, hallByRequest = fal
               <option value="">{placeOptional ? 'None, only equipment' : 'Choose'}</option>
               {byType(places).map(([typeName, list]) => (
                 <optgroup key={typeName} label={typeName}>
-                  {list.map(p => <option key={p.name} value={p.name} disabled={!mayPick(p)}>{facilityLabel(p, isHall(p) && hallNote)}</option>)}
+                  {list.map(p => <option key={p.name} value={p.name} disabled={!mayPick(p)}>{facilityLabel(p, needsApproval(p) && 'needs approval')}</option>)}
                 </optgroup>
               ))}
             </SelectField>
             {byRequest
-              ? <Notice>A hall needs the administrator&apos;s approval. It is reserved for your class once they accept. Equipment can be added after that.</Notice>
+              ? (
+                <Notice>
+                  A hall needs the administrator&apos;s approval.{' '}
+                  {initial
+                    ? `Your class stays in ${initial.facilityName} until they accept; then it moves to ${values.facilityName} every week and keeps its equipment.`
+                    : 'It is reserved for your class once they accept. Equipment can be added after that.'}
+                </Notice>
+              )
               : byType(equipment).map(([typeName, list]) => (
                 <EquipmentField key={typeName} label={typeName} list={list} chosen={values.equipment} onChange={names => setValues(v => ({ ...v, equipment: names }))} />
               ))}

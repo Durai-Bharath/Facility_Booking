@@ -4,6 +4,7 @@ import { useAuth } from '../../app/auth'
 import { typeLabel } from '../../app/facilityTypes'
 import { ROLES } from '../../constants/roles'
 import { formatDate } from '../../lib/campusTime'
+import { holidayName, holidayOn } from '../../lib/holidays'
 import { maintenanceOn } from '../../lib/maintenance'
 import { useApi } from '../../hooks/useApi'
 import Card from '../../components/ui/Card'
@@ -13,7 +14,7 @@ import PendingBadge from '../../components/ui/PendingBadge'
 import PageHeader from '../../components/layout/PageHeader'
 import { TextField } from '../../components/ui/Field'
 import { EmptyState, QueryView } from '../../components/ui/States'
-import { getAllFacilities, getSpecialDays, getUsage } from '../booking/api'
+import { getAllFacilities, getHolidays, getSpecialDays, getUsage } from '../booking/api'
 import { closedNote } from '../booking/facilityFilters'
 import { FacilityCards } from './components'
 import EventDialog from './EventDialog'
@@ -28,8 +29,9 @@ const NOTHING = { usage: [], pending: [] }
 export default function EventBookingPage({ type, picker }) {
   const { user } = useAuth()
   const setup = useApi(async () => {
-    const [facilities, specialDays] = await Promise.all([getAllFacilities(), getSpecialDays()])
+    const [facilities, specialDays, holidays] = await Promise.all([getAllFacilities(), getSpecialDays(), getHolidays()])
     return {
+      holidays,
       facilities: facilities.filter(f => f.type === type.key).sort((a, b) => a.name.localeCompare(b.name)),
       dates: requestableDates(user.role, specialDays),
     }
@@ -67,8 +69,8 @@ export default function EventBookingPage({ type, picker }) {
         isEmpty={d => d.facilities.length === 0 || d.dates.length === 0}
         empty={<EmptyState title={`No ${noun} available`}>{isAdmin ? 'Add one under Manage Facilities first.' : 'Ask the administrator to add one.'}</EmptyState>}
       >
-        {({ facilities, dates }) => (
-          <EventForm facilities={facilities} dates={dates} direct={direct} onSent={setSent} />
+        {({ facilities, dates, holidays }) => (
+          <EventForm holidays={holidays} facilities={facilities} dates={dates} direct={direct} onSent={setSent} />
         )}
       </QueryView>
     </div>
@@ -78,11 +80,12 @@ export default function EventBookingPage({ type, picker }) {
 const SEARCH_FROM = 7 // facilities; fewer fit on the screen
 
 /** Date on the left, facilities on the right. Choosing a facility opens its details in a dialog, however long the list is. */
-function EventForm({ facilities, dates, direct, onSent }) {
+function EventForm({ holidays, facilities, dates, direct, onSent }) {
   const [date, setDate] = useState(dates[0])
   const [search, setSearch] = useState('')
   const [chosen, setChosen] = useState(null)
   const usage = useApi(() => getUsage(date), [date])
+  const holiday = holidayOn(holidays, date)
   const term = search.trim().toLowerCase()
   const shown = facilities.filter(f => f.name.toLowerCase().includes(term))
 
@@ -96,6 +99,7 @@ function EventForm({ facilities, dates, direct, onSent }) {
       <Card title="1. Date" className="self-start md:sticky md:top-20" bodyClassName="p-4">
         <CampusDatePicker value={date} dates={dates} onChange={setDate} />
         <p className="mt-3 text-sm font-medium" aria-live="polite">{formatDate(date)}</p>
+        {holiday && <p className="mt-1 max-w-60 text-sm text-slate-600">{holidayName(holiday)}. Events can still be booked.</p>}
       </Card>
       <section className="min-w-0 space-y-4" aria-labelledby="choose-facility">
         <h2 id="choose-facility" className="section-title">2. Choose a facility</h2>

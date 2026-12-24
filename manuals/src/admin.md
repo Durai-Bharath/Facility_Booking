@@ -38,7 +38,7 @@ The pages you need only now and then are under **Setup** in the menu: choose it 
 - **Semesters**: classes reserve their rooms from the first to the last day. Semesters can't overlap. Changing the dates applies at once.
 - **Programs**: a name, the number of years, and the batches separated by commas (leave empty if there are none). One class is a program, a year and a batch.
 - **Courses**: the list that timetables choose from. The code can't be changed later; the name can. **Add many courses** takes a CSV with one `code,name` per line: choose **Check and preview**, then **Add**. Courses that exist already are left as they are.
-- **Holidays**: one or more dates with a label. No classes take place and nothing can be booked. Bookings already made for that day are kept, so free them if needed.
+- **Holidays**: one or more dates with a label. No classes take place, and facilities can be booked only for events. Bookings already made for that day are kept, so free them if needed.
 - **Special working days**: make a Saturday a working day, optionally following a weekday's timetable.
 
 Programs, courses and semesters that are in use can't be deleted.
@@ -65,7 +65,7 @@ Use this when you know the time and the size, but not which room. Enter the **Da
 
 ## Academic Booking
 
-Choose the facility type at the top, then pick a date to see who uses each facility in each period: the course, class and faculty member, who booked it, or the event. "1 pending" under a free period counts the requests for it. **Events on this date**, below the table, lists events with their exact times.
+Choose the facility type at the top, then pick a date to see who uses each facility in each period: the course, class and faculty member, who booked it, or the event. "1 student request" under a free period counts the requests of CSEA and student reps for it. Holidays can be chosen as well, to see or cancel their events. **Events on this date**, below the table, lists events with their exact times.
 
 ![Academic Booking](images/admin-bookings.jpg)
 
@@ -75,11 +75,11 @@ Choose the facility type at the top, then pick a date to see who uses each facil
 
 ## Event Booking
 
-Books any facility for a time range at once, without a request. Pick the date, the facility, the times and the event name. The PDF is optional for you. Pending requests for an overlapping time are rejected.
+Books any facility for a time range at once, without a request. Pick the date (holidays too), the facility, the times and the event name. The PDF is optional for you. Pending requests for an overlapping time are rejected.
 
 ## Requests
 
-Requests that wait for a decision: CSEA's for events, with a PDF, and student reps' for a hall for a class, with the course and faculty member. Faculty book directly, so theirs appear under Academic Booking instead.
+Requests that wait for a decision: CSEA's for events, with a PDF, and student reps' for a hall for a class, with the course and faculty member. "Instead of KP101" under the hall means the class is in that room now and moves to the hall if you accept. Faculty book directly, so theirs appear under Academic Booking instead.
 
 ![Requests](images/admin-requests.jpg)
 

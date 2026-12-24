@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { PERIOD_TIMES } from '../../constants/periods'
 import { formatDate } from '../../lib/campusTime'
 import { getErrorMessage } from '../../lib/errors'
+import { studentRequests } from '../../lib/requests'
 import { useToast } from '../../components/ui/feedback'
 import Button from '../../components/ui/Button'
 import Dialog from '../../components/ui/Dialog'
@@ -55,7 +56,7 @@ export default function BookPeriodDialog({ facility, date, periodNo, pending, co
     <Dialog size="lg" title={`Book ${facility.name}`} description={`${formatDate(date)}, period ${periodNo} (${start}–${end})`} onClose={onClose}>
       <form onSubmit={handleSubmit} noValidate className="space-y-4">
         {errors.form && <Notice kind="error">{errors.form}</Notice>}
-        {pending > 0 && <Notice kind="warning">{pending} pending {pending === 1 ? 'request' : 'requests'} for this time. Your booking goes first and rejects {pending === 1 ? 'it' : 'them'}.</Notice>}
+        {pending > 0 && <Notice kind="warning">{studentRequests(pending)} for this time {pending === 1 ? 'is' : 'are'} waiting for the administrator. Your booking goes first and rejects {pending === 1 ? 'it' : 'them'}.</Notice>}
         <p className="text-sm text-slate-600">Say what it is for, or leave everything empty. If you choose a class, its student reps see the booking.</p>
         <SelectField
           label="Course (optional)" placeholder="None" value={courseCode} onChange={e => setCourseCode(e.target.value)}

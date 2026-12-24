@@ -12,7 +12,7 @@ const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Frida
 const whenOf = (r) => (r.weekly ? `every ${WEEKDAYS[r.day]}` : formatDate(r.date));
 const requestDetails = (r) => [
   ...(r.purpose === 'class' ? [['Course', [r.courseCode, r.courseName].filter(Boolean).join(' ')], ['Class', r.classLabel], ['Faculty', r.facultyName]] : [['Event', r.eventName]]),
-  ['Facility', r.facilityName],
+  ['Facility', r.movesFrom ? `${r.facilityName} (instead of ${r.movesFrom})` : r.facilityName],
   ['Date', whenOf(r)],
   ...(r.purpose === 'class' ? [['Period', formatPeriod(r.periodNo)]] : [['Time', `${r.startTime}–${r.endTime}`]]),
 ];

@@ -399,3 +399,9 @@ Commit `193bdd5`; no code changed.
 - **Both migrations** on throwaway copies of two dev backups, one from before the class timetables: applied, and a second run of the event migration changed nothing. Afterwards one account of each role signed in (with passwords set for the check on the copies) and read its data. Not run on production.
 - Gmail accepted the sign-in; no email was sent.
 - Not covered: the real hosting, Firefox and Safari, a screen reader, and load from many users at once.
+
+## Run 23: holidays, request label and moving to a hall (2026-12-24)
+
+- Backend **516 passed**, frontend **154 passed**, lint clean in both.
+- End-to-end: **57 tests, all passed**, in six isolated groups. New: an event on a holiday, booked by faculty and seen by the admin; a student rep moving a class to a hall by request.
+- Manuals rebuilt: 10 passed. The new label was looked at in the Academic Booking screenshot.

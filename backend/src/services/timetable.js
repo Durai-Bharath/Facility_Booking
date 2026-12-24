@@ -4,6 +4,7 @@
  */
 const Course = require('../models/Course');
 const Facility = require('../models/Facility');
+const FacilityRequest = require('../models/FacilityRequest');
 const Semester = require('../models/Semester');
 const TimetableEntry = require('../models/TimetableEntry');
 const ClassCancellation = require('../models/ClassCancellation');
@@ -209,13 +210,12 @@ async function addEntry(user, fields) {
 }
 
 /** Changes the course, faculty member or facilities of a weekly class. Dates already freed stay freed. */
-async function updateEntry(user, id, changes) {
-  const current = await entryFor(user, id);
+async function changeEntry(current, changes, mayChoose = () => {}) {
   await openSemester(current.semesterId);
   return facilityLock(changes.facilityName, async () => {
     const place = await checkChoices({ ...current, ...changes }, current._id);
-    if (place.name !== current.facilityName) assertMayChoose(user, place);
-    const entry = await TimetableEntry.findByIdAndUpdate(id, { ...changes, facilityType: place.type }, { returnDocument: 'after' })
+    mayChoose(place);
+    const entry = await TimetableEntry.findByIdAndUpdate(current._id, { ...changes, facilityType: place.type }, { returnDocument: 'after' })
       .lean()
       .catch((err) => { throw asClash(err); });
     if (!entry) throw AppError.notFound('This class is no longer in the timetable');
@@ -223,12 +223,25 @@ async function updateEntry(user, id, changes) {
   });
 }
 
-/** Removes a weekly class for the whole semester. */
+async function updateEntry(user, id, changes) {
+  const current = await entryFor(user, id);
+  return changeEntry(current, changes, (place) => { if (place.name !== current.facilityName) assertMayChoose(user, place); });
+}
+
+/** Moves a weekly class to the hall of an accepted request. It keeps its equipment. */
+async function moveEntry(id, changes) {
+  const current = await TimetableEntry.findById(id).lean();
+  if (!current) throw AppError.conflict('The class of this request is no longer in the timetable');
+  return changeEntry(current, { ...changes, equipment: current.equipment });
+}
+
+/** Removes a weekly class for the whole semester, with any request to move it. */
 async function removeEntry(user, id) {
   const entry = await entryFor(user, id);
   await openSemester(entry.semesterId);
   await TimetableEntry.deleteOne({ _id: id });
   await ClassCancellation.deleteMany({ entryId: id });
+  await FacilityRequest.updateMany({ entryId: id, status: 'pending' }, { status: 'withdrawn', decisionReason: 'The class was removed from the timetable.' });
 }
 
 /** The class on a date, checked for permission; a 400 when it doesn't take place or has started. */
@@ -303,6 +316,7 @@ module.exports = {
   getOptions,
   addEntry,
   updateEntry,
+  moveEntry,
   removeEntry,
   freeClass,
   restoreClass,

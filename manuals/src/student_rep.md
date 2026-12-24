@@ -24,7 +24,7 @@ Choose **+ Add** in the day and period. In the window that opens, first choose h
 - **Every week**: a regular class. It reserves its facility every week until the semester ends.
 - **One date only**: an extra class on one date, **today or in the next 6 days**.
 
-Then pick the **Course**, the **Faculty** member and the **Facility**, and a projector or other equipment if you need it. Anything another class already has at that time is greyed out, with the name of that class. "2 pending" next to a facility means that two requests for it wait for the administrator; your reservation goes first and rejects them. For electives or lab batches that run at the same time, add several classes to the same period.
+Then pick the **Course**, the **Faculty** member and the **Facility**, and a projector or other equipment if you need it. Anything another class already has at that time is greyed out, with the name of that class. "2 student requests" next to a facility means that two requests for it wait for the administrator; your reservation goes first and rejects them. For electives or lab batches that run at the same time, add several classes to the same period.
 
 ![Every week: every field is a list](images/timetable-add.jpg)
 
@@ -34,6 +34,8 @@ Then pick the **Course**, the **Faculty** member and the **Facility**, and a pro
 
 **A seminar hall** needs the administrator's approval. Choose it like any facility, then **Send request**; no PDF is needed. The hall is reserved for your class once the administrator accepts. Until then it is listed under **Waiting for approval**.
 
+**Moving a class to a hall:** choose the class, then **Edit**, pick the hall and choose **Send request**. The class stays in its room until the administrator accepts. Then it moves to the hall every week, keeps its equipment, and its old room is released.
+
 **Extra classes on one date**, below the timetable, lists the coming ones. **Free** releases one you booked.
 
 If the room was already booked by someone on some dates, those bookings stay. The page lists the dates, so you can book another room for them.
@@ -41,7 +43,7 @@ If the room was already booked by someone on some dates, those bookings stay. Th
 **Changing a class:** choose it in the timetable.
 
 - **Free a date**: the class is cancelled on one date. Pick the date and choose **Free this date**; others can then book the room. **Restore this date** takes it back while the room is still free.
-- **Edit**: change the course, faculty member, facility or equipment for the rest of the semester.
+- **Edit**: change the course, faculty member, facility or equipment for the rest of the semester. A seminar hall needs the administrator's approval, see above.
 - **Remove**: take the class out of the timetable. Its room is released in every week.
 
 ![Freeing one date of a class](images/timetable-free.jpg)

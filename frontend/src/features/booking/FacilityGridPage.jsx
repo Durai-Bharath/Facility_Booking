@@ -4,6 +4,8 @@ import { useAuth } from '../../app/auth'
 import { typeLabel } from '../../app/facilityTypes'
 import { ROLES } from '../../constants/roles'
 import { BOOKING_CUTOFF_MINUTES, bookingClosed, formatDate, hasStarted, inBookingWindow, timesOverlap } from '../../lib/campusTime'
+import { studentRequests } from '../../lib/requests'
+import { holidayName, holidayOn, upcomingHolidays } from '../../lib/holidays'
 import { maintenanceOn } from '../../lib/maintenance'
 import { useApi } from '../../hooks/useApi'
 import Button from '../../components/ui/Button'
@@ -17,7 +19,7 @@ import { TextField } from '../../components/ui/Field'
 import { EmptyState, QueryView } from '../../components/ui/States'
 import { getCourses, getPrograms } from '../timetable/api'
 import BookPeriodDialog from './BookPeriodDialog'
-import { getAllFacilities, getBookableDates, getUsage } from './api'
+import { getAllFacilities, getBookableDates, getHolidays, getUsage } from './api'
 import { closedNote, facilitySummary, matchesFilter, roomFilterChips } from './facilityFilters'
 import { defaultBookingDate } from './today'
 import { useRelease } from './useRelease'
@@ -32,10 +34,13 @@ export default function FacilityGridPage({ type, picker }) {
   const { role } = user
   const noun = typeLabel(type).toLowerCase()
   const setup = useApi(async () => {
-    const [dates, facilities, courses, programs] = await Promise.all([getBookableDates(), getAllFacilities(), getCourses(), getPrograms()])
+    const [working, holidays, facilities, courses, programs] = await Promise.all([getBookableDates(), getHolidays(), getAllFacilities(), getCourses(), getPrograms()])
+    // Events can take place on holidays, and this is where the admin sees and cancels them.
+    const dates = role === ROLES.ADMIN ? [...working, ...upcomingHolidays(holidays)].sort() : working
     return {
       courses,
       programs,
+      holidays,
       dates: dates.filter(d => inBookingWindow(role, d)),
       facilities: facilities.filter(f => f.type === type.key).sort((a, b) => a.name.localeCompare(b.name)),
     }
@@ -62,10 +67,11 @@ export default function FacilityGridPage({ type, picker }) {
   )
 }
 
-function Grid({ type, dates, facilities, courses, programs }) {
+function Grid({ type, dates, holidays, facilities, courses, programs }) {
   // Kept in the address, so a link can open a date and it stays when the facility type changes.
   const [params, setParams] = useSearchParams()
-  const date = dates.includes(params.get('date')) ? params.get('date') : defaultBookingDate(dates)
+  const date = dates.includes(params.get('date')) ? params.get('date') : defaultBookingDate(dates.filter(d => !holidayOn(holidays, d)))
+  const holiday = holidayOn(holidays, date)
   const setDate = value => setParams({ date: value }, { replace: true })
   const [filter, setFilter] = useState('')
   const [search, setSearch] = useState('')
@@ -84,6 +90,7 @@ function Grid({ type, dates, facilities, courses, programs }) {
     if (items.length > 0) {
       return <div className="space-y-2">{items.map(item => <UsedCell key={item.id} item={item} name={f.name} busy={busy} loading={release.busyId === item.id} onFree={() => release.free(item)} />)}</div>
     }
+    if (holiday) return <EmptyCell label="Holiday" />
     if (bookingClosed(date, p.start)) return <EmptyCell label={hasStarted(date, p.start) ? 'Past' : 'Closed'} />
     if (maintenanceOn(f, date)) return <span className="text-xs font-medium text-amber-800">Closed</span>
     const pending = (byName[f.name]?.pending || []).filter(during).length
@@ -92,7 +99,7 @@ function Grid({ type, dates, facilities, courses, programs }) {
         <Button
           size="sm" variant="ghost" className="w-full"
           disabled={busy}
-          onClick={() => setBooking({ facility: f, periodNo: p.periodNo, pending })} aria-label={`Book ${f.name} period ${p.periodNo}${pending ? `, ${pending} pending` : ''}`}
+          onClick={() => setBooking({ facility: f, periodNo: p.periodNo, pending })} aria-label={`Book ${f.name} period ${p.periodNo}${pending ? `, ${studentRequests(pending)}` : ''}`}
         >
           Book
         </Button>
@@ -107,13 +114,14 @@ function Grid({ type, dates, facilities, courses, programs }) {
         <Card title="Date" className="shrink-0 self-start" bodyClassName="p-4">
           <CampusDatePicker value={date} dates={dates} onChange={setDate} />
           <p className="mt-3 text-sm font-medium text-slate-900" aria-live="polite">{formatDate(date)}</p>
+          {holiday && <p className="mt-1 max-w-60 text-sm text-amber-800">{holidayName(holiday)}. Only events can be booked.</p>}
         </Card>
         <div className="min-w-0 flex-1 space-y-4">
           {chips.length > 0 && <FilterChips label="Kind of room" options={chips} value={filter} onChange={setFilter} />}
           <TextField label="Search by name" labelHidden type="search" placeholder="Search by name" value={search} onChange={e => setSearch(e.target.value)} className="max-w-xs" />
           <p className="text-sm text-slate-600">
             Choose <strong>Book</strong> in a free period, up to {BOOKING_CUTOFF_MINUTES} minutes before it starts.{' '}
-            <strong>Free</strong> appears on the ones you may release. <strong>Pending</strong> counts the requests waiting for the administrator; your booking goes first and rejects them.
+            <strong>Free</strong> appears on the ones you may release. <strong>Student requests</strong> are waiting for the administrator; your booking goes first and rejects them.
           </p>
         </div>
       </div>

@@ -75,11 +75,11 @@ describe('class timetable', () => {
     expect(await screen.findByText(/these bookings stay: .*csea1/)).toBeInTheDocument()
   })
 
-  it('shows how many requests are pending, and sends a request for a hall', async () => {
+  it('shows how many student requests are waiting, and sends a request for a hall', async () => {
     const ui = userEvent.setup()
     renderPage(<TimetablePage />, rep)
     const dialog = await openPeriod(ui)
-    expect(dialog.getByRole('option', { name: 'R1 (60 seats) — 2 pending' })).toBeEnabled()
+    expect(dialog.getByRole('option', { name: 'R1 (60 seats) — 2 student requests' })).toBeEnabled()
     await ui.selectOptions(dialog.getByLabelText('Facility'), 'H1')
     expect(dialog.queryByLabelText('Projector (optional)')).not.toBeInTheDocument()
     await ui.click(dialog.getByRole('button', { name: 'Send request' }))
@@ -144,8 +144,14 @@ describe('class timetable', () => {
     }
     const { unmount } = renderPage(<TimetablePage />, rep)
     const forRep = await openEdit()
-    expect(forRep).toBeDisabled()
-    expect(forRep).toHaveTextContent('needs approval, request it with + Add')
+    expect(forRep).toBeEnabled()
+    expect(forRep).toHaveTextContent('needs approval')
+    await ui.selectOptions(screen.getByLabelText('Facility'), 'H1')
+    expect(screen.getByText(/Your class stays in R1 until they accept; then it moves to H1 every week/)).toBeInTheDocument()
+    await ui.click(screen.getByRole('button', { name: 'Send request' }))
+    expect(requestsApi.requestClassHall).toHaveBeenCalledWith({ semesterId: 's1', day: 1, periodNo: 1, entryId: 'e1', courseCode: 'CS101', facultyId: 'fac1', facilityName: 'H1' })
+    expect(api.updateEntry).not.toHaveBeenCalled()
+    expect(await screen.findByText(/^Request for H1 sent\. The class moves there/)).toBeInTheDocument()
     unmount()
 
     renderPage(<TimetablePage />, { user: { userId: 'admin1', role: 'admin' }, path: '/timetable' })

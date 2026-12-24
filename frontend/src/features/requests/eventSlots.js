@@ -1,7 +1,7 @@
 import { EVENT_SLOTS } from '../../constants/periods'
 import { addDays, bookingClosed, dayOfWeek, inBookingWindow, timesOverlap, todayStr, windowDays } from '../../lib/campusTime'
 
-/** Weekdays from today through the role's window (Q4; a year for admins, who have none), plus special working Saturdays in it. */
+/** The dates for events. Weekdays, holidays included, from today through the role's window (Q4; a year for admins, who have none), plus special working Saturdays in it. */
 export function requestableDates(role, specialDays) {
   const today = todayStr()
   const dates = []

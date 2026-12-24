@@ -199,7 +199,7 @@ A R. Body: `{ courseCode, facultyId, facilityName, equipment? }`. Same checks an
 
 ### `DELETE /api/timetable/entries/:id`
 
-A R. Removes the class for the whole semester.
+A R. Removes the class for the whole semester. A pending request to move it to a hall is withdrawn.
 
 ### `GET /api/timetable/entries/:id/dates`
 
@@ -318,11 +318,11 @@ Workflow (`backend/src/services/requests.js`): `pending → accepted | rejected`
 
 ### `POST /api/event-bookings`
 
-A C F. `multipart/form-data` with fields `facilityName`, `date`, `startTime`, `endTime`, `eventName` (up to 200 characters), and `pdf` (one PDF of at most 2 MB; required for CSEA and faculty, optional for admins). The facility must exist and be open for booking. The date can't be a holiday, and the start must be at least 5 minutes away and within the role's window. The time can't overlap a class, booking or accepted event (`409`). Returns `201 { id, status }`: `accepted` for admins and faculty, who are also emailed the receipt, and `pending` for CSEA.
+A C F. `multipart/form-data` with fields `facilityName`, `date`, `startTime`, `endTime`, `eventName` (up to 200 characters), and `pdf` (one PDF of at most 2 MB; required for CSEA and faculty, optional for admins). The facility must exist and be open for booking. The date may be a holiday. The start must be at least 5 minutes away and within the role's window. The time can't overlap a class, booking or accepted event (`409`). Returns `201 { id, status }`: `accepted` for admins and faculty, who are also emailed the receipt, and `pending` for CSEA.
 
 ### `POST /api/class-requests`
 
-R. A hall for the caller's class. Body: `{ periodNo, courseCode, facultyId, facilityName }` and either `date` (one date) or `semesterId` and `day` (every week). No PDF. The checks are those of a booking or a timetable entry; a facility that isn't a hall gives `400`. Returns `201 { id, status: "pending" }`.
+R. A hall for the caller's class. Body: `{ periodNo, courseCode, facultyId, facilityName }` and either `date` (one date) or `semesterId` and `day` (every week). No PDF. With a weekly request, `entryId` names a class of the caller's timetable in that period that should move to the hall: it keeps its facility until the admin accepts, then moves with its equipment. `404` if there is no such class; the request then lists its current facility as `movesFrom`. The checks are those of a booking or a timetable entry; a facility that isn't a hall gives `400`. Returns `201 { id, status: "pending" }`.
 
 ### `GET /api/requests`
 

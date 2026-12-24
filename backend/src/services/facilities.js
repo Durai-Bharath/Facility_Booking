@@ -33,6 +33,7 @@ async function renameEverywhere(oldName, name) {
     TimetableEntry.updateMany({ facilityName: oldName }, { facilityName: name }),
     TimetableEntry.updateMany({ equipment: oldName }, { $set: { 'equipment.$': name } }),
     FacilityRequest.updateMany({ facilityName: oldName }, { facilityName: name }),
+    FacilityRequest.updateMany({ movesFrom: oldName }, { movesFrom: name }),
   ]);
 }
 

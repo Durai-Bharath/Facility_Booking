@@ -4,6 +4,7 @@ import { typeName, useFacilityTypes } from '../../app/facilityTypes'
 import { EVENT_SLOTS, PERIOD_TIMES } from '../../constants/periods'
 import { ROLES } from '../../constants/roles'
 import { bookingClosed, formatDate, inBookingWindow, todayStr } from '../../lib/campusTime'
+import { holidayOn } from '../../lib/holidays'
 import { useApi } from '../../hooks/useApi'
 import Card from '../../components/ui/Card'
 import FilterChips from '../../components/ui/FilterChips'
@@ -13,10 +14,11 @@ import PageHeader from '../../components/layout/PageHeader'
 import { SelectField, TextField } from '../../components/ui/Field'
 import { EmptyState, QueryView } from '../../components/ui/States'
 import EventDialog from '../requests/EventDialog'
+import { requestableDates } from '../requests/eventSlots'
 import { FacilityCards } from '../requests/components'
 import { getCourses, getPrograms } from '../timetable/api'
 import BookPeriodDialog from './BookPeriodDialog'
-import { getAllFacilities, getBookableDates, getUsage } from './api'
+import { getAllFacilities, getBookableDates, getHolidays, getSpecialDays, getUsage } from './api'
 import { findFree } from './freeFacilities'
 import { defaultBookingDate } from './today'
 
@@ -32,10 +34,10 @@ export default function FindFacilityPage() {
   const { role } = user
   const forClasses = role !== ROLES.CSEA
   const setup = useApi(async () => {
-    const [dates, facilities, courses, programs] = await Promise.all([
-      getBookableDates(), getAllFacilities(), forClasses ? getCourses() : [], forClasses ? getPrograms() : [],
+    const [dates, holidays, specialDays, facilities, courses, programs] = await Promise.all([
+      getBookableDates(), getHolidays(), getSpecialDays(), getAllFacilities(), forClasses ? getCourses() : [], forClasses ? getPrograms() : [],
     ])
-    return { dates: dates.filter(d => inBookingWindow(role, d)), facilities, courses, programs }
+    return { classDates: dates.filter(d => inBookingWindow(role, d)), eventDates: requestableDates(role, specialDays), holidays, facilities, courses, programs }
   }, [role, forClasses])
 
   return (
@@ -43,7 +45,7 @@ export default function FindFacilityPage() {
       <PageHeader description={`Say when, and how many seats you need. Everything that is free then is listed, and you can ${forClasses ? 'book' : 'request'} it right here.`} />
       <QueryView
         query={setup} loadingMessage="Loading facilities..." errorTitle="Could not load the facilities"
-        isEmpty={d => d.dates.length === 0 || d.facilities.length === 0}
+        isEmpty={d => d.eventDates.length === 0 || d.facilities.length === 0}
         empty={<EmptyState title="Nothing can be booked">There is no open date or no facility yet.</EmptyState>}
       >
         {lists => <Finder {...lists} forClasses={forClasses} />}
@@ -54,10 +56,10 @@ export default function FindFacilityPage() {
 
 const firstOpenPeriod = date => PERIOD_TIMES.find(p => !bookingClosed(date, p.start))?.periodNo ?? PERIOD_TIMES.length
 
-function Finder({ dates, facilities, courses, programs, forClasses }) {
+function Finder({ classDates, eventDates, holidays, facilities, courses, programs, forClasses }) {
   const { types } = useFacilityTypes()
   const [purpose, setPurpose] = useState(forClasses ? 'class' : 'event')
-  const [date, setDate] = useState(() => defaultBookingDate(dates))
+  const [date, setDate] = useState(() => defaultBookingDate(classDates.length ? classDates : eventDates))
   const [periodNo, setPeriodNo] = useState(() => firstOpenPeriod(date))
   const [times, setTimes] = useState({ startTime: '', endTime: '' })
   const [seats, setSeats] = useState('')
@@ -65,9 +67,11 @@ function Finder({ dates, facilities, courses, programs, forClasses }) {
   const [sent, setSent] = useState(null)
 
   const isClass = purpose === 'class'
+  const dates = isClass ? classDates : eventDates
+  const holiday = holidayOn(holidays, date)
   const period = PERIOD_TIMES[periodNo - 1]
   const range = isClass ? { startTime: period.start, endTime: period.end } : times
-  const problem = whatIsMissing({ date, dates, range })
+  const problem = whatIsMissing({ date, dates, holiday, range })
 
   const chooseStart = startTime => setTimes(t => ({ startTime, endTime: t.endTime > startTime ? t.endTime : '' }))
 
@@ -105,8 +109,9 @@ function Finder({ dates, facilities, courses, programs, forClasses }) {
   )
 }
 
-function whatIsMissing({ date, dates, range: { startTime, endTime } }) {
+function whatIsMissing({ date, dates, holiday, range: { startTime, endTime } }) {
   if (!date) return 'Choose a date'
+  if (!dates.includes(date) && holiday) return `${formatDate(date)} is a holiday${holiday.label ? ` (${holiday.label})` : ''}: only events can be booked`
   if (!dates.includes(date)) return `Nothing can be booked on ${formatDate(date)}`
   if (!startTime || !endTime) return 'Choose a start and end time'
   if (bookingClosed(date, startTime)) return 'It is too late to book this time'

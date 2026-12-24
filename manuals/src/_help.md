@@ -6,7 +6,7 @@
 | The … slot has already started | A period can't be booked or freed once it starts. If the server's time in the message is wrong, tell your administrator. |
 | Bookings can be made at most 60 days ahead | Outside your booking window. |
 | Student reps can book only for today and the next 6 days | The student rep booking window. |
-| … is a holiday / … is not a working day | Nothing can be booked that day. |
+| … is a holiday / … is not a working day | No classes, and no bookings for classes, that day. Events can be booked on a holiday. |
 | … is already booked for this period | Someone else holds it; choose another facility or period. |
 | You already have a room or class in this period | One room, lab or hall (plus one projector or other equipment of each type) per period, including your classes. |
 | You can only free bookings you made yourself | Ask the person who booked it, or the administrator. |

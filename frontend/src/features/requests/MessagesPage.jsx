@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../app/auth'
 import { ROLES } from '../../constants/roles'
-import { canWithdraw, requestDate, requestTime, requestTitle } from '../../lib/requests'
+import { canWithdraw, requestDate, requestFacility, requestTime, requestTitle } from '../../lib/requests'
 import { getErrorMessage } from '../../lib/errors'
 import { useApi } from '../../hooks/useApi'
 import { useConfirm, useToast } from '../../components/ui/feedback'
@@ -101,7 +101,7 @@ function RequestCard({ item, onChanged }) {
       <div className="min-w-0 flex-1">
         <StatusBadge status={item.status} />
         <h2 className="mt-1 font-semibold text-slate-900">{requestTitle(item)}</h2>
-        <p className="text-sm text-slate-700"><span>{item.facilityName}</span> · {requestDate(item)}, {requestTime(item)}</p>
+        <p className="text-sm text-slate-700"><span>{requestFacility(item)}</span> · {requestDate(item)}, {requestTime(item)}</p>
         {item.decisionReason && <p className="mt-1 break-words text-sm text-slate-900"><span className="font-medium">Reason:</span> {item.decisionReason}</p>}
         <p className="mt-0.5 text-xs text-slate-500">Requested {new Date(item.bookedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' })}</p>
       </div>

@@ -1,7 +1,7 @@
 /**
  * Event bookings, and requests the admin decides (docs/DECISIONS.md).
  *
- * Any facility can be booked for an event, for a time range. Admins and faculty book directly: accepted at once.
+ * Any facility can be booked for an event, for a time range, on holidays too. Admins and faculty book directly: accepted at once.
  * CSEA sends a request. Student reps send a request when their class needs a hall. A request goes:
  *   pending ──accept──▶ accepted ──withdraw──▶ withdrawn
  *      │  └──reject──▶ rejected
@@ -13,6 +13,7 @@
 const AppError = require('../lib/AppError');
 const Facility = require('../models/Facility');
 const FacilityRequest = require('../models/FacilityRequest');
+const TimetableEntry = require('../models/TimetableEntry');
 const User = require('../models/User');
 const time = require('../lib/campusTime');
 const { KINDS } = require('../constants/facilityTypes');
@@ -50,8 +51,6 @@ async function submitEvent(user, fields) {
   if (needsPdf(user) && !fields.pdf) throw AppError.badRequest('A supporting PDF is required for events');
   const facility = await Facility.findOne({ name: fields.facilityName, bookable: true }).lean();
   if (!facility) throw AppError.notFound(`No bookable facility named "${fields.facilityName}"`);
-  const { holiday } = await schedule.describeDate(fields.date);
-  if (holiday) throw AppError.badRequest(`${fields.date} is a holiday${holiday.label ? `: ${holiday.label}` : ''}`);
   booking.assertBookable(user.role, fields.date, fields.startTime);
 
   const event = { ...fields, purpose: 'event', facilityType: facility.type, userId: user.userId };
@@ -66,17 +65,30 @@ async function submitEvent(user, fields) {
   });
 }
 
-/** A student rep asks for a hall for their class: on `date`, or every week on `day` of a semester. */
+/** The weekly class of the rep that a request wants to move to a hall. It must be in the period the request names. */
+async function classToMove(user, { entryId, semesterId, day, periodNo, facilityName }) {
+  const entry = await TimetableEntry.findOne({ _id: entryId, classKey: user.classKey, semesterId, day, periodNo }).lean();
+  if (!entry) throw AppError.notFound('This class is no longer in the timetable');
+  if (entry.facilityName === facilityName) throw AppError.badRequest(`This class already has ${facilityName}`);
+  return entry;
+}
+
+/**
+ * A student rep asks for a hall for their class: on `date`, or every week on `day` of a semester. With an entryId,
+ * the hall replaces the facility of that weekly class, which keeps what it has until the admin accepts.
+ */
 async function submitClass(user, fields) {
   if (!user.classKey) throw AppError.badRequest('Your account has no class yet. Ask the administrator to set it.');
-  const { facilityName, courseCode, facultyId, periodNo, date, semesterId, day } = fields;
+  const { facilityName, courseCode, facultyId, periodNo, date, semesterId, day, entryId } = fields;
   let place;
+  let movesFrom;
   if (date) {
     place = await booking.checkSlot(user, fields);
     await assertFree({ facilityName, date, ...PERIOD_TIMES[periodNo - 1] });
   } else {
     await timetable.openSemester(semesterId);
-    place = await timetable.checkChoices(fields);
+    if (entryId) movesFrom = (await classToMove(user, fields)).facilityName;
+    place = await timetable.checkChoices(fields, entryId);
   }
   if ((await getType(place.type)).kind !== KINDS.HALL) throw AppError.badRequest(`${facilityName} needs no approval. Reserve it directly.`);
   const when = date ? { date } : { weekly: true, semesterId, day };
@@ -85,13 +97,14 @@ async function submitClass(user, fields) {
   }
   return create({
     userId: user.userId, purpose: 'class', facilityName, facilityType: place.type, classKey: user.classKey, courseCode, facultyId, periodNo,
-    ...PERIOD_TIMES[periodNo - 1], ...when,
+    ...PERIOD_TIMES[periodNo - 1], ...when, ...(entryId && { entryId, movesFrom }),
   });
 }
 
 /** Gives a class the hall its accepted request asked for. Returns the pending requests this overrode. */
 async function reserveForClass(request) {
-  const { classKey, courseCode, facultyId, facilityName, periodNo, date, semesterId, day } = request;
+  const { classKey, courseCode, facultyId, facilityName, periodNo, date, semesterId, day, entryId } = request;
+  if (entryId) return (await timetable.moveEntry(entryId, { courseCode, facultyId, facilityName })).rejected;
   if (request.weekly) {
     return (await timetable.createEntry(classKey, { semesterId, day, periodNo, courseCode, facultyId, facilityName })).rejected;
   }

@@ -6,7 +6,7 @@ const REQUEST_STATUSES = ['pending', 'accepted', 'rejected', 'withdrawn'];
  * An event booking, or a request the admin decides (services/requests.js). purpose:
  *   event  any facility for a time range on one date. While 'accepted' it occupies the facility.
  *   class  a student rep asks for a hall for their class, every week of a semester (weekly) or on one date.
- *          Accepting it creates the timetable entry or reservation, which then occupies the hall.
+ *          Accepting it creates (or, with an entryId, moves) the timetable entry or reservation that occupies the hall.
  */
 const facilityRequestSchema = new mongoose.Schema({
   userId: { type: String, required: true },
@@ -31,6 +31,9 @@ const facilityRequestSchema = new mongoose.Schema({
   weekly: { type: Boolean, default: false },
   semesterId: { type: mongoose.Schema.Types.ObjectId, ref: 'Semester' },
   day: { type: Number },
+  // Set when the hall replaces the facility (movesFrom) of a class that is already in the timetable.
+  entryId: { type: mongoose.Schema.Types.ObjectId, ref: 'TimetableEntry' },
+  movesFrom: { type: String },
 });
 facilityRequestSchema.index({ facilityName: 1, date: 1, status: 1 });
 facilityRequestSchema.index({ userId: 1, bookedAt: -1 });

@@ -5,6 +5,8 @@ import api from '../../lib/apiClient'
 const body = res => res.data
 
 export const getSpecialDays = () => api.get('/admin/special-days').then(body)
+/** [{ date, label }]: no classes and no bookings for classes, but events are possible. */
+export const getHolidays = () => api.get('/admin/holidays').then(body)
 export const getBookableDates = () => api.get('/admin/available-week-dates').then(body)
 export const getFacilityTypes = () => api.get('/facility-types').then(body)
 export const getAllFacilities = () => api.get('/allFacilities').then(body)

@@ -3,6 +3,7 @@ import { useAuth } from '../../app/auth'
 import { ROLES } from '../../constants/roles'
 import { formatDate } from '../../lib/campusTime'
 import { getErrorMessage } from '../../lib/errors'
+import { studentRequests } from '../../lib/requests'
 import { useApi } from '../../hooks/useApi'
 import { useToast } from '../../components/ui/feedback'
 import Button from '../../components/ui/Button'
@@ -52,7 +53,7 @@ export default function AddEquipmentDialog({ cls, date, title, onClose, onChange
               <option value="">Choose</option>
               {equipment.map(e => (
                 <option key={e.name} value={e.name} disabled={Boolean(e.usedBy || e.closed)}>
-                  {`${e.name} (${e.typeName})${e.closed ? ` — closed: ${e.closed}` : e.usedBy ? ` — used by ${e.usedBy}` : e.pending ? ` — ${e.pending} pending` : ''}`}
+                  {`${e.name} (${e.typeName})${e.closed ? ` — closed: ${e.closed}` : e.usedBy ? ` — used by ${e.usedBy}` : e.pending ? ` — ${studentRequests(e.pending)}` : ''}`}
                 </option>
               ))}
             </SelectField>

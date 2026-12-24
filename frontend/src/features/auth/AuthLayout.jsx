@@ -1,4 +1,5 @@
 import logo from '../../assets/logo.png'
+import DevelopedByLink from '../team/DevelopedByLink'
 
 const FEATURES = ['Classrooms and laboratories', 'Projectors', 'Seminar halls', 'Timetables and requests in one place']
 
@@ -6,7 +7,7 @@ const FEATURES = ['Classrooms and laboratories', 'Projectors', 'Seminar halls', 
 export default function AuthLayout({ title, description, children }) {
   return (
     <div className="flex min-h-screen">
-      <aside className="hidden w-1/2 flex-col justify-center bg-brand-900 px-12 text-white md:flex lg:px-20">
+      <aside className="relative hidden w-1/2 flex-col justify-center bg-brand-900 pb-24 pt-10 px-12 text-white md:flex lg:px-20">
         <img src={logo} alt="" width="72" height="72" className="mb-8 h-[72px] w-[72px] rounded-full bg-white p-1" />
         <p className="text-4xl font-bold tracking-tight">Anna University</p>
         <p className="mt-2 text-xl text-brand-100">Facility Booking System</p>
@@ -18,6 +19,7 @@ export default function AuthLayout({ title, description, children }) {
             </li>
           ))}
         </ul>
+        <DevelopedByLink className="absolute bottom-8 left-12 flex lg:left-20" />
       </aside>
 
       <main className="flex w-full items-center justify-center px-4 py-10 md:w-1/2">
@@ -29,6 +31,7 @@ export default function AuthLayout({ title, description, children }) {
           <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
           {description && <p className="mt-1 text-sm text-slate-600">{description}</p>}
           <div className="mt-8">{children}</div>
+          <DevelopedByLink className="mx-auto mt-12 flex md:hidden" />
         </div>
       </main>
     </div>

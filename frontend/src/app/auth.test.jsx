@@ -114,7 +114,7 @@ describe('signed-in session', () => {
     open('/home')
     const menu = await screen.findByRole('navigation', { name: 'Main menu' })
     const labels = [...menu.querySelectorAll('a')].map(a => a.textContent)
-    expect(labels).toEqual(['Home', 'My Schedule', 'Class Timetable', 'My Requests', 'Account'])
+    expect(labels).toEqual(['Home', 'My Schedule', 'Class Timetable', 'My Requests', 'Account', 'Developed by'])
     expect(within(menu).getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page')
   })
 

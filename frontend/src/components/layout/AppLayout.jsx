@@ -1,7 +1,7 @@
 import { Suspense, useEffect, useId, useState } from 'react'
-import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../../app/auth'
-import { navItemsFor } from '../../app/routes'
+import { DEVELOPED_BY_PATH, navItemsFor } from '../../app/routes'
 import { usePageTitle } from '../../app/usePageTitle'
 import { roleLabel } from '../../constants/roles'
 import ErrorBoundary from '../../app/ErrorBoundary'
@@ -86,6 +86,7 @@ export default function AppLayout() {
           <button type="button" onClick={() => logout()} className="flex items-center rounded-lg px-3 py-2 text-left text-sm font-medium text-red-700 hover:bg-red-50">
             Sign out
           </button>
+          <Link to={DEVELOPED_BY_PATH} className="px-3 pt-2 text-xs text-slate-500 hover:text-slate-900">Developed by</Link>
         </div>
       </nav>
 

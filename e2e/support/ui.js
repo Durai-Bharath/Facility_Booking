@@ -40,7 +40,7 @@ async function menuLabels(page) {
     copy.querySelectorAll('[aria-hidden="true"]').forEach(hidden => hidden.remove())
     return copy.textContent.trim()
   }))
-  return labels.filter(l => l !== 'Sign out')
+  return labels.filter(l => !['Sign out', 'Developed by'].includes(l))
 }
 
 /** The page never scrolls sideways (tables scroll inside their own frame). */

@@ -35,6 +35,23 @@
   .control[aria-invalid='true'] { @apply border-red-500 focus:border-red-600 focus:ring-red-600/30; }
 }
 
+/* Developed by (features/team): a card swinging gently from its lanyard, that turns over. */
+@layer components {
+  .lanyard { transform: perspective(1200px); transform-origin: 50% 0; transform-style: preserve-3d; }
+  .card-flip { transform-style: preserve-3d; transition: transform 0.7s cubic-bezier(0.4, 0.1, 0.2, 1); }
+  .card-flip[data-turned] { transform: rotateY(180deg); }
+  .card-side { @apply absolute inset-0 rounded-2xl shadow-overlay; backface-visibility: hidden; }
+  .card-back { transform: rotateY(180deg); }
+  @media (prefers-reduced-motion: no-preference) {
+    .lanyard { animation: lanyard-sway 4.5s ease-in-out infinite alternate; }
+    .lanyard:hover, .lanyard:focus-within { animation-play-state: paused; }
+  }
+}
+@keyframes lanyard-sway {
+  from { transform: perspective(1200px) rotate(-1.4deg); }
+  to { transform: perspective(1200px) rotate(1.4deg); }
+}
+
 @layer utilities {
   .scrollbar-thin { scrollbar-width: thin; }
 }

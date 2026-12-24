@@ -90,6 +90,8 @@ export const LOGIN_PATH = '/'
 // Open without signing in. The backend's reset emails link to /reset-password.
 export const FORGOT_PASSWORD_PATH = '/forgot-password'
 export const RESET_PASSWORD_PATH = '/reset-password'
+// Open to everyone, signed in or not.
+export const DEVELOPED_BY_PATH = '/developed-by'
 
 export function canOpen(route, role) {
   return Boolean(role) && route.roles.includes(role)

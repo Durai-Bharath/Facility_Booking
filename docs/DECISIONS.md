@@ -246,6 +246,13 @@ Three features chosen from a list of suggestions. Details I chose:
 |---|---|
 | Events on weekends | **Allowed for every facility** on Saturdays and Sundays, as on holidays, for faculty, CSEA and the admin. Classes and bookings for classes still need a working day. |
 
+## Developed by (2026-12-25)
+
+| Topic | Decision |
+|---|---|
+| Credits for the students who developed the website | A public page, `/developed-by`, with an ID card per student. Linked from the signed-out pages and the foot of the menu, never from the booking pages. |
+| Who is listed | `frontend/src/features/team/team.js`. The page is public, so add someone only with their consent. |
+
 ## Still open
 
 Nothing.

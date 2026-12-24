@@ -34,6 +34,18 @@ test.describe('Signing in and out', () => {
     expect(await page.evaluate(() => localStorage.getItem('token'))).toBeNull()
   })
 
+  test('the students who developed the website are one click away, without signing in', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' }) // the cards sway, and a click waits for them to stand still
+    await page.goto('/')
+    await page.getByRole('link', { name: /^Developed by/ }).click()
+    await expect(page.getByRole('heading', { level: 1, name: 'Developed by' })).toBeVisible()
+    await page.reload()
+    await page.getByRole('button', { name: /^Bharath D/ }).click()
+    await expect(page.getByRole('link', { name: /Bharath D on GitHub/ })).toHaveAttribute('href', 'https://github.com/Durai-Bharath')
+    await page.getByRole('link', { name: /Back to sign in/ }).click()
+    await expect(page.getByRole('heading', { level: 1, name: 'Sign in' })).toBeVisible()
+  })
+
   test('empty fields are caught before anything is sent', async ({ page }) => {
     let loginCalls = 0
     page.on('request', r => { if (r.url().endsWith('/api/login')) loginCalls++ })
@@ -72,6 +84,7 @@ test('forgot password: the emailed link sets a new password, once', async ({ pag
 
   await page.goto('/')
   await page.getByRole('link', { name: 'Forgot password?' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Forgot your password?' })).toBeVisible() // both pages have a User ID field
   await page.getByLabel('User ID').fill('forgetful')
   await page.getByRole('button', { name: 'Email me a reset link' }).click()
   await expect(page.getByRole('status')).toContainText('If forgetful has an account')

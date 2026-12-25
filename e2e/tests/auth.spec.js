@@ -40,7 +40,7 @@ test.describe('Signing in and out', () => {
     await page.getByRole('link', { name: /^Developed by/ }).click()
     await expect(page.getByRole('heading', { level: 1, name: 'Developed by' })).toBeVisible()
     await page.reload()
-    await page.getByRole('button', { name: /^Bharath D/ }).click()
+    await expect(page.getByRole('listitem').last()).toContainText('Bharath D')
     await expect(page.getByRole('link', { name: /Bharath D on GitHub/ })).toHaveAttribute('href', 'https://github.com/Durai-Bharath')
     await page.getByRole('link', { name: /Back to sign in/ }).click()
     await expect(page.getByRole('heading', { level: 1, name: 'Sign in' })).toBeVisible()
